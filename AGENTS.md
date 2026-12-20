@@ -13,7 +13,7 @@
 - `src/pascal/main/toolkit/`: CP/M BDOS emulation (`uEmuCPM.pas`, intercepts the opcode at `BDOS_ADDR = $0005` for console calls) and terminal forms/implementations (`uStringTerminal`, `uScreenTerminal`).
 
 ## Runtime quirks
-- Startup loads ROMs from hardcoded relative path `ROM\` (Windows-style separator in current code) as `bank_XXXX.bin`, 4 KB per bank; missing ROMs just log `ROMs MISSING!`. Run from the directory containing the `ROM` data.
+- Startup loads ROMs from relative path `ROM` + `PathDelim` as `bank_XXXX.bin`, 4 KB per bank; missing ROMs just log `ROMs MISSING!`. Run from the directory containing the `ROM` data.
 - GUI Run accepts `.PRG` (embedded load address) or `.COM` (loaded at `$0100`).
 - `fonts/` holds fonts required by some video drivers; licenses are per `fonts/README.md`.
 

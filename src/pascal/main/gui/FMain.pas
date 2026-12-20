@@ -125,7 +125,7 @@ begin
   fmConsole.Show;
   DCU := TDeviceUnit.Create;
   DCU.MessageHandler := fmMain.Handle;
-  if LoadROMs('ROM\') = 0 then begin
+  if LoadROMs('ROM' + PathDelim) = 0 then begin
     mOutput.Lines.Add('ROMs MISSING!');
   end;
   CPU := T8080ProcessorUnit.Create(DCU);
