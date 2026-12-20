@@ -1,0 +1,178 @@
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
+*
+* This program is free software: you can redistribute it and/or modify it under the terms of the
+* GNU Affero General Public License as published by the Free Software Foundation, either version 3
+* of the License, or (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+* even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+* Affero General Public License for more details.
+*
+* You should have received a copy of the GNU Affero General Public License along with this program.
+* If not, see <http://www.gnu.org/licenses/>.
+*
+*)
+unit TestConfig;
+
+{$mode ObjFPC}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, fpcunit, testregistry,
+  uConfig, uDevice;
+
+type
+  TTestConfig = class(TTestCase)
+  private
+    fFiles: TStringList;
+    function TempFile(const suffix: string): string;
+    procedure WriteText(const fileName, content: string);
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TestLoadConfig;
+    procedure TestMissingConfig;
+    procedure TestCPUModelNames;
+  end;
+
+implementation
+
+procedure TTestConfig.SetUp;
+begin
+  inherited;
+  fFiles := TStringList.Create;
+end;
+
+procedure TTestConfig.TearDown;
+var
+  i: integer;
+begin
+  for i := 0 to fFiles.Count - 1 do begin
+    DeleteFile(fFiles[i]);
+  end;
+  FreeAndNil(fFiles);
+  inherited;
+end;
+
+function TTestConfig.TempFile(const suffix: string): string;
+begin
+  Result := IncludeTrailingPathDelimiter(GetTempDir) + 'vvr_cfg_' + IntToStr(GetProcessID) + '_' + IntToStr(fFiles.Count) + suffix;
+  fFiles.Add(Result);
+  DeleteFile(Result);
+end;
+
+procedure TTestConfig.WriteText(const fileName, content: string);
+var
+  sl: TStringList;
+begin
+  sl := TStringList.Create;
+  try
+    sl.Text := content;
+    sl.SaveToFile(fileName);
+  finally
+    sl.Free;
+  end;
+end;
+
+procedure TTestConfig.TestLoadConfig;
+var
+  fileName, err: string;
+  list: TComputerConfigList;
+  cfg: TComputerConfig;
+begin
+  fileName := TempFile('.ini');
+  WriteText(fileName,
+    '[Global]' + LineEnding +
+    'Ignored=1' + LineEnding +
+    '[MachineA]' + LineEnding +
+    'Name=Machine A' + LineEnding +
+    'DCU=Generic' + LineEnding +
+    'CPU=8080' + LineEnding +
+    'VDU=None' + LineEnding +
+    'SDU=Generic' + LineEnding +
+    'CPM=0' + LineEnding +
+    'ROMDir=roms' + LineEnding +
+    '[MachineB]' + LineEnding +
+    'CPU=6502' + LineEnding +
+    'ROM=bank_0004.bin' + LineEnding +
+    'ROM0=bank_0001.bin' + LineEnding +
+    'ROM0Bank=0001' + LineEnding +
+    'ROM1=other.bin' + LineEnding +
+    'ROM1Bank=$0002' + LineEnding);
+  list := LoadComputerConfigList(fileName, err);
+  try
+    AssertEquals('config error', '', err);
+    AssertEquals('computer count', 2, list.Count);
+    cfg := list[0];
+    AssertEquals('section', 'MachineA', cfg.Section);
+    AssertEquals('name', 'Machine A', cfg.Name);
+    AssertEquals('dcu', 'Generic', cfg.DCU);
+    AssertEquals('cpu', '8080', cfg.CPU);
+    AssertEquals('vdu', 'None', cfg.VDU);
+    AssertEquals('sdu', 'Generic', cfg.SDU);
+    AssertFalse('cpm', cfg.EnableCPM);
+    AssertTrue('has rom dir', cfg.HasROMDir);
+    AssertEquals('rom dir', 'roms', cfg.ROMDir);
+    AssertEquals('rom count', 0, cfg.ROMCount);
+    cfg := list[1];
+    AssertEquals('section b', 'MachineB', cfg.Section);
+    AssertEquals('name default', 'MachineB', cfg.Name);
+    AssertEquals('cpu b', '6502', cfg.CPU);
+    AssertTrue('cpm default', cfg.EnableCPM);
+    AssertFalse('explicit roms no dir', cfg.HasROMDir);
+    AssertEquals('rom count b', 3, cfg.ROMCount);
+    AssertEquals('rom file 0', 'bank_0004.bin', cfg[0].FileName);
+    AssertEquals('rom bank 0 inferred', -1, cfg[0].Bank);
+    AssertEquals('rom file 1', 'bank_0001.bin', cfg[1].FileName);
+    AssertEquals('rom bank 1', 1, cfg[1].Bank);
+    AssertEquals('rom file 2', 'other.bin', cfg[2].FileName);
+    AssertEquals('rom bank 2', 2, cfg[2].Bank);
+  finally
+    list.Free;
+  end;
+end;
+
+procedure TTestConfig.TestMissingConfig;
+var
+  err: string;
+  list: TComputerConfigList;
+begin
+  list := LoadComputerConfigList(TempFile('.ini'), err);
+  try
+    AssertEquals('missing config count', 0, list.Count);
+    AssertTrue('missing config error', err <> '');
+  finally
+    list.Free;
+  end;
+end;
+
+procedure TTestConfig.TestCPUModelNames;
+var
+  model: TCPUModel;
+begin
+  AssertTrue('8080', TryParseCPUModel('8080', model));
+  AssertEquals('8080 model', Ord(cpu8080), Ord(model));
+  AssertTrue('8085', TryParseCPUModel('Intel8085', model));
+  AssertEquals('8085 model', Ord(cpu8085), Ord(model));
+  AssertTrue('6502', TryParseCPUModel('6502', model));
+  AssertEquals('6502 model', Ord(cpu6502), Ord(model));
+  AssertTrue('6502U', TryParseCPUModel('U6502', model));
+  AssertEquals('6502U model', Ord(cpu6502U), Ord(model));
+  AssertTrue('R65C02', TryParseCPUModel('R65C02', model));
+  AssertEquals('R65C02 model', Ord(cpu65C02Rockwell), Ord(model));
+  AssertTrue('W65C02', TryParseCPUModel('W65C02', model));
+  AssertEquals('W65C02 model', Ord(cpu65C02WDC), Ord(model));
+  AssertFalse('unknown CPU', TryParseCPUModel('Z80', model));
+  AssertTrue('dcu generic', IsValidDCUName('Generic'));
+  AssertTrue('vdu none', IsValidVDUName('None'));
+  AssertFalse('vdu invalid', IsValidVDUName('Unknown'));
+  AssertTrue('sdu none', IsValidSDUName('None'));
+  AssertFalse('sdu invalid', IsValidSDUName('Unknown'));
+end;
+
+initialization
+  RegisterTest(TTestConfig);
+
+end.

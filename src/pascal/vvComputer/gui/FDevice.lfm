@@ -1,4 +1,4 @@
-object fmMain: TfmMain
+object fmDevice: TfmDevice
   Left = 354
   Height = 546
   Top = 212

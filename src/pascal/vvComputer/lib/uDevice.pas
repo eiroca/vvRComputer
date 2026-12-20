@@ -22,7 +22,7 @@ uses
   {$ifdef unix}
   cthreads,
   {$endif}
-  uCPU, uCPU_808x, uCPU_6502, uMisc,
+  uCPU, uCPU_808x, uCPU_6502, uEmuCPM, uMisc,
   AvgLvlTree, typinfo,
   LMessages, LCLIntf, LCLType, LCLProc,
   Forms,
@@ -76,6 +76,10 @@ const
   DU_CPU_Generic: DeviceSubType = 0;
   DU_CPU_8080: DeviceSubType = 1;
   DU_CPU_8085: DeviceSubType = 2;
+  DU_CPU_6502: DeviceSubType = 3;
+  DU_CPU_6502U: DeviceSubType = 4;
+  DU_CPU_65C02R: DeviceSubType = 5;
+  DU_CPU_65C02W: DeviceSubType = 6;
 
   DU_VDU: DeviceIDType = 2;
   DU_VDU_Generic: DeviceSubType = 0;
@@ -97,7 +101,7 @@ const
 const
   DeviceTypeName: array[0..3] of string = ('DCU', 'CPU', 'VDU', 'SDU');
   DPUSubTypeName: array[0..0] of string = ('Generic');
-  CPUSubTypeName: array[0..2] of string = ('Generic', '8080', '8085');
+  CPUSubTypeName: array[0..6] of string = ('Generic', '8080', '8085', '6502', '6502U', '65C02R', '65C02W');
   VDUSubTypeName: array[0..0] of string = ('Generic');
   SDUSubTypeName: array[0..0] of string = ('Generic');
 
@@ -265,9 +269,52 @@ type
     function SignalCopy(p: SignalValue): SignalValue; virtual;
   end;
 
+  { TProcessorUnitBase }
+
+  TProcessorUnitBase = class(TDevice)
+  public
+    function GetCPUInfo: RCPUInfo; virtual; abstract;
+    function GetCPUStatus: RCPUStatus; virtual; abstract;
+    function GetCPUState: ECPUState; virtual; abstract;
+    procedure SetCPUState(const aState: ECPUState); virtual; abstract;
+    function GetCPUOpers: int64; virtual; abstract;
+    function GetCPUCycles: int64; virtual; abstract;
+  public
+    function ReadMemoryCall(const address: iSize16): iSize8; virtual; abstract;
+    function ReadMemoryByte(const address: iSize16): iSize8; virtual; abstract;
+    function RunCPU(var addr: iSize16; steps: integer = -1): integer; virtual; abstract;
+    procedure SoftResetCPU; virtual; abstract;
+    procedure ResetCPU; virtual; abstract;
+    function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; virtual; abstract;
+  protected
+    procedure Reset; virtual;
+  public
+    procedure Trace(const traceOn: boolean); virtual;
+    function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; virtual;
+  public
+    property Info: RCPUInfo read GetCPUInfo;
+    property CPUStatus: RCPUStatus read GetCPUStatus;
+    property CPUState: ECPUState read GetCPUState write SetCPUState;
+    property Opers: int64 read GetCPUOpers;
+    property Cycles: int64 read GetCPUCycles;
+  end;
+
+  TCPUModel = (cpu8080, cpu8085, cpu6502, cpu6502U, cpu65C02Rockwell, cpu65C02WDC);
+
+const
+  CPUModelName: array[TCPUModel] of string = (
+    '8080',
+    '8085',
+    '6502',
+    '6502 (undocumented)',
+    '65C02 (Rockwell)',
+    '65C02 (WDC)'
+    );
+
+type
   { TProcessorUnit }
 
-  generic TProcessorUnit<CPUType> = class(TDevice)
+  generic TProcessorUnit<CPUType> = class(TProcessorUnitBase)
   public
     cpu: CPUType;
   private
@@ -276,13 +323,25 @@ type
     halt: boolean;
   public
     constructor Create(aDCU: TDeviceUnit);
-    procedure Trace(const traceOn: boolean); virtual;
+    destructor Destroy; override;
+    function GetCPUInfo: RCPUInfo; override;
+    function GetCPUStatus: RCPUStatus; override;
+    function GetCPUState: ECPUState; override;
+    procedure SetCPUState(const aState: ECPUState); override;
+    function GetCPUOpers: int64; override;
+    function GetCPUCycles: int64; override;
+    function ReadMemoryCall(const address: iSize16): iSize8; override;
+    function ReadMemoryByte(const address: iSize16): iSize8; override;
+    function RunCPU(var addr: iSize16; steps: integer = -1): integer; override;
+    procedure SoftResetCPU; override;
+    procedure ResetCPU; override;
+    function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; override;
+    procedure Trace(const traceOn: boolean); override;
   public
-    function ReadMemoryCall(const address: iSize16): iSize8;
     procedure WriteMemoryCall(const address: iSize16; const val: iSize8);
   protected
     procedure logTrace(Msg: string);
-    procedure Reset; virtual;
+    procedure Reset; override;
     procedure CopyBlock(const srcBank, dstBank: BlockRange);
     procedure RegisterWrite(reg: RegisterNum; p: RegisterValue); virtual;
     function RegisterRead(reg: RegisterNum): RegisterValue; virtual;
@@ -300,6 +359,7 @@ type
     procedure HaltCall;
     procedure TraceCPU(const aTrace: RCPUStatus);
     procedure Trace(const traceOn: boolean); override;
+    function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; override;
   protected
     procedure Reset; override;
   end;
@@ -309,6 +369,18 @@ type
   T8085ProcessorUnit = class(T8080ProcessorUnit)
   public
     constructor Create(aDCU: TDeviceUnit);
+  end;
+
+  { T6502ProcessorUnit }
+
+  T6502ProcessorUnit = class(specialize TProcessorUnit<TCPU_6502>)
+  public
+    constructor Create(aDCU: TDeviceUnit; mode: E6502Family);
+    procedure HaltCall;
+    procedure TraceCPU(const aTrace: RCPUStatus);
+    procedure Trace(const traceOn: boolean); override;
+  protected
+    procedure Reset; override;
   end;
 
   { TVideoUnit }
@@ -324,6 +396,16 @@ type
   public
     constructor Create(aDCU: TDeviceUnit);
   end;
+
+function CreateProcessorUnit(aDCU: TDeviceUnit; const aModel: TCPUModel): TProcessorUnitBase;
+function TryParseCPUModel(const aName: string; out aModel: TCPUModel): boolean;
+function CreateProcessorUnitByName(aDCU: TDeviceUnit; const aName: string; out aUnit: TProcessorUnitBase): boolean;
+function IsValidDCUName(const aName: string): boolean;
+function CreateDeviceUnit(const aName: string): TDeviceUnit;
+function IsValidVDUName(const aName: string): boolean;
+function CreateVideoUnit(aDCU: TDeviceUnit; const aName: string): TVideoUnit;
+function IsValidSDUName(const aName: string): boolean;
+function CreateSoundUnit(aDCU: TDeviceUnit; const aName: string): TSoundUnit;
 
 implementation
 
@@ -920,6 +1002,23 @@ begin
   end;
 end;
 
+{ TProcessorUnitBase }
+
+procedure TProcessorUnitBase.Reset;
+begin
+
+end;
+
+procedure TProcessorUnitBase.Trace(const traceOn: boolean);
+begin
+
+end;
+
+function TProcessorUnitBase.CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM;
+begin
+  Result := nil;
+end;
+
 { T8080ProcessorUnit }
 
 constructor T8080ProcessorUnit.Create(aDCU: TDeviceUnit);
@@ -971,6 +1070,11 @@ begin
   end;
 end;
 
+function T8080ProcessorUnit.CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM;
+begin
+  Result := TToolkitCPM.Create(TCPU_8080(cpu), aTerm);
+end;
+
 procedure T8080ProcessorUnit.Reset;
 begin
   inherited Reset;
@@ -982,6 +1086,7 @@ end;
 constructor T8085ProcessorUnit.Create(aDCU: TDeviceUnit);
 begin
   inherited Create(aDCU);
+  cpu.Free;
   def.conf.devSubType := DU_CPU_8085;
   cpu := TCPU_8085.Create;
   with TCPU_8085(cpu) do begin
@@ -990,8 +1095,57 @@ begin
     ReadIO := @ReadIOCall;
     WriteIO := @WriteIOCall;
     OnHalt := @HaltCall;
-    OnTrace := @TraceCPU;
   end;
+  Trace(False);
+end;
+
+{ T6502ProcessorUnit }
+
+constructor T6502ProcessorUnit.Create(aDCU: TDeviceUnit; mode: E6502Family);
+begin
+  inherited Create(aDCU);
+  case mode of
+    B6502: def.conf.devSubType := DU_CPU_6502;
+    U6502: def.conf.devSubType := DU_CPU_6502U;
+    R65C02: def.conf.devSubType := DU_CPU_65C02R;
+    W65C02: def.conf.devSubType := DU_CPU_65C02W;
+  end;
+  cpu := TCPU_6502.Create(mode);
+  with TCPU_6502(cpu) do begin
+    ReadMem := @ReadMemoryCall;
+    WriteMem := @WriteMemoryCall;
+    OnHalt := @HaltCall;
+  end;
+  Trace(False);
+end;
+
+procedure T6502ProcessorUnit.HaltCall;
+begin
+  halt := True;
+end;
+
+procedure T6502ProcessorUnit.TraceCPU(const aTrace: RCPUStatus);
+var
+  s: string;
+begin
+  s := CreateTrace(cpu.Info, aTrace, nil);
+  logTrace(s);
+end;
+
+procedure T6502ProcessorUnit.Trace(const traceOn: boolean);
+begin
+  if (traceOn) then begin
+    cpu.OnTrace := @TraceCPU;
+  end
+  else begin
+    cpu.OnTrace := nil;
+  end;
+end;
+
+procedure T6502ProcessorUnit.Reset;
+begin
+  inherited Reset;
+  cpu.Reset;
 end;
 
 { TProcessingUnit }
@@ -1005,6 +1159,70 @@ begin
   def.regRead := @RegisterRead;
   def.regWrite := @RegisterWrite;
   halt := False;
+end;
+
+destructor TProcessorUnit.Destroy;
+begin
+  if (cpu <> nil) then begin
+    cpu.Free;
+    cpu := nil;
+  end;
+  inherited Destroy;
+end;
+
+function TProcessorUnit.GetCPUInfo: RCPUInfo;
+begin
+  Result := cpu.Info;
+end;
+
+function TProcessorUnit.GetCPUStatus: RCPUStatus;
+begin
+  Result := cpu.Status;
+end;
+
+function TProcessorUnit.GetCPUState: ECPUState;
+begin
+  Result := cpu.State;
+end;
+
+procedure TProcessorUnit.SetCPUState(const aState: ECPUState);
+begin
+  cpu.State := aState;
+end;
+
+function TProcessorUnit.GetCPUOpers: int64;
+begin
+  Result := cpu.Opers;
+end;
+
+function TProcessorUnit.GetCPUCycles: int64;
+begin
+  Result := cpu.Cycles;
+end;
+
+function TProcessorUnit.ReadMemoryByte(const address: iSize16): iSize8;
+begin
+  Result := ReadMemoryCall(address);
+end;
+
+function TProcessorUnit.RunCPU(var addr: iSize16; steps: integer): integer;
+begin
+  Result := cpu.Run(addr, steps);
+end;
+
+procedure TProcessorUnit.SoftResetCPU;
+begin
+  cpu.SoftReset;
+end;
+
+procedure TProcessorUnit.ResetCPU;
+begin
+  cpu.Reset;
+end;
+
+function TProcessorUnit.DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer): integer;
+begin
+  Result := cpu.Disassemble(addr, endAddr, instList, memMap, steps);
 end;
 
 procedure TProcessorUnit.Trace(const traceOn: boolean);
@@ -1118,6 +1336,134 @@ begin
   def.conf.devSubType := DU_SDU_Generic;
   def.conf.ramReq := 1;
   devNum := DCU.AddDevice(Self);
+end;
+
+function CreateProcessorUnit(aDCU: TDeviceUnit; const aModel: TCPUModel): TProcessorUnitBase;
+begin
+  case aModel of
+    cpu8080: Result := T8080ProcessorUnit.Create(aDCU);
+    cpu8085: Result := T8085ProcessorUnit.Create(aDCU);
+    cpu6502: Result := T6502ProcessorUnit.Create(aDCU, B6502);
+    cpu6502U: Result := T6502ProcessorUnit.Create(aDCU, U6502);
+    cpu65C02Rockwell: Result := T6502ProcessorUnit.Create(aDCU, R65C02);
+    cpu65C02WDC: Result := T6502ProcessorUnit.Create(aDCU, W65C02);
+  end;
+end;
+
+function NormalizeConfigName(const aName: string): string;
+begin
+  Result := LowerCase(Trim(aName));
+end;
+
+function TryParseCPUModel(const aName: string; out aModel: TCPUModel): boolean;
+var
+  s: string;
+begin
+  s := NormalizeConfigName(aName);
+  if (s = '') then begin
+    Exit(False);
+  end;
+  if (s = '8080') or (s = 'intel8080') or (s = 't8080') or (s = 'cpu8080') then begin
+    aModel := cpu8080;
+    Result := True;
+  end
+  else if (s = '8085') or (s = 'intel8085') or (s = 't8085') or (s = 'cpu8085') then begin
+    aModel := cpu8085;
+    Result := True;
+  end
+  else if (s = '6502') or (s = 'b6502') or (s = 't6502') or (s = 'cpu6502') or (s = 'mos6502') then begin
+    aModel := cpu6502;
+    Result := True;
+  end
+  else if (s = '6502u') or (s = 'u6502') or (s = '6502undoc') or (s = '6502undocumented') then begin
+    aModel := cpu6502U;
+    Result := True;
+  end
+  else if (s = 'r65c02') or (s = '65c02r') or (s = '65c02rockwell') then begin
+    aModel := cpu65C02Rockwell;
+    Result := True;
+  end
+  else if (s = 'w65c02') or (s = '65c02w') or (s = '65c02wdc') or (s = '65c02') then begin
+    aModel := cpu65C02WDC;
+    Result := True;
+  end
+  else begin
+    Result := False;
+  end;
+end;
+
+function CreateProcessorUnitByName(aDCU: TDeviceUnit; const aName: string; out aUnit: TProcessorUnitBase): boolean;
+var
+  model: TCPUModel;
+begin
+  aUnit := nil;
+  Result := TryParseCPUModel(aName, model);
+  if Result then begin
+    aUnit := CreateProcessorUnit(aDCU, model);
+  end;
+end;
+
+function IsValidDCUName(const aName: string): boolean;
+var
+  s: string;
+begin
+  s := NormalizeConfigName(aName);
+  Result := (s = '') or (s = 'generic') or (s = 'default') or (s = 'dcu') or (s = 'tdeviceunit') or (s = 'deviceunit');
+end;
+
+function CreateDeviceUnit(const aName: string): TDeviceUnit;
+begin
+  Result := nil;
+  if IsValidDCUName(aName) then begin
+    Result := TDeviceUnit.Create;
+    Result.FreeOnTerminate := False;
+  end;
+end;
+
+function IsValidVDUName(const aName: string): boolean;
+var
+  s: string;
+begin
+  s := NormalizeConfigName(aName);
+  Result := (s = '') or (s = 'none') or (s = 'generic') or (s = 'default') or (s = 'vdu') or (s = 'tvideounit');
+end;
+
+function CreateVideoUnit(aDCU: TDeviceUnit; const aName: string): TVideoUnit;
+var
+  s: string;
+begin
+  Result := nil;
+  s := NormalizeConfigName(aName);
+  if (s = '') or (s = 'none') then begin
+    Exit;
+  end;
+  if (s = 'generic') or (s = 'default') or (s = 'vdu') or (s = 'tvideounit') then begin
+    Result := TVideoUnit.Create(aDCU);
+    Result.FreeOnTerminate := False;
+  end;
+end;
+
+function IsValidSDUName(const aName: string): boolean;
+var
+  s: string;
+begin
+  s := NormalizeConfigName(aName);
+  Result := (s = '') or (s = 'none') or (s = 'generic') or (s = 'default') or (s = 'sdu') or (s = 'spu') or (s = 'tsoundunit');
+end;
+
+function CreateSoundUnit(aDCU: TDeviceUnit; const aName: string): TSoundUnit;
+var
+  s: string;
+begin
+  Result := nil;
+  s := NormalizeConfigName(aName);
+  if (s = '') or (s = 'none') then begin
+    Exit;
+  end;
+  if (s = 'generic') or (s = 'default') or (s = 'sdu') or (s = 'spu') or (s = 'tsoundunit') then begin
+    Result := TSoundUnit.Create(aDCU);
+    Result.FreeOnTerminate := False;
+  end;
 end;
 
 end.

@@ -1,0 +1,186 @@
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
+*
+* This program is free software: you can redistribute it and/or modify it under the terms of the
+* GNU Affero General Public License as published by the Free Software Foundation, either version 3
+* of the License, or (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+* even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+* Affero General Public License for more details.
+*
+* You should have received a copy of the GNU Affero General Public License along with this program.
+* If not, see <http://www.gnu.org/licenses/>.
+*
+*)
+unit FMain;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, FAboutGPL, Menus,
+  uConfig, FDevice;
+
+type
+
+  { TfmMain }
+
+  TfmMain = class(TForm)
+    MainMenu1: TMainMenu;
+    miFile: TMenuItem;
+    miNew: TMenuItem;
+    miLoadConfig: TMenuItem;
+    miSep1: TMenuItem;
+    miAbout: TMenuItem;
+    miSep2: TMenuItem;
+    miExit: TMenuItem;
+    procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure miAboutClick(Sender: TObject);
+    procedure miExitClick(Sender: TObject);
+    procedure miLoadConfigClick(Sender: TObject);
+    procedure miComputerClick(Sender: TObject);
+  private
+    FDevice: TfmDevice;
+    FConfigs: TComputerConfigList;
+    procedure CreateComputerMenu(const aError: string);
+    procedure LoadConfig(const aFileName: string; const aInteractive: boolean);
+    procedure OpenDevice(const aConfig: TComputerConfig);
+  public
+
+  end;
+
+var
+  fmMain: TfmMain;
+
+implementation
+
+{$R *.lfm}
+
+{ TfmMain }
+
+procedure TfmMain.FormCreate(Sender: TObject);
+begin
+  LoadConfig(FindEmulatorIni(), False);
+end;
+
+procedure TfmMain.FormDestroy(Sender: TObject);
+begin
+  FreeAndNil(FDevice);
+  FreeAndNil(FConfigs);
+end;
+
+procedure TfmMain.LoadConfig(const aFileName: string; const aInteractive: boolean);
+var
+  err: string;
+  configs: TComputerConfigList;
+begin
+  if (Trim(aFileName) = '') or not FileExists(aFileName) then begin
+    configs := TComputerConfigList.Create;
+    err := 'emulator.ini not found';
+  end
+  else begin
+    configs := LoadComputerConfigList(aFileName, err);
+  end;
+  if aInteractive and (err <> '') then begin
+    MessageDlg('Load Config', Trim(err), mtError, [mbOK], 0);
+  end;
+  if aInteractive and (configs.Count = 0) and (err <> '') then begin
+    configs.Free;
+    Exit;
+  end;
+  FreeAndNil(FConfigs);
+  FConfigs := configs;
+  CreateComputerMenu(err);
+end;
+
+procedure TfmMain.miLoadConfigClick(Sender: TObject);
+var
+  dlg: TOpenDialog;
+  initialFile: string;
+begin
+  dlg := TOpenDialog.Create(Self);
+  try
+    dlg.Title := 'Load emulator.ini';
+    dlg.Filter := 'Emulator configuration (emulator.ini)|emulator.ini|INI files (*.ini)|*.ini|All files (*.*)|*.*';
+    dlg.Options := [ofFileMustExist, ofEnableSizing];
+    initialFile := FindEmulatorIni();
+    if (initialFile <> '') then begin
+      dlg.InitialDir := ExtractFileDir(initialFile);
+      dlg.FileName := ExtractFileName(initialFile);
+    end
+    else begin
+      dlg.InitialDir := GetCurrentDir;
+    end;
+    if dlg.Execute then begin
+      LoadConfig(dlg.FileName, True);
+    end;
+  finally
+    dlg.Free;
+  end;
+end;
+
+procedure TfmMain.CreateComputerMenu(const aError: string);
+var
+  i: integer;
+  item: TMenuItem;
+  cfg: TComputerConfig;
+begin
+  miNew.Clear;
+  if (FConfigs = nil) or (FConfigs.Count = 0) then begin
+    item := TMenuItem.Create(miNew);
+    if (aError <> '') then begin
+      item.Caption := Trim(StringReplace(aError, LineEnding, ' ', [rfReplaceAll]));
+    end
+    else begin
+      item.Caption := '(no computers configured)';
+    end;
+    item.Enabled := False;
+    miNew.Add(item);
+    Exit;
+  end;
+  for i := 0 to FConfigs.Count - 1 do begin
+    cfg := FConfigs[i];
+    item := TMenuItem.Create(miNew);
+    item.Caption := cfg.Name;
+    item.Tag := i;
+    item.OnClick := @miComputerClick;
+    miNew.Add(item);
+  end;
+end;
+
+procedure TfmMain.OpenDevice(const aConfig: TComputerConfig);
+begin
+  FreeAndNil(FDevice);
+  FDevice := TfmDevice.Create(Application);
+  FDevice.Parent := Self;
+  FDevice.BorderStyle := bsNone;
+  FDevice.Align := alClient;
+  FDevice.InitEmulator(aConfig);
+  FDevice.Show;
+end;
+
+procedure TfmMain.miComputerClick(Sender: TObject);
+var
+  idx: integer;
+begin
+  if (Sender is TMenuItem) then begin
+    idx := TMenuItem(Sender).Tag;
+    if (idx >= 0) and (idx < FConfigs.Count) then begin
+      OpenDevice(FConfigs[idx]);
+    end;
+  end;
+end;
+
+procedure TfmMain.miAboutClick(Sender: TObject);
+begin
+  AboutGPL(Application.Title);
+end;
+
+procedure TfmMain.miExitClick(Sender: TObject);
+begin
+  Close;
+end;
+
+end.

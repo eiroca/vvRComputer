@@ -33,7 +33,8 @@ uses
   uEmuCPM,
   uScreenTerminal,
   uStringTerminal,
-  FMain;
+  FDevice,
+  FMain, FAboutGPL;
 
   {$R *.res}
 

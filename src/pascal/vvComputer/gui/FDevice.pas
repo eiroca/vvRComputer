@@ -12,7 +12,7 @@
 * If not, see <http://www.gnu.org/licenses/>.
 *
 *)
-unit FMain;
+unit FDevice;
 
 {$mode objfpc}
 {$H+}
@@ -24,16 +24,17 @@ uses
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
   FileUtil, DateUtils,
   AvgLvlTree, uStringTerminal, uScreenTerminal,
-  uCPU, uCPU_808x,
+  uCPU,
   uDevice,
+  uConfig,
   uEmuCPM,
   Types, TypInfo;
 
 type
 
-  { TfmMain }
+  { TfmDevice }
 
-  TfmMain = class(TForm)
+  TfmDevice = class(TForm)
     bCPU_Resume: TButton;
     bCPU_HardReset: TButton;
     bCPU_Status: TButton;
@@ -80,14 +81,17 @@ type
     procedure pcComputerEnter(Sender: TObject);
   private
     DCU: TDeviceUnit;
-    CPU: T8080ProcessorUnit;
+    CPU: TProcessorUnitBase;
     VPU: TVideoUnit;
     SPU: TSoundUnit;
     tlkCPM: TToolkitCPM;
     //fmConsole: FScreenTerminal;
     fmConsole: FStringTerminal;
-    procedure InitEmulator();
-    function LoadROMs(const path: string): integer;
+    function LoadROMs(const aConfig: TComputerConfig): integer;
+    function LoadROMFile(const aFileName: string; aBank: integer): boolean;
+    function InferROMBank(const aFileName: string; out aBank: integer): boolean;
+    function ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
+    procedure ShutdownEmulator;
     procedure HandleDebug(var Msg: TLMessage); message WM_DEVICE_MESSAGE;
     procedure HandleCPUTrace(var Msg: TLMessage); message WM_CPU_TRACE;
     procedure drawLeft(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
@@ -100,11 +104,11 @@ type
     procedure DumpMem(addr: word; size: word);
     procedure DumpBlock(block: BlockRange);
   public
-
+    procedure InitEmulator(const aConfig: TComputerConfig);
   end;
 
 var
-  fmMain: TfmMain;
+  fmDevice: TfmDevice;
 
 implementation
 
@@ -116,62 +120,201 @@ uses
 const
   MemoryUsageName: array [EMemoryUsage] of string = ('Code', 'Data', 'reference', 'reference');
 
-  { TfmMain }
+  { TfmDevice }
 
-procedure TfmMain.InitEmulator();
+procedure TfmDevice.InitEmulator(const aConfig: TComputerConfig);
+var
+  model: TCPUModel;
+  romCountLoaded: integer;
 begin
+  if not TryParseCPUModel(aConfig.CPU, model) then begin
+    mOutput.Lines.Add('Unsupported CPU: ' + aConfig.CPU);
+    Exit;
+  end;
+  if not IsValidDCUName(aConfig.DCU) then begin
+    mOutput.Lines.Add('Unsupported DCU: ' + aConfig.DCU);
+    Exit;
+  end;
+  if not IsValidVDUName(aConfig.VDU) then begin
+    mOutput.Lines.Add('Unsupported VDU: ' + aConfig.VDU);
+    Exit;
+  end;
+  if not IsValidSDUName(aConfig.SDU) then begin
+    mOutput.Lines.Add('Unsupported SDU: ' + aConfig.SDU);
+    Exit;
+  end;
   //fmConsole := FScreenTerminal.Create(Self);
   fmConsole := FStringTerminal.Create(Self);
   fmConsole.Show;
-  DCU := TDeviceUnit.Create;
-  DCU.MessageHandler := fmMain.Handle;
-  if LoadROMs('ROM' + PathDelim) = 0 then begin
+  DCU := CreateDeviceUnit(aConfig.DCU);
+  DCU.MessageHandler := Handle;
+  romCountLoaded := LoadROMs(aConfig);
+  if romCountLoaded = 0 then begin
     mOutput.Lines.Add('ROMs MISSING!');
   end;
-  CPU := T8080ProcessorUnit.Create(DCU);
-  CPU.MessageHandler := fmMain.Handle;
-  tlkCPM := TToolkitCPM.Create(CPU.cpu, fmConsole.term);
-  VPU := TVideoUnit.Create(DCU);
-  VPU.MessageHandler := fmMain.Handle;
-  SPU := TSoundUnit.Create(DCU);
-  SPU.MessageHandler := fmMain.Handle;
-  SPU.Start;
-  VPU.Start;
+  CPU := CreateProcessorUnit(DCU, model);
+  CPU.FreeOnTerminate := False;
+  CPU.MessageHandler := Handle;
+  if aConfig.EnableCPM then begin
+    tlkCPM := CPU.CreateCPMToolkit(fmConsole.term);
+  end
+  else begin
+    tlkCPM := nil;
+  end;
+  VPU := CreateVideoUnit(DCU, aConfig.VDU);
+  if VPU <> nil then begin
+    VPU.MessageHandler := Handle;
+  end;
+  SPU := CreateSoundUnit(DCU, aConfig.SDU);
+  if SPU <> nil then begin
+    SPU.MessageHandler := Handle;
+  end;
+  Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
+  if SPU <> nil then begin
+    SPU.Start;
+  end;
+  if VPU <> nil then begin
+    VPU.Start;
+  end;
   CPU.Start;
   DCU.Start;
 end;
 
-function TfmMain.LoadROMs(const path: string): integer;
+function TfmDevice.InferROMBank(const aFileName: string; out aBank: integer): boolean;
 var
-  roms: TStrings;
-  romName, bank: string;
-  bankId: BlockRange;
-  i: integer;
+  s: string;
 begin
-  Result := 0;
-  roms := FindAllFiles(path, 'bank_????.bin', False);
-  try
-    for i := 0 to roms.Count - 1 do begin
-      romName := roms[i];
-      bank := copy(romName, Length(path) + 6, 4);
-      bankId := getValHex(bank);
-      if DCU.LoadBanks(bankId, romName) then begin
-        Inc(Result);
-      end;
+  aBank := -1;
+  s := LowerCase(ExtractFileName(aFileName));
+  if (Length(s) >= 9) and (Copy(s, 1, 5) = 'bank_') then begin
+    s := Copy(s, 6, 4);
+    aBank := StrToIntDef('$' + s, -1);
+  end;
+  Result := (aBank >= 0);
+end;
+
+function TfmDevice.LoadROMFile(const aFileName: string; aBank: integer): boolean;
+var
+  bank: integer;
+  fileName: string;
+begin
+  Result := False;
+  fileName := aFileName;
+  bank := aBank;
+  if (bank < 0) then begin
+    if not InferROMBank(fileName, bank) then begin
+      mOutput.Lines.Add('ROM bank missing for ' + fileName);
+      Exit;
     end;
-  finally
-    roms.Free;
+  end;
+  if not FileExists(fileName) then begin
+    mOutput.Lines.Add('ROM not found: ' + fileName);
+    Exit;
+  end;
+  Result := DCU.LoadBanks(bank, fileName);
+  if not Result then begin
+    mOutput.Lines.Add('Unable to load ROM ' + fileName);
   end;
 end;
 
-procedure TfmMain.FormCreate(Sender: TObject);
+function TfmDevice.LoadROMs(const aConfig: TComputerConfig): integer;
+var
+  roms: TStrings;
+  romName, path: string;
+  bankId: integer;
+  i: integer;
+begin
+  Result := 0;
+  if aConfig.HasROMDir and (aConfig.ROMDir <> '') then begin
+    path := ResolveConfigPath(aConfig, aConfig.ROMDir, True);
+    if DirectoryExists(path) then begin
+      roms := FindAllFiles(path, 'bank_????.bin', False);
+      try
+        for i := 0 to roms.Count - 1 do begin
+          romName := roms[i];
+          if InferROMBank(romName, bankId) and DCU.LoadBanks(bankId, romName) then begin
+            Inc(Result);
+          end;
+        end;
+      finally
+        roms.Free;
+      end;
+    end
+    else begin
+      mOutput.Lines.Add('ROM directory not found: ' + path);
+    end;
+  end;
+  for i := 0 to aConfig.ROMCount - 1 do begin
+    path := ResolveConfigPath(aConfig, aConfig.ROM[i].FileName, False);
+    if LoadROMFile(path, aConfig.ROM[i].Bank) then begin
+      Inc(Result);
+    end;
+  end;
+end;
+
+function TfmDevice.ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
+var
+  candidates: array[0..2] of string;
+  i: integer;
+  function Exists(const aName: string): boolean;
+  begin
+    if aDirectory then begin
+      Result := DirectoryExists(aName);
+    end
+    else begin
+      Result := FileExists(aName);
+    end;
+  end;
+begin
+  Result := '';
+  if (aPath = '') then begin
+    Exit;
+  end;
+  if (aPath[1] = PathDelim) or ((Length(aPath) > 1) and (aPath[2] = ':')) then begin
+    Result := aPath;
+    Exit;
+  end;
+  candidates[0] := IncludeTrailingPathDelimiter(ExtractFileDir(aConfig.ConfigFile)) + aPath;
+  candidates[1] := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))) + aPath;
+  candidates[2] := IncludeTrailingPathDelimiter(GetCurrentDir) + aPath;
+  for i := low(candidates) to high(candidates) do begin
+    if Exists(candidates[i]) then begin
+      Result := candidates[i];
+      Exit;
+    end;
+  end;
+  Result := candidates[0];
+end;
+
+procedure TfmDevice.ShutdownEmulator;
+begin
+  FreeAndNil(tlkCPM);
+  if (CPU <> nil) then begin
+    CPU.Terminate;
+    FreeAndNil(CPU);
+  end;
+  if (VPU <> nil) then begin
+    VPU.Terminate;
+    FreeAndNil(VPU);
+  end;
+  if (SPU <> nil) then begin
+    SPU.Terminate;
+    FreeAndNil(SPU);
+  end;
+  if (DCU <> nil) then begin
+    DCU.Terminate;
+    FreeAndNil(DCU);
+  end;
+  FreeAndNil(fmConsole);
+end;
+
+procedure TfmDevice.FormCreate(Sender: TObject);
 begin
   pcComputer.ActivePageIndex := 0;
   mOutput.Clear;
-  InitEmulator();
 end;
 
-procedure TfmMain.iExecuteClick(Sender: TObject);
+procedure TfmDevice.iExecuteClick(Sender: TObject);
 var
   addr: iSize16;
   adrStart: iSize16;
@@ -180,11 +323,11 @@ begin
   if (adrStart <> -1) then begin
     addr := adrStart;
     CPU.Trace(cbTrace.Checked);
-    CPU.cpu.Run(addr, getVal(iSteps.Text));
+    CPU.RunCPU(addr, getVal(iSteps.Text));
   end;
 end;
 
-procedure TfmMain.bCPU_StatusClick(Sender: TObject);
+procedure TfmDevice.bCPU_StatusClick(Sender: TObject);
 var
   i: integer;
   s: string;
@@ -192,8 +335,8 @@ var
   info: RCPUInfo;
 begin
   mCPU.Lines.Clear;
-  status := CPU.cpu.Status;
-  info := CPU.cpu.Info;
+  status := CPU.CPUStatus;
+  info := CPU.Info;
   mCPU.Lines.Add(CreateTrace(info, status, @CPU.ReadMemoryCall));
   with info, status do begin
     mCPU.Lines.Add('Interrupts are ' + BoolToStr(IntEnabled, 'enabled', 'disabled'));
@@ -208,7 +351,7 @@ begin
   UpdateCPU_GUI();
 end;
 
-procedure TfmMain.iRunClick(Sender: TObject);
+procedure TfmDevice.iRunClick(Sender: TObject);
 var
   addr: integer;
   path, ext: string;
@@ -239,14 +382,14 @@ begin
     tStart := Now;
     trace := cbTrace.Checked;
     CPU.Trace(trace);
-    ope := CPU.cpu.Opers;
-    cyc := CPU.cpu.Cycles;
-    CPU.cpu.Run(addr, getVal(iSteps.Caption));
+    ope := CPU.Opers;
+    cyc := CPU.Cycles;
+    CPU.RunCPU(addr, getVal(iSteps.Caption));
     tEnd := Now;
     elapsed := MilliSecondsBetween(tEnd, tStart) / 1000;
     if (elapsed > 0) then begin
-      ope := CPU.cpu.Opers - ope;
-      cyc := CPU.cpu.Cycles - cyc;
+      ope := CPU.Opers - ope;
+      cyc := CPU.Cycles - cyc;
       mhz := (cyc / elapsed) / 1000000;
       mip := (ope / elapsed) / 1000000;
     end
@@ -261,41 +404,41 @@ begin
   end;
 end;
 
-procedure TfmMain.bCPU_HaltClick(Sender: TObject);
+procedure TfmDevice.bCPU_HaltClick(Sender: TObject);
 begin
-  CPU.cpu.state := ECPUState.stop;
+  CPU.CPUState := ECPUState.stop;
   UpdateCPU_GUI();
 end;
 
-procedure TfmMain.bCPU_ResumeClick(Sender: TObject);
+procedure TfmDevice.bCPU_ResumeClick(Sender: TObject);
 begin
-  CPU.cpu.state := ECPUState.Active;
+  CPU.CPUState := ECPUState.active;
   UpdateCPU_GUI();
 end;
 
-procedure TfmMain.bCPU_SoftResetClick(Sender: TObject);
+procedure TfmDevice.bCPU_SoftResetClick(Sender: TObject);
 begin
-  CPU.cpu.SoftReset();
+  CPU.SoftResetCPU;
   UpdateCPU_GUI();
 end;
 
-procedure TfmMain.bCPU_HardResetClick(Sender: TObject);
+procedure TfmDevice.bCPU_HardResetClick(Sender: TObject);
 begin
-  CPU.cpu.Reset();
+  CPU.ResetCPU;
   UpdateCPU_GUI();
 end;
 
-procedure TfmMain.UpdateCPU_GUI();
+procedure TfmDevice.UpdateCPU_GUI();
 var
   halted: boolean;
 begin
-  halted := CPU.cpu.state = ECPUState.stop;
+  halted := CPU.CPUState = ECPUState.stop;
   bCPU_Halt.Enabled := not halted;
   bCPU_Resume.Enabled := halted;
   bCPU_HardReset.Enabled := halted;
 end;
 
-function TfmMain.getUsage(usage: AMemoryUsage): string;
+function TfmDevice.getUsage(usage: AMemoryUsage): string;
 var
   mu: EMemoryUsage;
 begin
@@ -308,7 +451,7 @@ begin
   end;
 end;
 
-procedure TfmMain.iDisAssClick(Sender: TObject);
+procedure TfmDevice.iDisAssClick(Sender: TObject);
 var
   node: TAvgLvlTreeNode;
   addr: iSize16;
@@ -331,7 +474,7 @@ begin
     try
       mTools.Lines.BeginUpdate;
       addr := adrStart;
-      cnt := CPU.cpu.Disassemble(addr, adrEnd, instList, memMap);
+      cnt := CPU.DisassembleCPU(addr, adrEnd, instList, memMap);
       // Code Entries
       mTools.Lines.Add(';');
       mTools.Lines.Add('; Code references');
@@ -355,7 +498,7 @@ begin
         with memInfo^ do begin
           if (refData in usage) then begin
             s := IntToHex(addrStart, 4);
-            s := 'D' + s + TAB + '.equ' + TAB + '$' + s + TAB + TAB + '; ' + IntToHex(addrStart, 4) + ': ' + IntToHex(CPU.cpu.ReadMem(addrStart), 2);
+            s := 'D' + s + TAB + '.equ' + TAB + '$' + s + TAB + TAB + '; ' + IntToHex(addrStart, 4) + ': ' + IntToHex(CPU.ReadMemoryByte(addrStart), 2);
             mTools.Lines.Add(s);
           end;
         end;
@@ -427,7 +570,7 @@ begin
 end;
 
 
-procedure TfmMain.iDumpClick(Sender: TObject);
+procedure TfmDevice.iDumpClick(Sender: TObject);
 var
   block: integer;
 begin
@@ -437,7 +580,7 @@ begin
   end;
 end;
 
-procedure TfmMain.drawCentered(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
+procedure TfmDevice.drawCentered(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
 var
   ww, hh: integer;
 begin
@@ -446,7 +589,7 @@ begin
   aCanvas.TextOut(aRect.Left + (aRect.Width - ww) div 2, aRect.Top + (aRect.Height - hh) div 2, msg);
 end;
 
-procedure TfmMain.drawRight(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
+procedure TfmDevice.drawRight(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
 var
   ww, hh: integer;
 begin
@@ -455,7 +598,7 @@ begin
   aCanvas.TextOut(aRect.Left - 3 + (aRect.Width - ww), aRect.Top + (aRect.Height - hh) div 2, msg);
 end;
 
-procedure TfmMain.drawLeft(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
+procedure TfmDevice.drawLeft(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
 var
   hh: integer;
 begin
@@ -464,7 +607,7 @@ begin
 end;
 
 
-procedure TfmMain.dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
+procedure TfmDevice.dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
 var
   d: TDevice;
   devType: DeviceIDType;
@@ -526,17 +669,17 @@ begin
   end;
 end;
 
-procedure TfmMain.FormDestroy(Sender: TObject);
+procedure TfmDevice.FormDestroy(Sender: TObject);
 begin
-  DCU.Terminate;
+  ShutdownEmulator;
 end;
 
-procedure TfmMain.pcComputerEnter(Sender: TObject);
+procedure TfmDevice.pcComputerEnter(Sender: TObject);
 begin
   UpdateCPU_GUI();
 end;
 
-procedure TfmMain.HandleDebug(var Msg: TLMessage);
+procedure TfmDevice.HandleDebug(var Msg: TLMessage);
 var
   MsgStr: pchar;
   MsgPasStr: string;
@@ -547,7 +690,7 @@ begin
   StrDispose(MsgStr);
 end;
 
-procedure TfmMain.HandleCPUTrace(var Msg: TLMessage);
+procedure TfmDevice.HandleCPUTrace(var Msg: TLMessage);
 var
   MsgStr: pchar;
   MsgPasStr: string;
@@ -563,12 +706,12 @@ begin
   StrDispose(MsgStr);
 end;
 
-procedure TfmMain.logStaus(Status: string);
+procedure TfmDevice.logStaus(Status: string);
 begin
   mOutput.Lines.Add(Status);
 end;
 
-procedure TfmMain.DumpMem(addr: word; size: word);
+procedure TfmDevice.DumpMem(addr: word; size: word);
 var
   B: TBLock;
   r, i: integer;
@@ -592,7 +735,7 @@ begin
   end;
 end;
 
-procedure TfmMain.DumpBlock(block: BlockRange);
+procedure TfmDevice.DumpBlock(block: BlockRange);
 var
   B: TBLock;
   size: integer;

@@ -20,4 +20,4 @@ Audio Card supported:
 
 ### Disassembling
 
-![Tracing](docs/disassemble.png)
+![Disassembling](docs/disassemble.png)

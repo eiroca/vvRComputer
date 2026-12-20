@@ -27,6 +27,7 @@ uses
   TestCPU,
   TestCPU6502,
   TestCPU808x,
+  TestConfig,
   TestDevice,
   TestEmuCPM,
   TestMisc;

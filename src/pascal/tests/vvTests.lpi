@@ -47,6 +47,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="lib/TestConfig.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="lib/TestDevice.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
