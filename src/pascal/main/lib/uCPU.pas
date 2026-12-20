@@ -19,7 +19,9 @@ unit uCPU;
 interface
 
 uses
+  {$ifndef NO_LCL}
   Forms,
+  {$endif}
   AvgLvlTree,
   Classes, SysUtils;
 
@@ -280,6 +282,7 @@ type
     FIRQAllowed: boolean;
     FInfo: RCPUInfo;
     FStatus: RCPUStatus;
+    FLastInstr: RInstuction;
     FIRQs: TIRQs;
   protected
     // CPU status & Regs
@@ -356,8 +359,6 @@ type
     procedure DecodeInst(var addr: iSize16; var inst: RInstuction; incAddr: boolean = True); override;
   end;
 
-function CreateTrace(const Info: RCPUInfo; const Status: RCPUStatus; readMem: Read8Memory16Call): string;
-
 implementation
 
 { TMemoryMap }
@@ -402,89 +403,6 @@ begin
   end
   else begin
     Result := a1 - m2^.addrStart;
-  end;
-end;
-
-function CreateTrace(const Info: RCPUInfo; const Status: RCPUStatus; readMem: Read8Memory16Call): string;
-var
-  n: string;
-  i: integer;
-  PC: iSize32;
-  b: iSize8;
-begin
-  Result := '';
-  with Info, Status do begin
-    PC := regs[PCreg];
-    if (instr <> nil) then begin
-      with instr^.def^ do begin
-        Result := Format(StringReplace(fmt, TAB, ' ', [rfReplaceAll]), [instr^.operand]);
-        Result := Copy(Result + '                 ', 1, 15);
-        Result := IntToHex(PC, 4) + ': ' + Result;
-      end;
-    end
-    else begin
-      Result := IntToHex(PC, 4) + ':';
-      if Assigned(readMem) then begin
-        for i := 0 to 4 do begin
-          b := ReadMem((PC + i) and $FFFF);
-          Result := Result + IntToHex(b, 2) + ' ';
-        end;
-      end
-      else begin
-        Result := Result + ' interupt       ';
-      end;
-    end;
-    for i := 0 to numRegs - 1 do begin
-      if (i <> PCreg) then begin
-        Result := Result + ' ' + regsName[i] + ': $' + IntToHex(regs[i], regsSize[i] * 2);
-      end;
-    end;
-    Result := Result + ' Flags: ';
-    for i := numFlags - 1 downto 0 do begin
-      if flagsName[i] = '-' then begin
-        if flags[i] then begin
-          Result := Result + '1';
-        end
-        else begin
-          Result := Result + '0';
-        end;
-      end
-      else if flagsName[i] = '?' then begin
-        Result := Result + '.';
-      end
-      else begin
-        if flags[i] then begin
-          Result := Result + flagsName[i];
-        end
-        else begin
-          Result := Result + ' ';
-        end;
-      end;
-    end;
-    for i := 0 to numExtras - 1 do begin
-      n := extrasName[i];
-      if (Length(n) > 3) then begin
-        n := RightStr(n, 3);
-        if (n = '+1)') then begin
-          n := '';
-        end
-        else if (n = '+2)') then begin
-          n := '';
-        end
-        else if (n = '+3)') then begin
-          n := '';
-        end;
-      end
-      else begin
-        n := '';
-      end;
-      if (n <> '') then begin
-        Result := Result + ' ' + extrasName[i] + ': $' + IntToHex(extras[i], extrasSize[i] * 2);
-      end
-      else begin
-        Result := Result + ' $' + IntToHex(extras[i], extrasSize[i] * 2);
-      end;
-    end;
   end;
 end;
 
@@ -756,7 +674,9 @@ begin
   PC := addr;
   while (state <> stop) and ((steps < 0) or (Result < steps)) do begin
     if (Result mod 4096) = 0 then begin
+      {$ifndef NO_LCL}
       Application.ProcessMessages;
+      {$endif}
     end;
     Result := (Result + 1) and $8FFFFFFF;
     Step();
@@ -784,7 +704,8 @@ begin
   end;
   if Assigned(FTraceEvent) then begin
     if (opcode <> nil) then begin
-      FStatus.instr := @inst;
+      FLastInstr := inst;
+      FStatus.instr := @FLastInstr;
     end
     else begin
       FStatus.instr := nil;

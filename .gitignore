@@ -1,7 +1,11 @@
+**/Thumbs.db
 **/backup/*
 *.bak
 *.lps
-**/Thumbs.db
+
 *.prg
 **/compile.bat
+
 /src/pascal/main/vvComputer
+/src/pascal/tests/vvTests/
+/src/pascal/cpmemu/cpmemu/

@@ -370,7 +370,7 @@ begin
     W65C02: begin
       InitNOP();
       Init65C02();
-      Init65C02Rockwell();
+      Init65C02WDC();
     end;
   end;
   Reset;
@@ -490,7 +490,7 @@ begin
   with FInfo do begin
     dataSize := 8;
     addrSize := 16;
-    PCreg := 7;
+    PCreg := 4;
     numRegs := 5;
     regsName := ['A', 'X', 'Y', 'S', 'PC'];
     regsSize := [1, 1, 1, 1, 2];
@@ -529,21 +529,17 @@ end;
 
 procedure TCPU_6502.push_PC();
 begin
-  WriteMem(SP_Base + S, PC and $FF);
-  S := (S - 1) and $FF;
-  WriteMem(SP_Base + S, PC shr 8);
-  S := (S - 1) and $FF;
+  push(PC shr 8);
+  push(PC and $FF);
 end;
 
 procedure TCPU_6502.pull_PC();
 var
   b1, b2: iSize8;
 begin
-  S := (S + 1) and $FF;
-  b1 := ReadMem(SP_Base + S);
-  S := (S + 1) and $FF;
-  b2 := ReadMem(SP_Base + S);
-  PC := b1 + b2 shr 8;
+  b1 := pull();
+  b2 := pull();
+  PC := b1 + b2 shl 8;
 end;
 
 procedure TCPU_6502.push(v: iSize8);
@@ -764,24 +760,27 @@ var
   t, c: iSize8;
 begin
   c := bool_bit[F[Flag_C]];
-  t := A + v + c;
   if not F[Flag_D] then begin
+    t := A + v + c;
     F[Flag_V] := (((A xor v) and $80) = 0) and (((A xor t) and $80) <> 0);
-    UpdateNZC(A);
+    A := t and $FF;
+    UpdateNZC(t);
   end
   else begin
-    if (((A and $0F) + (v and $0F) + c) > 9) then begin
+    t := (A and $0F) + (v and $0F) + c;
+    if t > $09 then begin
       t := t + $06;
     end;
-    if t > $99 then begin
+    t := t + (A and $F0) + (v and $F0);
+    F[Flag_V] := (((A xor v) and $80) = 0) and (((A xor t) and $80) <> 0);
+    if t > $9F then begin
       t := t + $60;
     end;
     F[Flag_Z] := (t and $FF) = 0;
     F[Flag_N] := (t and $80) <> 0;
-    F[Flag_V] := (((A xor v) and $80) = 0) and (((A xor t) and $80) <> 0);
-    F[Flag_C] := t > $99;
+    F[Flag_C] := t > $FF;
+    A := t and $FF;
   end;
-  A := (t and $FF);
 end;
 
 procedure TCPU_6502.int_SBC(const v: iSize8);
@@ -793,16 +792,16 @@ begin
   F[Flag_N] := (t and $80) <> 0;
   F[Flag_Z] := (t and $FF) = 0;
   F[Flag_V] := (((A xor t) and $80) <> 0) and (((A xor v) and $80) <> 0);
+  F[Flag_C] := (t >= 0);
   if (F[Flag_D]) then begin
     if (((A and $0F) - c) < (v and $0F)) then begin
       t := t - $06;
     end;
-    if t > $99 then begin
+    if t < 0 then begin
       t := t - $60;
     end;
   end;
-  F[Flag_C] := (t < $100);
-  A := (t and $FF);
+  A := t and $FF;
 end;
 
 function TCPU_6502.int_LSR(const v: iSize8): iSize8;
@@ -811,8 +810,8 @@ var
 begin
   F[Flag_C] := (v and $01) <> 0;
   t := v shr 1;
-  F[Flag_Z] := False;
-  F[Flag_N] := (t = 0);
+  F[Flag_Z] := (t and $FF) = 0;
+  F[Flag_N] := False;
   Result := t;
 end;
 
@@ -1227,7 +1226,7 @@ end;
 
 procedure TCPU_6502.op_CLV;
 begin
-  F[Flag_Z] := False;
+  F[Flag_V] := False;
 end;
 
 procedure TCPU_6502.op_CMP_abs;
@@ -1575,7 +1574,8 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  push(PC - 1);
+  PC := (PC - 1) and $FFFF;
+  push_PC();
   PC := addr;
 end;
 
@@ -1792,7 +1792,7 @@ procedure TCPU_6502.op_ORA_dp_ind_idY;
 var
   v: iSize8;
 begin
-  v := data_dp_idx_w(Y);
+  v := data_dp_ind_idx_w(Y);
   A := A or v;
   UpdateNZ(A);
 end;
@@ -1934,7 +1934,8 @@ end;
 
 procedure TCPU_6502.op_RTS;
 begin
-  PC := pull() + 1;
+  pull_PC();
+  PC := (PC + 1) and $FFFF;
 end;
 
 procedure TCPU_6502.op_SBC_abs;
@@ -2147,7 +2148,6 @@ end;
 procedure TCPU_6502.op_TXS;
 begin
   S := X;
-  UpdateNZ(S);
 end;
 
 procedure TCPU_6502.op_TYA;
@@ -2183,12 +2183,13 @@ end;
 function TCPU_6502.addr_dp_ind(): iSize16;
 var
   b1: iSize8;
-  addr: iSize16;
+  add1, add2: iSize16;
 begin
   b1 := ReadMem(PC);
   PC := (PC + 1) and $FFFF;
-  addr := b1;
-  Result := ReadMem(addr) + ReadMem(addr + 1) shl 8;
+  add1 := DP_Base + b1;
+  add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
+  Result := ReadMem(add1) + ReadMem(add2) shl 8;
 end;
 
 function TCPU_6502.data_dp_ind(): iSize8;
@@ -2240,7 +2241,7 @@ var
 begin
   v := imm8();
   t := A and v;
-  UpdateNZV(v, t);
+  F[Flag_Z] := (t and $FF) = 0;
 end;
 
 procedure TCPU_6502.op_BRA_rel8;
@@ -2296,7 +2297,8 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx_ind(X);
-  push(PC - 1);
+  PC := (PC - 1) and $FFFF;
+  push_PC();
   PC := addr;
 end;
 

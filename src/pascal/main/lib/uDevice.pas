@@ -22,7 +22,7 @@ uses
   {$ifdef unix}
   cthreads,
   {$endif}
-  uCPU, uCPU_808x, uCPU_6502,
+  uCPU, uCPU_808x, uCPU_6502, uMisc,
   AvgLvlTree, typinfo,
   LMessages, LCLIntf, LCLType, LCLProc,
   Forms,
@@ -454,8 +454,12 @@ end;
 
 destructor TDevice.Destroy;
 begin
-  Wait;
+  Terminate;
+  if (not Finished) and (ThreadID <> GetCurrentThreadID) then begin
+    WaitFor;
+  end;
   commands.Free;
+  inherited Destroy;
 end;
 
 procedure TDevice.logMessage(Msg: string);
@@ -569,8 +573,7 @@ begin
     regRead := reg;
   end;
   commands.Add(cmd);
-  //  Result :=  Wait;
-  Result := 0;
+  Result := Wait;
 end;
 
 procedure TDevice.DoSignal(s: SignalNum; p: SignalValue);
@@ -664,27 +667,34 @@ begin
     try
       block := startBank;
       dataStream := TFileStream.Create(filename, fmOpenRead);
-      if (DataStream.Size mod BlockSize) = 0 then begin
-        numBlocks := DataStream.Size div BlockSize;
-        for i := 0 to numBlocks - 1 do begin
-          b := getBlock(block, True);
-          lenRead := DataStream.Read(b.Data, BlockSize);
-          Result := (lenRead = BlockSize);
-          if (not Result) then begin
-            break;
+      try
+        if (DataStream.Size mod BlockSize) = 0 then begin
+          numBlocks := DataStream.Size div BlockSize;
+          for i := 0 to numBlocks - 1 do begin
+            if (block > integer(High(BlockRange))) then begin
+              Result := False;
+              break;
+            end;
+            b := getBlock(block, True);
+            lenRead := DataStream.Read(b.Data, BlockSize);
+            Result := (lenRead = BlockSize);
+            if (not Result) then begin
+              break;
+            end;
+            Inc(block);
           end;
-          Inc(block);
-          if (block > MaxBlocks) then begin
-            Result := False;
-            break;
-          end;
+        end
+        else begin
+          Result := False;
         end;
-      end
-      else begin
-        Result := False;
+      finally
+        DataStream.Free;
       end;
-    finally
-      dataStream.Free;
+    except
+      on E: Exception do begin
+        Result := False;
+        Exit;
+      end;
     end;
   end;
 end;
@@ -719,22 +729,22 @@ var
 begin
   if (FileExists(filename)) then begin
     dataStream := TFileStream.Create(filename, fmOpenRead);
-    len := DataStream.Size;
-    if (len > 2) then begin
-      addr := DataStream.ReadByte + 256 * DataStream.ReadByte;
-      Result := addr;
-      try
+    try
+      len := DataStream.Size;
+      if (len > 2) then begin
+        addr := DataStream.ReadByte + 256 * DataStream.ReadByte;
+        Result := addr;
         for i := 0 to len - 3 do begin
           v := DataStream.ReadByte;
           writeMemory(addr, v);
           Inc(addr);
         end;
-      finally
-        dataStream.Free;
+      end
+      else begin
+        Result := -2;
       end;
-    end
-    else begin
-      Result := -2;
+    finally
+      dataStream.Free;
     end;
   end
   else begin
@@ -744,6 +754,7 @@ end;
 
 procedure TDeviceUnit.DoTask;
 begin
+  sleep(10);
 end;
 
 function TDeviceUnit.Signal(const Sender, dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
@@ -787,11 +798,11 @@ var
 begin
   Result := nil;
   blk := blocks.FindKey(@id, @BlockFinder);
-  if ((blk = nil) and createIsMissing) then begin
-    Result := createBlock(id, True);
-  end
-  else begin
+  if (blk <> nil) then begin
     Result := TBlock(blk.Data);
+  end
+  else if (createIsMissing) then begin
+    Result := createBlock(id, True);
   end;
 end;
 
@@ -805,7 +816,12 @@ begin
   else begin
     b := getBlock(block, False);
   end;
-  Result := b.Data[offset];
+  if (b = nil) then begin
+    Result := 0;
+  end
+  else begin
+    Result := b.Data[offset];
+  end;
 end;
 
 function TDeviceUnit.readMemory(const addr: AddressRange): byte;
@@ -828,7 +844,9 @@ begin
   else begin
     b := getBlock(block, False);
   end;
-  b.Data[offset] := v;
+  if (b <> nil) then begin
+    b.Data[offset] := v;
+  end;
 end;
 
 procedure TDeviceUnit.writeMemory(const addr: AddressRange; const v: byte);

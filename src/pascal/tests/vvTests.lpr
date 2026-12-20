@@ -12,4 +12,38 @@
 * If not, see <http://www.gnu.org/licenses/>.
 *
 *)
+program vvTests;
 
+{$mode objfpc}{$H+}
+
+uses
+  {$ifdef unix}
+  cthreads,
+  {$endif}
+  Interfaces,
+  Classes,
+  SysUtils,
+  consoletestrunner,
+  TestCPU,
+  TestCPU6502,
+  TestCPU808x,
+  TestDevice,
+  TestEmuCPM,
+  TestMisc;
+
+type
+  TvvTestRunner = class(TTestRunner)
+  end;
+
+var
+  Application: TvvTestRunner;
+
+begin
+  DefaultFormat := fPlain;
+  DefaultRunAllTests := True;
+  Application := TvvTestRunner.Create(nil);
+  Application.Initialize;
+  Application.Title := 'vvRComputer Unit Tests';
+  Application.Run;
+  Application.Free;
+end.

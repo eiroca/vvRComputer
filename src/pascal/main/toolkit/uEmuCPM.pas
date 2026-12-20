@@ -166,6 +166,7 @@ end;
 
 destructor TStringTerminal.Destroy;
 begin
+  FreeAndNil(screen);
   inherited Destroy;
 end;
 

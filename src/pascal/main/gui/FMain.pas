@@ -150,13 +150,17 @@ var
 begin
   Result := 0;
   roms := FindAllFiles(path, 'bank_????.bin', False);
-  for i := 0 to roms.Count - 1 do begin
-    romName := roms[i];
-    bank := copy(romName, Length(path) + 6, 4);
-    bankId := getValHex(bank);
-    if DCU.LoadBanks(bankId, romName) then begin
-      Inc(Result);
+  try
+    for i := 0 to roms.Count - 1 do begin
+      romName := roms[i];
+      bank := copy(romName, Length(path) + 6, 4);
+      bankId := getValHex(bank);
+      if DCU.LoadBanks(bankId, romName) then begin
+        Inc(Result);
+      end;
     end;
+  finally
+    roms.Free;
   end;
 end;
 
@@ -215,16 +219,18 @@ var
   mhz, mip: double;
 begin
   path := iProgName.Text;
-  if (Pos('.', path) < 1) then begin
+  if (ExtractFileExt(path) = '') then begin
     path := path + '.PRG';
   end;
-  ext := LowerCase(Copy(path, Length(path) - 3, 4));
+  ext := LowerCase(ExtractFileExt(path));
   if (ext = '.prg') then begin
     addr := DCU.LoadPRG(path);
   end
   else if (ext = '.com') then begin
     addr := $0100;
-    DCU.LoadBIN(path, addr);
+    if not DCU.LoadBIN(path, addr) then begin
+      addr := -1;
+    end;
   end
   else begin
     addr := -3;

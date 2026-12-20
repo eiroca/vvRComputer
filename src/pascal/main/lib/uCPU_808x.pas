@@ -588,7 +588,6 @@ procedure TCPU_8080.UpdateCPUStatus(fillExtra: boolean = True);
 var
   i: integer;
 begin
-  ;
   with FStatus do begin
     regs[0] := A;
     regs[1] := B;
@@ -2829,7 +2828,7 @@ begin
   F[Flag_P] := parity_bit[v1];
   F[Flag_S] := (v1 and $80) <> 0;
   F[Flag_A] := (v1 and $0F) = $00;
-  F[Flag_V] := (v1 = $00);
+  F[Flag_V] := (v1 = $80);
   F[Flag_K] := F[Flag_V] or F[Flag_S];
 end;
 
@@ -2839,7 +2838,7 @@ begin
   F[Flag_P] := parity_bit[v1];
   F[Flag_S] := (v1 and $80) <> 0;
   F[Flag_A] := (v1 and $0F) <> $0F;
-  F[Flag_V] := (v1 = $FF);
+  F[Flag_V] := (v1 = $7F);
   F[Flag_K] := F[Flag_V] or F[Flag_S];
 end;
 
@@ -2868,19 +2867,19 @@ end;
 procedure TCPU_8085.UpdateFlag_CMP(var v1: iSize8; const v2, v3: iSize8);
 begin
   F[Flag_C] := (v1 < 0);
+  F[Flag_V] := (((v2 xor v3) and $80) <> 0) and (((v2 xor v1) and $80) <> 0);
   v1 := v1 and $FF;
   F[Flag_A] := ((v1 xor v2 xor v3) and $10) = 0;
   F[Flag_Z] := (v1 = $00);
   F[Flag_P] := parity_bit[v1];
   F[Flag_S] := (v1 and $80) <> 0;
-  F[Flag_V] := False;
   F[Flag_K] := F[Flag_V] or F[Flag_S];
 end;
 
 procedure TCPU_8085.UpdateFlag_SUB(var v1: iSize8; const v2, v3: iSize8);
 begin
   F[Flag_C] := (v1 < 0);
-  F[Flag_V] := (v1 < -128);
+  F[Flag_V] := (((v2 xor v3) and $80) <> 0) and (((v2 xor v1) and $80) <> 0);
   v1 := v1 and $FF;
   F[Flag_A] := ((v1 xor v2 xor v3) and $10) = 0;
   F[Flag_Z] := (v1 = $00);
@@ -2892,7 +2891,7 @@ end;
 procedure TCPU_8085.UpdateFlag_ADD(var v1: iSize8; const v2, v3: iSize8);
 begin
   F[Flag_C] := (v1 > $FF);
-  F[Flag_V] := (v1 > $7F);
+  F[Flag_V] := (((v2 xor v3) and $80) = 0) and (((v2 xor v1) and $80) <> 0);
   v1 := v1 and $FF;
   F[Flag_A] := ((v1 xor v2 xor v3) and $10) <> 0;
   F[Flag_Z] := (v1 = $00);
@@ -4283,8 +4282,6 @@ end;
 procedure TCPU_8085.op_CMA;
 begin
   A := (not A) and $FF;
-  F[Flag_V] := True;
-  F[Flag_K] := True;
 end;
 
 procedure TCPU_8085.op_DAA;
@@ -4313,13 +4310,14 @@ end;
 
 procedure TCPU_8085.op_RAL;
 var
-  b0: iSize8;
+  b0, b7: iSize8;
 begin
   // Rotates A left
   b0 := bool_bit[F[Flag_C]];
-  F[Flag_C] := (A and $80) <> 0;
-  F[Flag_V] := F[Flag_C];
+  b7 := A and $80;
   A := ((A shl 1) and $FF) or b0;
+  F[Flag_C] := b7 <> 0;
+  F[Flag_V] := (b7 <> 0) <> ((A and $80) <> 0);
 end;
 
 procedure TCPU_8085.op_RAR;
@@ -4337,14 +4335,14 @@ end;
 
 procedure TCPU_8085.op_RLC;
 var
-  b0: iSize8;
+  b0, b7: iSize8;
 begin
   // Rotate A left with carry
   b0 := A shr 7;
-  A := (A shl 1) or b0;
-  F[Flag_V] := (A > $FF);
-  A := A and $FF;
+  b7 := A and $80;
+  A := ((A shl 1) or b0) and $FF;
   F[Flag_C] := b0 <> 0;
+  F[Flag_V] := (b7 <> 0) <> ((A and $80) <> 0);
 end;
 
 procedure TCPU_8085.op_RRC;
