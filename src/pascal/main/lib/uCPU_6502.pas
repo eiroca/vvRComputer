@@ -1,4 +1,4 @@
-(* Copyright (C) 2020-2021 Enrico Croce - AGPL >= 3.0
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
 *
 * This program is free software: you can redistribute it and/or modify it under the terms of the
 * GNU Affero General Public License as published by the Free Software Foundation, either version 3
@@ -706,7 +706,6 @@ function TCPU_6502.addr_dp_ind_idx_w(const idx: iSize8): iSize16;
 var
   b1: iSize8;
   add1, add2: iSize16;
-
 begin
   b1 := ReadMem(PC);
   PC := (PC + 1) and $FFFF;

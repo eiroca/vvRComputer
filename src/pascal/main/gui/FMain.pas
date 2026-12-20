@@ -1,4 +1,4 @@
-(* Copyright (C) 2020-2021 Enrico Croce - AGPL >= 3.0
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
 *
 * This program is free software: you can redistribute it and/or modify it under the terms of the
 * GNU Affero General Public License as published by the Free Software Foundation, either version 3
@@ -111,12 +111,12 @@ implementation
 uses
   uMisc;
 
-{$R *.lfm}
+  {$R *.lfm}
 
 const
   MemoryUsageName: array [EMemoryUsage] of string = ('Code', 'Data', 'reference', 'reference');
 
-{ TfmMain }
+  { TfmMain }
 
 procedure TfmMain.InitEmulator();
 begin
@@ -532,7 +532,7 @@ end;
 
 procedure TfmMain.HandleDebug(var Msg: TLMessage);
 var
-  MsgStr: PChar;
+  MsgStr: pchar;
   MsgPasStr: string;
 begin
   MsgStr := PChar(Msg.wparam);
@@ -543,7 +543,7 @@ end;
 
 procedure TfmMain.HandleCPUTrace(var Msg: TLMessage);
 var
-  MsgStr: PChar;
+  MsgStr: pchar;
   MsgPasStr: string;
 begin
   MsgStr := PChar(Msg.wparam);

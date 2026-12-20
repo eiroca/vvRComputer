@@ -4,3 +4,4 @@
 **/Thumbs.db
 *.prg
 **/compile.bat
+/src/pascal/main/vvComputer

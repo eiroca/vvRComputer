@@ -1,4 +1,4 @@
-(* Copyright (C) 2020-2021 Enrico Croce - AGPL >= 3.0
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
 *
 * This program is free software: you can redistribute it and/or modify it under the terms of the
 * GNU Affero General Public License as published by the Free Software Foundation, either version 3
@@ -435,12 +435,14 @@ begin
       try
         DoTask;
       except
-        on E: Exception do logMessage(ClassName + ' exception: ' + e.Message);
+        on E: Exception do
+          logMessage(ClassName + ' exception: ' + e.Message);
       end;
       FStatus := dIdle;
     end;
   except
-    on E: Exception do logMessage(ClassName + ' fatal: ' + E.Message);
+    on E: Exception do
+      logMessage(ClassName + ' fatal: ' + E.Message);
   end;
   logMessage(ClassName + ' stopping...');
 end;
@@ -458,7 +460,7 @@ end;
 
 procedure TDevice.logMessage(Msg: string);
 var
-  PMessage: PChar;
+  PMessage: pchar;
 begin
   if MessageHandler = 0 then begin
     Exit;
@@ -994,7 +996,7 @@ end;
 
 procedure TProcessorUnit.logTrace(Msg: string);
 var
-  PMessage: PChar;
+  PMessage: pchar;
 begin
   if MessageHandler = 0 then begin
     Exit;
@@ -1101,4 +1103,3 @@ begin
 end;
 
 end.
-

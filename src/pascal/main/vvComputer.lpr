@@ -1,4 +1,4 @@
-(* Copyright (C) 2020-2021 Enrico Croce - AGPL >= 3.0
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
 *
 * This program is free software: you can redistribute it and/or modify it under the terms of the
 * GNU Affero General Public License as published by the Free Software Foundation, either version 3
@@ -14,21 +14,36 @@
 *)
 program vvComputer;
 
-{$mode objfpc}
-{$H+}
+{$mode objfpc}{$H+}
 
 uses
- {$IFDEF UNIX} {$IFDEF UseCThreads} cthreads, {$ENDIF} {$ENDIF}
+  {$IFDEF UNIX}
+  cthreads,
+  {$ENDIF}
+  {$IFDEF HASAMIGA}
+  athreads,
+  {$ENDIF}
+  Interfaces, // this includes the LCL widgetset
   Forms,
-  Interfaces,
-  FMain,
-  uMisc, uScreenTerminal;
+  uMisc,
+  uCPU,
+  uDevice,
+  uCPU_808x,
+  uCPU_6502,
+  uEmuCPM,
+  uScreenTerminal,
+  uStringTerminal,
+  FMain;
 
-{$R *.res}
+  {$R *.res}
 
 begin
-  RequireDerivedFormResource := true;
-  Application.Scaled := true;
+  RequireDerivedFormResource := True;
+  Application.Scaled := True;
+  {$PUSH}
+  {$WARN 5044 OFF}
+  Application.MainFormOnTaskbar := True;
+  {$POP}
   Application.Initialize;
   Application.CreateForm(TfmMain, fmMain);
   Application.Run;

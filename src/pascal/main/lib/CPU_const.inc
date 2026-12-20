@@ -1,4 +1,4 @@
-(* Copyright (C) 2020-2021 Enrico Croce - AGPL >= 3.0
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
 *
 * This program is free software: you can redistribute it and/or modify it under the terms of the
 * GNU Affero General Public License as published by the Free Software Foundation, either version 3
@@ -98,5 +98,4 @@ const
   negbool_bit: array[boolean] of iSize8 = (1, 0);
 
   endian_offset: array[boolean, 0..1] of iSize8 = ((1, 0), (0, 1));
-
 

@@ -12,8 +12,8 @@ object FStringTerminal: FStringTerminal
   Font.Name = 'Courier New'
   Font.Pitch = fpFixed
   Font.Quality = fqDraft
+  LCLVersion = '4.8.0.0'
   OnCloseQuery = FormCloseQuery
-  LCLVersion = '2.0.12.0'
   object mOut: TMemo
     Left = 0
     Height = 326

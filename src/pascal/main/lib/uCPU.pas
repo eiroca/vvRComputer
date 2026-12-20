@@ -1,4 +1,4 @@
-(* Copyright (C) 2020-2021 Enrico Croce - AGPL >= 3.0
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
 *
 * This program is free software: you can redistribute it and/or modify it under the terms of the
 * GNU Affero General Public License as published by the Free Software Foundation, either version 3
@@ -15,6 +15,7 @@
 unit uCPU;
 
 {$mode ObjFPC}{$H+}
+{$WARN CONSTRUCTING_ABSTRACT ERROR}
 
 interface
 
@@ -35,7 +36,7 @@ type
   iSize32 = uint32;
   PSize32 = ^iSize32;
 
-{$include CPU_const.inc}
+  {$include CPU_const.inc}
 
 type
   OpcodeCall = procedure() of object;
@@ -331,7 +332,7 @@ begin
   with Info, Status do begin
     PC := regs[PCreg];
     if (instr <> nil) then begin
-      with  instr^.def^ do begin
+      with instr^.def^ do begin
         Result := Format(StringReplace(fmt, TAB, ' ', [rfReplaceAll]), [instr^.operand]);
         Result := Copy(Result + '                 ', 1, 15);
         Result := IntToHex(PC, 4) + ': ' + Result;
@@ -496,7 +497,7 @@ begin
   end
   else begin
     oldArea := PMemoryArea(node.Data);
-    with  oldArea^ do begin
+    with oldArea^ do begin
       if (addrStart = addr) and ((len = 0) or (len = aLen)) then begin
         len := aLen;
         include(usage, mCode);
@@ -854,4 +855,3 @@ initialization
   assert(Sizeof(iSize16) > 2);
   assert(Sizeof(iSize32) >= 4);
 end.
-
