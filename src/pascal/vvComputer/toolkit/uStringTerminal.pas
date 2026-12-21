@@ -19,7 +19,8 @@ unit uStringTerminal;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls, uEmuCPM;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls,
+  uLCLUtils, uEmuCPM;
 
 type
 
@@ -28,7 +29,6 @@ type
   FStringTerminal = class(TForm)
     mOut: TMemo;
     tAutoRefresh: TTimer;
-    procedure FormCloseQuery(Sender: TObject; var CanClose: boolean);
     procedure tAutoRefreshTimer(Sender: TObject);
   public
     term: TStringTerminal;
@@ -43,11 +43,6 @@ implementation
 
 { FStringTerminal }
 
-procedure FStringTerminal.FormCloseQuery(Sender: TObject; var CanClose: boolean);
-begin
-  CanClose := False;
-end;
-
 procedure FStringTerminal.tAutoRefreshTimer(Sender: TObject);
 begin
   RereshScreen();
@@ -57,6 +52,7 @@ constructor FStringTerminal.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   mOut.Clear;
+  mOut.Font.Name := SystemMonospaceFont();
   term := TStringTerminal.Create(mOut.Lines);
 end;
 

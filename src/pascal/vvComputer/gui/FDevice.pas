@@ -22,11 +22,9 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls,
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
-  FileUtil, DateUtils,
-  AvgLvlTree, uStringTerminal, uScreenTerminal,
-  uCPU,
-  uDevice,
-  uConfig,
+  FileUtil, DateUtils, AvgLvlTree,
+  uLCLUtils,
+  uTextTerminal, uStringTerminal, uCPU, uDevice, uConfig,
   uEmuCPM,
   Types, TypInfo;
 
@@ -41,39 +39,39 @@ type
     bCPU_Halt: TButton;
     bCPU_SoftReset: TButton;
     cbLog: TCheckBox;
-    iRun: TButton;
+    bnRun: TButton;
     cbTrace: TCheckBox;
     dgDevices: TDrawGrid;
     iProgName: TEdit;
     iAdrEnd: TMaskEdit;
     iAdrStart: TMaskEdit;
     iBlockID: TMaskEdit;
-    iDisAss: TButton;
+    bnDisAss: TButton;
     iDump: TButton;
     iExecute: TButton;
     iSteps: TEdit;
-    Label2: TLabel;
-    Label3: TLabel;
-    Label4: TLabel;
+    lAdrStart: TLabel;
+    lSteps: TLabel;
     mOutput: TMemo;
     mTools: TMemo;
     mCPU: TMemo;
     Panel1: TPanel;
-    Panel2: TPanel;
+    pnToolsTop: TPanel;
     pcComputer: TPageControl;
     StatusBar1: TStatusBar;
     TabSheet1: TTabSheet;
     TabSheet2: TTabSheet;
     TabSheet3: TTabSheet;
     TabSheet4: TTabSheet;
+    TabSheetDisplay: TTabSheet;
     procedure bCPU_HardResetClick(Sender: TObject);
     procedure bCPU_ResumeClick(Sender: TObject);
     procedure bCPU_HaltClick(Sender: TObject);
     procedure bCPU_SoftResetClick(Sender: TObject);
     procedure bCPU_StatusClick(Sender: TObject);
-    procedure iRunClick(Sender: TObject);
+    procedure bnRunClick(Sender: TObject);
     procedure iExecuteClick(Sender: TObject);
-    procedure iDisAssClick(Sender: TObject);
+    procedure bnDisAssClick(Sender: TObject);
     procedure iDumpClick(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure FormCreate(Sender: TObject);
@@ -85,8 +83,7 @@ type
     VPU: TVideoUnit;
     SPU: TSoundUnit;
     tlkCPM: TToolkitCPM;
-    //fmConsole: FScreenTerminal;
-    fmConsole: FStringTerminal;
+    fmConsole: FTextTerminal;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -143,8 +140,10 @@ begin
     mOutput.Lines.Add('Unsupported SDU: ' + aConfig.SDU);
     Exit;
   end;
-  //fmConsole := FScreenTerminal.Create(Self);
-  fmConsole := FStringTerminal.Create(Self);
+  fmConsole := FTextTerminal.Create(Self);
+  fmConsole.Parent := TabSheetDisplay;
+  fmConsole.BorderStyle := bsNone;
+  fmConsole.Align := alClient;
   fmConsole.Show;
   DCU := CreateDeviceUnit(aConfig.DCU);
   DCU.MessageHandler := Handle;
@@ -256,6 +255,7 @@ function TfmDevice.ResolveConfigPath(const aConfig: TComputerConfig; const aPath
 var
   candidates: array[0..2] of string;
   i: integer;
+
   function Exists(const aName: string): boolean;
   begin
     if aDirectory then begin
@@ -265,6 +265,7 @@ var
       Result := FileExists(aName);
     end;
   end;
+
 begin
   Result := '';
   if (aPath = '') then begin
@@ -309,8 +310,14 @@ begin
 end;
 
 procedure TfmDevice.FormCreate(Sender: TObject);
+var
+  fn: string;
 begin
-  pcComputer.ActivePageIndex := 0;
+  pcComputer.ActivePage := TabSheetDisplay;
+  fn := SystemMonospaceFont();
+  mOutput.Font.Name := fn;
+  mTools.Font.Name := fn;
+  mCPU.Font.Name := fn;
   mOutput.Clear;
 end;
 
@@ -351,7 +358,7 @@ begin
   UpdateCPU_GUI();
 end;
 
-procedure TfmDevice.iRunClick(Sender: TObject);
+procedure TfmDevice.bnRunClick(Sender: TObject);
 var
   addr: integer;
   path, ext: string;
@@ -451,7 +458,7 @@ begin
   end;
 end;
 
-procedure TfmDevice.iDisAssClick(Sender: TObject);
+procedure TfmDevice.bnDisAssClick(Sender: TObject);
 var
   node: TAvgLvlTreeNode;
   addr: iSize16;
@@ -605,7 +612,6 @@ begin
   hh := Canvas.TextHeight(msg);
   aCanvas.TextOut(aRect.Left + 3, aRect.Top + (aRect.Height - hh) div 2, msg);
 end;
-
 
 procedure TfmDevice.dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
 var

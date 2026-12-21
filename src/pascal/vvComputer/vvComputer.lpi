@@ -62,9 +62,16 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="toolkit/uScreenTerminal.pas"/>
+        <Filename Value="toolkit/uTextTerminal.pas"/>
         <IsPartOfProject Value="True"/>
-        <ComponentName Value="FScreenTerminal"/>
+        <ComponentName Value="FTextTerminal"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="toolkit/uGraphicTerminal.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="FGraphicTerminal"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit>
@@ -95,6 +102,10 @@
         <ComponentName Value="fmAboutGPL"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ext/uLCLUtils.pas"/>
+        <IsPartOfProject Value="True"/>
       </Unit>
     </Units>
   </ProjectOptions>

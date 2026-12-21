@@ -1105,10 +1105,18 @@ constructor T6502ProcessorUnit.Create(aDCU: TDeviceUnit; mode: E6502Family);
 begin
   inherited Create(aDCU);
   case mode of
-    B6502: def.conf.devSubType := DU_CPU_6502;
-    U6502: def.conf.devSubType := DU_CPU_6502U;
-    R65C02: def.conf.devSubType := DU_CPU_65C02R;
-    W65C02: def.conf.devSubType := DU_CPU_65C02W;
+    B6502: begin
+      def.conf.devSubType := DU_CPU_6502;
+    end;
+    U6502: begin
+      def.conf.devSubType := DU_CPU_6502U;
+    end;
+    R65C02: begin
+      def.conf.devSubType := DU_CPU_65C02R;
+    end;
+    W65C02: begin
+      def.conf.devSubType := DU_CPU_65C02W;
+    end;
   end;
   cpu := TCPU_6502.Create(mode);
   with TCPU_6502(cpu) do begin
@@ -1341,12 +1349,24 @@ end;
 function CreateProcessorUnit(aDCU: TDeviceUnit; const aModel: TCPUModel): TProcessorUnitBase;
 begin
   case aModel of
-    cpu8080: Result := T8080ProcessorUnit.Create(aDCU);
-    cpu8085: Result := T8085ProcessorUnit.Create(aDCU);
-    cpu6502: Result := T6502ProcessorUnit.Create(aDCU, B6502);
-    cpu6502U: Result := T6502ProcessorUnit.Create(aDCU, U6502);
-    cpu65C02Rockwell: Result := T6502ProcessorUnit.Create(aDCU, R65C02);
-    cpu65C02WDC: Result := T6502ProcessorUnit.Create(aDCU, W65C02);
+    cpu8080: begin
+      Result := T8080ProcessorUnit.Create(aDCU);
+    end;
+    cpu8085: begin
+      Result := T8085ProcessorUnit.Create(aDCU);
+    end;
+    cpu6502: begin
+      Result := T6502ProcessorUnit.Create(aDCU, B6502);
+    end;
+    cpu6502U: begin
+      Result := T6502ProcessorUnit.Create(aDCU, U6502);
+    end;
+    cpu65C02Rockwell: begin
+      Result := T6502ProcessorUnit.Create(aDCU, R65C02);
+    end;
+    cpu65C02WDC: begin
+      Result := T6502ProcessorUnit.Create(aDCU, W65C02);
+    end;
   end;
 end;
 

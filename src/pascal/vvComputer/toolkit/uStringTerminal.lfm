@@ -13,7 +13,6 @@ object FStringTerminal: FStringTerminal
   Font.Pitch = fpFixed
   Font.Quality = fqDraft
   LCLVersion = '4.8.0.0'
-  OnCloseQuery = FormCloseQuery
   object mOut: TMemo
     Left = 0
     Height = 326

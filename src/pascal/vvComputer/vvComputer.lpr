@@ -31,10 +31,12 @@ uses
   uCPU_808x,
   uCPU_6502,
   uEmuCPM,
-  uScreenTerminal,
-  uStringTerminal,
+  uTextTerminal,
+  uGraphicTerminal,
   FDevice,
-  FMain, FAboutGPL;
+  FMain,
+  FAboutGPL,
+  uLCLUtils;
 
   {$R *.res}
 

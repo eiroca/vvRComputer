@@ -153,7 +153,7 @@ end;
 procedure TfmMain.OpenDevice(const aConfig: TComputerConfig);
 begin
   FreeAndNil(FDevice);
-  FDevice := TfmDevice.Create(Application);
+  FDevice := TfmDevice.Create(Self);
   FDevice.Parent := Self;
   FDevice.BorderStyle := bsNone;
   FDevice.Align := alClient;

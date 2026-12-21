@@ -142,7 +142,7 @@ end;
 
 function ParseROMEntries(Ini: TCustomIniFile; const aSection: string; aConfig: TComputerConfig): integer;
 var
-  i, count, bank: integer;
+  i, Count, bank: integer;
   key, fileName: string;
 begin
   Result := 0;
@@ -157,15 +157,15 @@ begin
       Inc(Result);
     end;
   end;
-  count := -1;
+  Count := -1;
   if (Ini.ValueExists(aSection, 'ROMCount')) then begin
-    count := StrToIntDef(Trim(Ini.ReadString(aSection, 'ROMCount', '0')), -1);
+    Count := StrToIntDef(Trim(Ini.ReadString(aSection, 'ROMCount', '0')), -1);
   end;
   i := 0;
-  while (count < 0) or (i < count) do begin
+  while (Count < 0) or (i < Count) do begin
     key := 'ROM' + IntToStr(i);
     if not Ini.ValueExists(aSection, key) then begin
-      if (count < 0) then begin
+      if (Count < 0) then begin
         Break;
       end;
       Inc(i);
