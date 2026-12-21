@@ -22,22 +22,31 @@ uses
   {$ifdef unix}
   cthreads,
   {$endif}
+  {$ifndef NO_LCL}
   LMessages, LCLIntf, LCLType, LCLProc,
   Forms,
+  {$endif}
   Classes, SysUtils;
 
+  {$ifdef NO_LCL}
+type
+  HWND = PtrUInt;
+  {$endif}
+
 const
+  {$ifndef NO_LCL}
   WM_DEVICE_MESSAGE = LM_USER + 2020;
   WM_CPU_TRACE = LM_USER + 2021;
+  {$else}
+  WM_DEVICE_MESSAGE = 0;
+  WM_CPU_TRACE = 0;
+  {$endif}
 
 const
   MaxDevices = 16;
 
 type
   DeviceRange = 0..(MaxDevices - 1);
-
-const
-  DCU_NUM: DeviceRange = 0;
 
 type
 
@@ -60,13 +69,10 @@ type
 const
   SIGNAL_RESET: SignalNum = 0;
 
-  DU_MAIN: DeviceIDType = 0;
-  DU_MMU: DeviceIDType = 4;
+  DU_MMU: DeviceIDType = 0;
   DU_CPU: DeviceIDType = 1;
   DU_VDU: DeviceIDType = 2;
   DU_SDU: DeviceIDType = 3;
-
-  DU_MAIN_Generic: DeviceSubType = 0;
 
   EIROCA: VendorType = (Ord('e'), Ord('I'), Ord('r'), Ord('O'), Ord('c'), Ord('A'));
 
@@ -78,17 +84,8 @@ const
 
   CMD_COPY_BANK = 1;
 
-  DCU_SIGNAL_SCAN: SignalNum = SIGNAL_SCAN;
-  DCU_SIGNAL_COPY: SignalNum = SIGNAL_COPY;
-
-  DCU_REG_SRC: RegisterNum = REG_SRC;
-  DCU_REG_DST: RegisterNum = REG_DST;
-
-  DCU_CMD_COPY_BANK: SignalValue = CMD_COPY_BANK;
-
 const
-  DeviceTypeName: array[0..4] of string = ('DCU', 'CPU', 'VDU', 'SDU', 'MMU');
-  DPUSubTypeName: array[0..0] of string = ('Generic');
+  DeviceTypeName: array[0..3] of string = ('MMU', 'CPU', 'VDU', 'SDU');
 
 type
   DeviceConfType = packed record
@@ -196,16 +193,16 @@ type
   public
     constructor Create;
     procedure Execute; override;
+    function Wait: RegisterValue; virtual;
     procedure DoTask; virtual;
     destructor Destroy; override;
   protected
     procedure logMessage(Msg: string);
-  public
-    function Wait: RegisterValue; virtual;
     procedure DoInterrupt(const id: InterruptNum); virtual;
     procedure DoRegisterWrite(const reg: RegisterNum; const val: RegisterValue); virtual;
     function DoRegisterRead(const reg: RegisterNum): RegisterValue; virtual;
     procedure DoSignal(const s: SignalNum; const p1, p2: SignalValue); virtual;
+  public
     procedure DeviceInterrupt(const id: InterruptNum);
     function DeviceSignal(const cmd: SignalNum; const p1, p2: SignalValue): SignalValue;
     function DeviceReadRegister(const reg: RegisterNum): RegisterValue;
@@ -434,18 +431,22 @@ begin
 end;
 
 procedure TDevice.logMessage(Msg: string);
+{$ifndef NO_LCL}
 var
   PMessage: pchar;
   size: integer;
+{$endif}
 begin
   if MessageHandler = 0 then begin
     Exit;
   end;
+  {$ifndef NO_LCL}
   Msg := IntToStr(GetThreadID) + ' - ' + Msg;
   size := Length(Msg) + 1;
   PMessage := StrAlloc(size);
   StrCopy(PMessage, PChar(Msg));
   PostMessage(MessageHandler, WM_DEVICE_MESSAGE, WParam(PMessage), 0);
+  {$endif}
 end;
 
 function TDevice.Wait: RegisterValue;

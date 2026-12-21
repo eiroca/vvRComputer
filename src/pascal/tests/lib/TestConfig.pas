@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uConfig, uDevice, uDeviceCPU, uDeviceVDU, uDeviceSDU;
+  uConfig, uDevice, uDeviceMMU, uDeviceCPU, uDeviceVDU, uDeviceSDU;
 
 type
   TTestConfig = class(TTestCase)
@@ -35,7 +35,7 @@ type
     procedure TestLoadConfig;
     procedure TestMissingConfig;
     procedure TestCPUModelNames;
-    procedure TestOptionalDCUDevices;
+    procedure TestOptionalDevices;
   end;
 
 implementation
@@ -89,7 +89,7 @@ begin
     'Ignored=1' + LineEnding +
     '[MachineA]' + LineEnding +
     'Name=Machine A' + LineEnding +
-    'DCU=Generic' + LineEnding +
+    'MMU=Banked' + LineEnding +
     'CPU=8080' + LineEnding +
     'VDU=None' + LineEnding +
     'SDU=Generic' + LineEnding +
@@ -109,7 +109,7 @@ begin
     cfg := list[0];
     AssertEquals('section', 'MachineA', cfg.Section);
     AssertEquals('name', 'Machine A', cfg.Name);
-    AssertEquals('dcu', 'Generic', cfg.DCU);
+    AssertEquals('mmu', 'Banked', cfg.MMU);
     AssertEquals('cpu', '8080', cfg.CPU);
     AssertEquals('vdu', 'None', cfg.VDU);
     AssertEquals('sdu', 'Generic', cfg.SDU);
@@ -120,6 +120,7 @@ begin
     cfg := list[1];
     AssertEquals('section b', 'MachineB', cfg.Section);
     AssertEquals('name default', 'MachineB', cfg.Name);
+    AssertEquals('mmu default', 'Generic', cfg.MMU);
     AssertEquals('cpu b', '6502', cfg.CPU);
     AssertTrue('cpm default', cfg.EnableCPM);
     AssertFalse('explicit roms no dir', cfg.HasROMDir);
@@ -166,18 +167,34 @@ begin
   AssertTrue('W65C02', TryParseCPUModel('W65C02', model));
   AssertEquals('W65C02 model', Ord(cpu65C02WDC), Ord(model));
   AssertFalse('unknown CPU', TryParseCPUModel('Z80', model));
-  AssertTrue('dcu generic', IsValidDCUName('Generic'));
+  AssertTrue('mmu generic', IsValidMMUName('Generic'));
+  AssertTrue('mmu banked', IsValidMMUName('Banked'));
+  AssertFalse('mmu invalid', IsValidMMUName('Unknown'));
   AssertTrue('vdu none', IsValidVDUName('None'));
   AssertFalse('vdu invalid', IsValidVDUName('Unknown'));
   AssertTrue('sdu none', IsValidSDUName('None'));
   AssertFalse('sdu invalid', IsValidSDUName('Unknown'));
 end;
 
-procedure TTestConfig.TestOptionalDCUDevices;
+procedure TTestConfig.TestOptionalDevices;
 var
+  mmu: TBankedMMUUnit;
   vdu: TVideoUnit;
   sdu: TSoundUnit;
 begin
+  mmu := CreateMMUUnit(nil, 'Generic');
+  AssertNotNull('mmu generic', mmu);
+  mmu.FreeOnTerminate := False;
+  mmu.Start;
+  try
+    AssertEquals('mmu id', Ord(DU_MMU), Ord(mmu.Conf.devID));
+    AssertEquals('mmu subtype', Ord(DU_MMU_Banked), Ord(mmu.Conf.devSubType));
+    AssertEquals('mmu ramProv', 24, mmu.Conf.p2);
+    AssertEquals('mmu romProv', 8, mmu.Conf.p3);
+  finally
+    mmu.Free;
+  end;
+
   vdu := TVideoUnit.Create(nil);
   vdu.FreeOnTerminate := False;
   vdu.Start;

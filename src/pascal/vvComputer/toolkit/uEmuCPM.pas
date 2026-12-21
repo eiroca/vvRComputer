@@ -278,7 +278,7 @@ begin
       msg.DE := cpu.rDE;
       msg.done := False;
       Dispatch(msg);
-    end
+    end;
   end;
 end;
 

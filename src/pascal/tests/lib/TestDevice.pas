@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uDevice, uDeviceMMU, uDeviceDCU, uDeviceCPU;
+  uDevice, uDeviceMMU, uDeviceCPU;
 
 type
   { TTestProbeDevice - exposes protected TDevice command handling for tests }
@@ -30,8 +30,8 @@ type
     FQueuedWriteReg: RegisterNum;
     FQueuedWriteVal: RegisterValue;
   protected
-    function HandleRead(reg: RegisterNum): RegisterValue;
-    procedure HandleWrite(reg: RegisterNum; val: RegisterValue);
+    function HandleRead(const reg: RegisterNum): RegisterValue;
+    procedure HandleWrite(const reg: RegisterNum; const val: RegisterValue);
   public
     constructor Create;
     procedure DoTask; override;
@@ -55,7 +55,7 @@ type
   TTestDevice = class(TTestCase)
   private
     fHub: TDeviceHub;
-    fDCU: TDeviceUnit;
+    fMMU: TBankedMMUUnit;
     fTempFiles: TStringList;
     function TempFile(const suffix: string): string;
     procedure WriteRawFile(const fileName: string; const bytes: array of byte);
@@ -73,9 +73,13 @@ type
     procedure TestMappedMemory;
     procedure TestProcessorUsesMMUBanks;
     procedure TestMMUStandalone;
+    procedure TestMMU64KMemory;
   end;
 
 implementation
+
+const
+  MMU_SLOT: DeviceRange = 0;
 
 { TTestProbeDevice }
 
@@ -83,8 +87,8 @@ constructor TTestProbeDevice.Create;
 begin
   inherited Create;
   FreeOnTerminate := False;
-  def.regRead := @HandleRead;
-  def.regWrite := @HandleWrite;
+  devDef.regRead := @HandleRead;
+  devDef.regWrite := @HandleWrite;
   Start;
 end;
 
@@ -93,12 +97,12 @@ begin
   Sleep(1);
 end;
 
-function TTestProbeDevice.HandleRead(reg: RegisterNum): RegisterValue;
+function TTestProbeDevice.HandleRead(const reg: RegisterNum): RegisterValue;
 begin
   Result := $A000 + reg;
 end;
 
-procedure TTestProbeDevice.HandleWrite(reg: RegisterNum; val: RegisterValue);
+procedure TTestProbeDevice.HandleWrite(const reg: RegisterNum; const val: RegisterValue);
 begin
   FQueuedWriteReg := reg;
   FQueuedWriteVal := val;
@@ -131,16 +135,16 @@ begin
   inherited;
   fTempFiles := TStringList.Create;
   fHub := TDeviceHub.Create;
-  fDCU := TDeviceUnit.Create(fHub);
-  fDCU.FreeOnTerminate := False;
-  fDCU.Start;
+  fMMU := CreateMMUUnit(fHub, 'Generic');
+  fMMU.FreeOnTerminate := False;
+  fMMU.Start;
 end;
 
 procedure TTestDevice.TearDown;
 var
   i: integer;
 begin
-  FreeAndNil(fDCU);
+  FreeAndNil(fMMU);
   FreeAndNil(fHub);
   for i := 0 to fTempFiles.Count - 1 do begin
     DeleteFile(fTempFiles[i]);
@@ -177,27 +181,27 @@ procedure TTestDevice.TestBlocksAndMemory;
 var
   b: TBlock;
 begin
-  AssertNotNull('cache block 0', fDCU.getBlock(0, False));
-  AssertNotNull('RAM block 23', fDCU.getBlock(23, False));
-  AssertNull('block 24 initially absent', fDCU.getBlock(24, False));
-  AssertEquals('missing block read returns zero', 0, fDCU.readMemory(24, 0));
+  AssertNotNull('cache block 0', fMMU.getBlock(0, False));
+  AssertNotNull('RAM block 23', fMMU.getBlock(23, False));
+  AssertNull('block 24 initially absent', fMMU.getBlock(24, False));
+  AssertEquals('missing block read returns zero', 0, fMMU.readMemory(24, 0));
 
-  fDCU.writeMemory(24, 0, $5A);
-  AssertEquals('write to missing block is ignored', 0, fDCU.readMemory(24, 0));
+  fMMU.writeMemory(24, 0, $5A);
+  AssertEquals('write to missing block is ignored', 0, fMMU.readMemory(24, 0));
 
-  fDCU.writeMemory(0, $123, $AB);
-  AssertEquals('block/offset read', $AB, fDCU.readMemory(0, $123));
-  AssertEquals('linear address read', $AB, fDCU.readMemory($123));
+  fMMU.writeMemory(0, $123, $AB);
+  AssertEquals('block/offset read', $AB, fMMU.readMemory(0, $123));
+  AssertEquals('linear address read', $AB, fMMU.readMemory($123));
 
-  fDCU.writeMemory((23 shl 12) + $234, $77);
-  AssertEquals('linear address write', $77, fDCU.readMemory(23, $234));
+  fMMU.writeMemory((23 shl 12) + $234, $77);
+  AssertEquals('linear address write', $77, fMMU.readMemory(23, $234));
 
-  b := fDCU.getBlock(24, True);
+  b := fMMU.getBlock(24, True);
   AssertNotNull('created block 24', b);
   AssertEquals('created block id', 24, b.id);
 
-  fDCU.writeMemory(24, 5, $C3);
-  AssertEquals('created block read', $C3, fDCU.readMemory(24 * BlockSize + 5));
+  fMMU.writeMemory(24, 5, $C3);
+  AssertEquals('created block read', $C3, fMMU.readMemory(24 * BlockSize + 5));
 end;
 
 procedure TTestDevice.TestLoadBIN;
@@ -205,15 +209,15 @@ var
   fileName: string;
 begin
   fileName := TempFile('.bin');
-  AssertFalse('missing BIN', fDCU.LoadBIN(fileName, $2000));
+  AssertFalse('missing BIN', fMMU.LoadBIN(fileName, $2000));
 
   WriteRawFile(fileName, [1, 2, 3, 4]);
-  AssertTrue('load BIN', fDCU.LoadBIN(fileName, $2000));
-  AssertEquals('BIN byte 0', 1, fDCU.readMemory($2000));
-  AssertEquals('BIN byte 1', 2, fDCU.readMemory($2001));
-  AssertEquals('BIN byte 2', 3, fDCU.readMemory($2002));
-  AssertEquals('BIN byte 3', 4, fDCU.readMemory($2003));
-  AssertEquals('BIN beyond end untouched', 0, fDCU.readMemory($2004));
+  AssertTrue('load BIN', fMMU.LoadBIN(fileName, $2000));
+  AssertEquals('BIN byte 0', 1, fMMU.readMemory($2000));
+  AssertEquals('BIN byte 1', 2, fMMU.readMemory($2001));
+  AssertEquals('BIN byte 2', 3, fMMU.readMemory($2002));
+  AssertEquals('BIN byte 3', 4, fMMU.readMemory($2003));
+  AssertEquals('BIN beyond end untouched', 0, fMMU.readMemory($2004));
 end;
 
 procedure TTestDevice.TestLoadPRG;
@@ -221,17 +225,17 @@ var
   fileName: string;
 begin
   fileName := TempFile('.prg');
-  AssertEquals('missing PRG', -1, fDCU.LoadPRG(fileName));
+  AssertEquals('missing PRG', -1, fMMU.LoadPRG(fileName));
 
   WriteRawFile(fileName, [$00, $30]); // only load address, no payload
-  AssertEquals('short PRG', -2, fDCU.LoadPRG(fileName));
+  AssertEquals('short PRG', -2, fMMU.LoadPRG(fileName));
 
   WriteRawFile(fileName, [$00, $30, $AA, $BB, $CC]);
-  AssertEquals('PRG load address', $3000, fDCU.LoadPRG(fileName));
-  AssertEquals('PRG byte 0', $AA, fDCU.readMemory($3000));
-  AssertEquals('PRG byte 1', $BB, fDCU.readMemory($3001));
-  AssertEquals('PRG byte 2', $CC, fDCU.readMemory($3002));
-  AssertEquals('PRG byte 3 untouched', 0, fDCU.readMemory($3003));
+  AssertEquals('PRG load address', $3000, fMMU.LoadPRG(fileName));
+  AssertEquals('PRG byte 0', $AA, fMMU.readMemory($3000));
+  AssertEquals('PRG byte 1', $BB, fMMU.readMemory($3001));
+  AssertEquals('PRG byte 2', $CC, fMMU.readMemory($3002));
+  AssertEquals('PRG byte 3 untouched', 0, fMMU.readMemory($3003));
 end;
 
 procedure TTestDevice.TestLoadBanks;
@@ -241,7 +245,7 @@ var
   i: integer;
 begin
   fileName := TempFile('.bank');
-  AssertFalse('missing bank file', fDCU.LoadBanks(20, fileName));
+  AssertFalse('missing bank file', fMMU.LoadBanks(20, fileName));
 
   SetLength(bytes, 2 * BlockSize);
   FillChar(bytes[0], Length(bytes), 0);
@@ -250,29 +254,29 @@ begin
   bytes[BlockSize] := $33;
   bytes[2 * BlockSize - 1] := $44;
   WriteRawFile(fileName, bytes);
-  AssertTrue('load two banks', fDCU.LoadBanks(20, fileName));
-  AssertEquals('bank 20 first byte', $11, fDCU.readMemory(20, 0));
-  AssertEquals('bank 20 last byte', $22, fDCU.readMemory(20, BlockSize - 1));
-  AssertEquals('bank 21 first byte', $33, fDCU.readMemory(21, 0));
-  AssertEquals('bank 21 last byte', $44, fDCU.readMemory(21, BlockSize - 1));
+  AssertTrue('load two banks', fMMU.LoadBanks(20, fileName));
+  AssertEquals('bank 20 first byte', $11, fMMU.readMemory(20, 0));
+  AssertEquals('bank 20 last byte', $22, fMMU.readMemory(20, BlockSize - 1));
+  AssertEquals('bank 21 first byte', $33, fMMU.readMemory(21, 0));
+  AssertEquals('bank 21 last byte', $44, fMMU.readMemory(21, BlockSize - 1));
 
   // File size must be a multiple of one block.
   WriteRawFile(fileName, [$01, $02, $03]);
-  AssertFalse('non block multiple', fDCU.LoadBanks(20, fileName));
+  AssertFalse('non block multiple', fMMU.LoadBanks(20, fileName));
 
   // Starting at the last block with more than one block must fail safely.
   SetLength(bytes, 2 * BlockSize);
   FillChar(bytes[0], Length(bytes), $EE);
   WriteRawFile(fileName, bytes);
-  AssertFalse('bank boundary overflow', fDCU.LoadBanks(High(BlockRange), fileName));
+  AssertFalse('bank boundary overflow', fMMU.LoadBanks(High(BlockRange), fileName));
 
   // Loading exactly the last block is still allowed.
   SetLength(bytes, BlockSize);
   FillChar(bytes[0], Length(bytes), $5A);
   WriteRawFile(fileName, bytes);
-  AssertTrue('load last bank', fDCU.LoadBanks(High(BlockRange), fileName));
+  AssertTrue('load last bank', fMMU.LoadBanks(High(BlockRange), fileName));
   for i := 0 to 3 do begin
-    AssertEquals('last bank byte', $5A, fDCU.readMemory(High(BlockRange), i));
+    AssertEquals('last bank byte', $5A, fMMU.readMemory(High(BlockRange), i));
   end;
 end;
 
@@ -281,14 +285,14 @@ var
   src, dst: TBlock;
   res: RegisterValue;
 begin
-  fHub.WriteRegister(DCU_NUM, DCU_REG_SRC, 4);
-  AssertEquals('register readback', 4, fHub.ReadRegister(DCU_NUM, DCU_REG_SRC));
+  fHub.WriteRegister(MMU_SLOT, REG_SRCBANK, 4);
+  AssertEquals('register readback', 4, fHub.ReadRegister(MMU_SLOT, REG_SRCBANK));
 
-  res := fHub.Signal(DCU_NUM, DCU_SIGNAL_SCAN, $1234);
+  res := fHub.Signal(MMU_SLOT, MMU_SIGNAL_SCAN, $1234, 0);
   AssertEquals('scan signal echoes value', $1234, res);
 
-  src := fDCU.getBlock(0, False);
-  dst := fDCU.getBlock(1, False);
+  src := fMMU.getBlock(0, False);
+  dst := fMMU.getBlock(1, False);
   AssertNotNull('src block', src);
   AssertNotNull('dst block', dst);
   FillChar(src.Data, SizeOf(src.Data), 0);
@@ -296,9 +300,9 @@ begin
   src.Data[0] := $77;
   src.Data[BlockSize - 1] := $88;
 
-  fHub.WriteRegister(DCU_NUM, DCU_REG_SRC, 0);
-  fHub.WriteRegister(DCU_NUM, DCU_REG_DST, 1);
-  res := fHub.Signal(DCU_NUM, DCU_SIGNAL_COPY, DCU_CMD_COPY_BANK);
+  fHub.WriteRegister(MMU_SLOT, REG_SRCBANK, 0);
+  fHub.WriteRegister(MMU_SLOT, REG_DSTBANK, 1);
+  res := fHub.Signal(MMU_SLOT, MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK, 0);
   AssertEquals('copy result size', SizeOf(BlockData), res);
   AssertEquals('copy first byte', $77, dst.Data[0]);
   AssertEquals('copy last byte', $88, dst.Data[BlockSize - 1]);
@@ -322,15 +326,15 @@ end;
 
 procedure TTestDevice.TestPageMapping;
 begin
-  fDCU.Wait;
-  fHub.WriteRegister(DCU_NUM, REG_BANK, 20);
-  AssertEquals('set page returns block', 20, fHub.Signal(DCU_NUM, MMU_SIGNAL_SETPAGE, 3));
-  AssertEquals('get page block', 20, fHub.Signal(DCU_NUM, MMU_SIGNAL_GETPAGE, 3));
-  AssertEquals('unmapped page identity', 4, fHub.Signal(DCU_NUM, MMU_SIGNAL_GETPAGE, 4));
-  AssertEquals('mapped page', 20, fDCU.GetPage(3));
+  fMMU.Wait;
+  fHub.WriteRegister(MMU_SLOT, REG_BANK, 20);
+  AssertEquals('set page returns block', 20, fHub.Signal(MMU_SLOT, MMU_SIGNAL_SETPAGE, 3, 0));
+  AssertEquals('get page block', 20, fHub.Signal(MMU_SLOT, MMU_SIGNAL_GETPAGE, 3, 0));
+  AssertEquals('unmapped page identity', 4, fHub.Signal(MMU_SLOT, MMU_SIGNAL_GETPAGE, 4, 0));
+  AssertEquals('mapped page', 20, fMMU.GetPage(3));
   fHub.Reset;
-  fDCU.Wait;
-  AssertEquals('page reset to identity', 3, fDCU.GetPage(3));
+  fMMU.Wait;
+  AssertEquals('page reset to identity', 3, fMMU.GetPage(3));
 end;
 
 procedure TTestDevice.TestMappedMemory;
@@ -346,7 +350,7 @@ begin
     AssertEquals('mapped read uses page bank', $A5, mmu.readMappedMemory((3 shl 12) + 5));
     mmu.writeMappedMemory((3 shl 12) + 6, $5A);
     AssertEquals('mapped write uses page bank', $5A, mmu.readMemory(20, 6));
-    mmu.DeviceSignal(SIGNAL_RESET, 0);
+    mmu.DeviceSignal(SIGNAL_RESET, 0, 0);
     AssertEquals('reset restores identity', 3, mmu.GetPage(3));
   finally
     mmu.Free;
@@ -356,18 +360,18 @@ end;
 procedure TTestDevice.TestProcessorUsesMMUBanks;
 var
   hub: TDeviceHub;
-  dcu: TDeviceUnit;
+  mmu: TBankedMMUUnit;
   cpu: TTestProcessorUnit;
   i: integer;
 begin
   hub := TDeviceHub.Create;
-  dcu := TDeviceUnit.Create(hub);
-  dcu.FreeOnTerminate := False;
-  cpu := TTestProcessorUnit.Create(hub, dcu);
+  mmu := TBankedMMUUnit.Create(hub);
+  mmu.FreeOnTerminate := False;
+  cpu := TTestProcessorUnit.Create(hub, mmu);
   cpu.FreeOnTerminate := False;
   try
     cpu.Start;
-    dcu.Start;
+    mmu.Start;
     hub.Reset;
     i := 0;
     while (cpu.ResetCount = 0) and (i < 400) do begin
@@ -378,17 +382,17 @@ begin
     AssertSame('processor device slot', cpu, hub.Device[1]);
 
     cpu.WriteMemoryCall($3005, $42);
-    AssertEquals('CPU write uses bank 3', $42, dcu.readMemory(3, 5));
+    AssertEquals('CPU write uses bank 3', $42, mmu.readMemory(3, 5));
 
-    dcu.writeMemory(20, 5, $99);
+    mmu.writeMemory(20, 5, $99);
     hub.WriteRegister(1, 3, 20);
-    AssertEquals('page map in DCU', 20, dcu.GetPage(3));
+    AssertEquals('page map in MMU', 20, mmu.GetPage(3));
     AssertEquals('CPU read uses mapped bank', $99, cpu.ReadMemoryCall($3005));
     cpu.WriteMemoryCall($3005, $77);
-    AssertEquals('CPU write mapped bank', $77, dcu.readMemory(20, 5));
+    AssertEquals('CPU write mapped bank', $77, mmu.readMemory(20, 5));
   finally
     cpu.Free;
-    dcu.Free;
+    mmu.Free;
     hub.Free;
   end;
 end;
@@ -404,12 +408,38 @@ begin
     mmu.writeMemory((22 shl 12) + 5, $AB);
     AssertEquals('standalone MMU write/read', $AB, mmu.readMemory((22 shl 12) + 5));
     mmu.DeviceWriteRegister(REG_BANK, 22);
-    AssertEquals('standalone set page', 22, mmu.DeviceSignal(MMU_SIGNAL_SETPAGE, 5));
-    AssertEquals('standalone get page', 22, mmu.DeviceSignal(MMU_SIGNAL_GETPAGE, 5));
+    AssertEquals('standalone set page', 22, mmu.DeviceSignal(MMU_SIGNAL_SETPAGE, 5, 0));
+    AssertEquals('standalone get page', 22, mmu.DeviceSignal(MMU_SIGNAL_GETPAGE, 5, 0));
     mmu.DeviceWriteRegister(REG_SRCBANK, 22);
     mmu.DeviceWriteRegister(REG_DSTBANK, 1);
-    AssertEquals('standalone copy', SizeOf(BlockData), mmu.DeviceSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK));
+    AssertEquals('standalone copy', SizeOf(BlockData), mmu.DeviceSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK, 0));
     AssertEquals('standalone copied byte', $AB, mmu.readMemory($1005));
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDevice.TestMMU64KMemory;
+var
+  mmu: TMMUUnit;
+begin
+  mmu := TMMUUnit.Create;
+  mmu.FreeOnTerminate := False;
+  mmu.Start;
+  try
+    mmu.writeMemory($1234, $5A);
+    AssertEquals('64K read/write', $5A, mmu.readMemory($1234));
+    AssertEquals('64K mapped read', $5A, mmu.readMappedMemory($1234));
+    mmu.writeMappedMemory($2001, $A5);
+    AssertEquals('64K mapped write', $A5, mmu.readMemory($2001));
+    mmu.writeMemory($3000, $77);
+    mmu.CopyBlock(3, 4);
+    AssertEquals('64K copy block', $77, mmu.readMemory($4000));
+    AssertEquals('64K page identity', 5, mmu.GetPage(5));
+    mmu.SetPage(5, 2);
+    AssertEquals('64K page stays identity', 5, mmu.GetPage(5));
+    mmu.ResetBanks;
+    AssertEquals('64K reset keeps memory', $77, mmu.readMemory($4000));
   finally
     mmu.Free;
   end;

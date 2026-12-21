@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_6502, uCPU_65C02W, uMisc, uSupport;
+  uCPU, uCPU_6502, uCPU_65C02W, uMisc, uDeviceMMU, uSupport;
 
 type
 

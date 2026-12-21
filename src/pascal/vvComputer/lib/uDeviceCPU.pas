@@ -59,6 +59,7 @@ type
   public
     procedure Trace(const traceOn: boolean); virtual;
     function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; virtual;
+    function AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint; virtual; abstract;
   public
     property Info: RCPUInfo read GetCPUInfo;
     property CPUStatus: RCPUStatus read GetCPUStatus;
@@ -67,7 +68,7 @@ type
     property Cycles: int64 read GetCPUCycles;
   end;
 
-  TCPUModel = (cpu8080, cpu8085, cpu6502, cpu6502U, cpu65C02Rockwell, cpu65C02WDC);
+  TCPUModel = (cpu8080, cpu8085, cpu6502, cpu6502U, cpu65C02WDC, cpu65C02Rockwell);
 
 const
   CPUModelName: array[TCPUModel] of string = (
@@ -75,8 +76,8 @@ const
     '8085',
     '6502',
     '6502 (undocumented)',
-    '65C02 (Rockwell)',
-    '65C02 (WDC)'
+    '65C02',
+    '65C02 (Rockwell)'
     );
 
 type
@@ -128,6 +129,7 @@ type
     procedure TraceCPU(const aTrace: RCPUStatus);
     procedure Trace(const traceOn: boolean); override;
     function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; override;
+    function AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint; override;
   protected
     procedure Reset; override;
   end;
@@ -228,6 +230,11 @@ end;
 function T8080ProcessorUnit.CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM;
 begin
   Result := TToolkitCPM.Create(TCPU_8080(cpu), aTerm);
+end;
+
+function T8080ProcessorUnit.AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint;
+begin
+  Result := cpu.AddBreakPoint(addr, call);
 end;
 
 procedure T8080ProcessorUnit.Reset;

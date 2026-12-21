@@ -22,7 +22,7 @@ Each section containing a `CPU` key defines a computer shown in
 ```ini
 [Generic 8080]
 Name = Generic 8080
-DCU = Generic
+MMU = Generic
 CPU = 8080
 VDU = Generic
 SDU = Generic
@@ -33,7 +33,7 @@ ROMDir = ROM
 Supported keys:
 
 - `Name`: name shown in the menu (defaults to the section name)
-- `DCU`: device control unit type (`Generic`)
+- `MMU`: memory management unit type (`Generic` / `Banked`)
 - `CPU`: `8080`, `8085`, `6502`, `6502U`, `R65C02`, `W65C02`
 - `VDU`: video device type (`Generic` or `None`)
 - `SDU` / `SPU`: sound device type (`Generic` or `None`)

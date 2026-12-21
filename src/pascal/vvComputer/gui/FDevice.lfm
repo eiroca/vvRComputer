@@ -21,9 +21,9 @@ object fmDevice: TfmDevice
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheetDisplay
+    ActivePage = TabSheet4
     Align = alClient
-    TabIndex = 0
+    TabIndex = 4
     TabOrder = 1
     OnEnter = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -33,7 +33,7 @@ object fmDevice: TfmDevice
       Caption = 'Output'
     end
     object TabSheetVideo: TTabSheet
-      Caption = 'Vide'
+      Caption = 'Video'
     end
     object TabSheet1: TTabSheet
       Caption = 'Logs'

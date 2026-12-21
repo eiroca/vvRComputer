@@ -50,10 +50,6 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="lib/uDeviceDCU.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
         <Filename Value="lib/uDeviceCPU.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>

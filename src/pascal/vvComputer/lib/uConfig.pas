@@ -34,7 +34,7 @@ type
     FConfigFile: string;
     FSection: string;
     FName: string;
-    FDCU: string;
+    FMMU: string;
     FCPU: string;
     FVDU: string;
     FSDU: string;
@@ -50,7 +50,7 @@ type
     property ConfigFile: string read FConfigFile write FConfigFile;
     property Section: string read FSection write FSection;
     property Name: string read FName write FName;
-    property DCU: string read FDCU write FDCU;
+    property MMU: string read FMMU write FMMU;
     property CPU: string read FCPU write FCPU;
     property VDU: string read FVDU write FVDU;
     property SDU: string read FSDU write FSDU;
@@ -218,7 +218,7 @@ begin
           if (cfg.Name = '') then begin
             cfg.Name := section;
           end;
-          cfg.DCU := Trim(Ini.ReadString(section, 'DCU', 'Generic'));
+          cfg.MMU := Trim(Ini.ReadString(section, 'MMU', 'Generic'));
           cfg.CPU := Trim(Ini.ReadString(section, 'CPU', ''));
           cfg.VDU := Trim(Ini.ReadString(section, 'VDU', 'Generic'));
           cfg.SDU := Trim(Ini.ReadString(section, 'SDU', Ini.ReadString(section, 'SPU', 'Generic')));
@@ -262,7 +262,7 @@ end;
 constructor TComputerConfig.Create;
 begin
   inherited Create;
-  FDCU := 'Generic';
+  FMMU := 'Generic';
   FVDU := 'Generic';
   FSDU := 'Generic';
   FEnableCPM := True;

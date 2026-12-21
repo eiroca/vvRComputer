@@ -29,7 +29,6 @@ uses
   uCPU,
   uDevice,
   uDeviceMMU,
-  uDeviceDCU,
   uDeviceCPU,
   uDeviceVDU,
   uDeviceSDU,

@@ -25,7 +25,8 @@ uses
   uCPU,
   uCPU_8080,
   uEmuCPM,
-  uMisc;
+  uMisc,
+  uDeviceMMU;
 
 const
   COM_LOAD_ADDR = $0100;
@@ -38,6 +39,8 @@ type
     procedure WriteChar(E: iSize8);
   end;
 
+  { TTraceLogger }
+
   TTraceLogger = class
   private
     FCPU: TCPU_8080;
@@ -48,6 +51,7 @@ type
     constructor Create(const fileName: string; const aLevel: integer; const aCPU: TCPU_8080);
     destructor Destroy; override;
     procedure HandleTrace(const trace: RCPUStatus);
+    function breakpoint(): boolean;
   end;
 
   procedure TConsoleTerminal.ClearScreen();
@@ -111,6 +115,10 @@ type
     end;
   end;
 
+  function TTraceLogger.breakpoint(): boolean;
+  begin
+    Result := True;
+  end;
   procedure LoadTestProgram(const mem: TMemory64K);
   begin
     // Same program as TestEmuCPM.TestToolkitCPMConsoleCalls:
@@ -221,24 +229,23 @@ begin
         Fail('unsupported file type: ' + path);
       end;
     end;
-
-    if verbosity > 0 then begin
-      try
-        logger := TTraceLogger.Create('execution.log', verbosity, cpu);
-      except
-        on E: Exception do begin
-          Fail('cannot create execution.log: ' + E.Message);
-        end;
+    try
+      logger := TTraceLogger.Create('execution.log', verbosity, cpu);
+    except
+      on E: Exception do begin
+        Fail('cannot create execution.log: ' + E.Message);
       end;
+    end;
+    if verbosity > 0 then begin
       cpu.OnTrace := @logger.HandleTrace;
     end;
-
+    cpu.AddBreakPoint($0000, @logger.breakpoint);
     cpu.Run(addr, -1);
   finally
     cpu.OnTrace := nil;
-    logger.Free;
-    toolkit.Free;
-    cpu.Free;
-    mem.Free;
+    FreeAndNil(logger);
+    FreeAndNil(toolkit);
+    FreeAndNil(cpu);
+    FreeAndNil(mem);
   end;
 end.

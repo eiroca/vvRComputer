@@ -22,32 +22,13 @@ interface
 uses
   Classes, SysUtils, uCPU;
 
-type
-  { TMemory64K - 64K memory with simple I/O backing }
-
-  TMemory64K = class
-  public
-    Data: array[0..65535] of byte;
-    IO: array[0..255] of byte;
-    constructor Create;
-    procedure Clear;
-    procedure LoadBytes(const addr: word; const bytes: array of byte);
-    procedure SetByte(const addr: word; const val: byte);
-    function GetByte(const addr: word): byte;
-    function ReadMem(const address: iSize16): iSize8;
-    procedure WriteMem(const address: iSize16; const val: iSize8);
-    function ReadIO(const address: byte): byte;
-    procedure WriteIO(const address: byte; const val: byte);
-    function LoadBIN(const fileName: string; addr: integer): boolean;
-    function LoadPRG(const fileName: string): integer;
-  end;
-
 function CreateTrace(const Info: RCPUInfo; const Status: RCPUStatus; readMem: Read8Memory16Call): string;
+function ReadBINData(const fileName: string; out Data: TBytes): boolean;
+function ReadPRGData(const fileName: string; out startAddr: integer; out Data: TBytes): integer;
 function getValHex(val: string): integer;
 function getVal(val: string): integer;
 
 function NormalizeConfigName(const aName: string): string;
-function IsValidDCUName(const aName: string): boolean;
 
 implementation
 
@@ -197,77 +178,22 @@ begin
   end;
 end;
 
-constructor TMemory64K.Create;
-begin
-  inherited Create;
-  Clear;
-end;
-
-procedure TMemory64K.Clear;
-begin
-  FillChar(Data, SizeOf(Data), 0);
-  FillChar(IO, SizeOf(IO), 0);
-end;
-
-procedure TMemory64K.LoadBytes(const addr: word; const bytes: array of byte);
-var
-  i: integer;
-begin
-  for i := 0 to High(bytes) do begin
-    Data[(addr + i) and $FFFF] := bytes[i];
-  end;
-end;
-
-procedure TMemory64K.SetByte(const addr: word; const val: byte);
-begin
-  Data[addr] := val;
-end;
-
-function TMemory64K.GetByte(const addr: word): byte;
-begin
-  Result := Data[addr];
-end;
-
-function TMemory64K.ReadMem(const address: iSize16): iSize8;
-begin
-  Result := Data[address and $FFFF];
-end;
-
-procedure TMemory64K.WriteMem(const address: iSize16; const val: iSize8);
-begin
-  Data[address and $FFFF] := val and $FF;
-end;
-
-function TMemory64K.ReadIO(const address: byte): byte;
-begin
-  Result := IO[address];
-end;
-
-procedure TMemory64K.WriteIO(const address: byte; const val: byte);
-begin
-  IO[address] := val;
-end;
-
-function TMemory64K.LoadBIN(const fileName: string; addr: integer): boolean;
+function ReadBINData(const fileName: string; out Data: TBytes): boolean;
 var
   stream: TFileStream;
   len: integer;
 begin
   Result := False;
+  SetLength(Data, 0);
   if not FileExists(fileName) then begin
-    Exit;
-  end;
-  if (addr < 0) or (addr > $FFFF) then begin
     Exit;
   end;
   stream := TFileStream.Create(fileName, fmOpenRead or fmShareDenyNone);
   try
-    if stream.Size > ($10000 - addr) then begin
-      Exit;
-    end;
     len := stream.Size;
+    SetLength(Data, len);
     if len > 0 then begin
-      stream.ReadBuffer(Data[addr], len);
+      stream.ReadBuffer(Data[0], len);
     end;
     Result := True;
   finally
@@ -275,11 +201,13 @@ begin
   end;
 end;
 
-function TMemory64K.LoadPRG(const fileName: string): integer;
+function ReadPRGData(const fileName: string; out startAddr: integer; out Data: TBytes): integer;
 var
   stream: TFileStream;
-  len, startAddr, b0, b1: integer;
+  len, b0, b1: integer;
 begin
+  startAddr := 0;
+  SetLength(Data, 0);
   if not FileExists(fileName) then begin
     Result := -1;
     Exit;
@@ -295,12 +223,9 @@ begin
     b1 := stream.ReadByte;
     startAddr := b0 + b1 * 256;
     len := len - 2;
-    if startAddr + len > $10000 then begin
-      Result := -3;
-      Exit;
-    end;
+    SetLength(Data, len);
     if len > 0 then begin
-      stream.ReadBuffer(Data[startAddr], len);
+      stream.ReadBuffer(Data[0], len);
     end;
     Result := startAddr;
   finally
@@ -311,14 +236,6 @@ end;
 function NormalizeConfigName(const aName: string): string;
 begin
   Result := LowerCase(Trim(aName));
-end;
-
-function IsValidDCUName(const aName: string): boolean;
-var
-  s: string;
-begin
-  s := NormalizeConfigName(aName);
-  Result := (s = '') or (s = 'generic') or (s = 'default') or (s = 'dcu') or (s = 'tdeviceunit') or (s = 'deviceunit');
 end;
 
 end.

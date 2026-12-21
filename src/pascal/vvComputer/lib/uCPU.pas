@@ -324,7 +324,7 @@ type
     function Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer;
   public // Debug /Hooks
     procedure ClearBreakPoints();
-    procedure AddBreakPoint(const addr: AddrType; call: BreakPointHook);
+    function AddBreakPoint(const addr: AddrType; call: BreakPointHook): TBreakPoint;
     function ReplaceOpCode(const opcode: integer; call: OpCodeCall): OpcodeCall;
   public
     property Opers: int64 read FOpers;
@@ -668,6 +668,9 @@ begin
 end;
 
 function TCPU.Run(var addr: AddrType; steps: integer = -1): integer;
+var
+  i: integer;
+  BP: TBreakPoint;
 begin
   state := active;
   Result := 0;
@@ -679,6 +682,20 @@ begin
       {$endif}
     end;
     Result := (Result + 1) and $8FFFFFFF;
+    if FBreakPoints.Count > 0 then begin
+      BP := nil;
+      for i := 0 to FBreakPoints.Count - 1 do begin
+        if TBreakPoint(FBreakPoints[i]).addr = PC then begin
+          BP := TBreakPoint(FBreakPoints[i]);
+          exit;
+        end;
+      end;
+      if (BP <> nil) then begin
+        if BP.call() then begin
+          break;
+        end;
+      end;
+    end;
     Step();
   end;
   addr := PC;
@@ -757,9 +774,10 @@ begin
   FBreakPoints.Clear();
 end;
 
-procedure TCPU.AddBreakPoint(const addr: AddrType; call: BreakPointHook);
+function TCPU.AddBreakPoint(const addr: AddrType; call: BreakPointHook): TBreakPoint;
 begin
-  FBreakPoints.Add(TBreakPoint.Create(addr, call));
+  Result := TBreakPoint.Create(addr, call);
+  FBreakPoints.Add(Result);
 end;
 
 function TCPU.ReplaceOpCode(const opcode: integer; call: OpCodeCall): OpcodeCall;

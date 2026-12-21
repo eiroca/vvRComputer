@@ -19,7 +19,7 @@ unit uDeviceMMU;
 interface
 
 uses
-  uDevice,
+  uDevice, uMisc, uCPU,
   AvgLvlTree, Classes, SysUtils;
 
 const
@@ -81,13 +81,34 @@ const
   REG_BANK: RegisterNum = 5;
 
 type
+  { TMemory64K - 64K memory with simple I/O backing }
+
+  TMemory64K = class
+  public
+    Data: array[0..65535] of byte;
+    IO: array[0..255] of byte;
+    constructor Create;
+    procedure Clear;
+    procedure LoadBytes(const addr: word; const bytes: array of byte);
+    procedure SetByte(const addr: word; const val: byte);
+    function GetByte(const addr: word): byte;
+    function ReadMem(const address: iSize16): iSize8;
+    procedure WriteMem(const address: iSize16; const val: iSize8);
+    function ReadIO(const address: byte): byte;
+    procedure WriteIO(const address: byte; const val: byte);
+    function LoadBIN(const fileName: string; addr: integer): boolean;
+    function LoadPRG(const fileName: string): integer;
+  end;
+
   { TMMUUnit }
 
   TMMUUnit = class(TDevice)
   protected
     regs: array[RegisterNum] of RegisterValue;
+    FMemory: TMemory64K;
   public
     constructor Create;
+    destructor Destroy; override;
     procedure DoTask; override;
   public
     function LoadBIN(const filename: string; addr: integer): boolean;
@@ -116,7 +137,7 @@ type
     cache: array[0..15] of TBlock;
     banks: array[NumBank] of BlockRange;
   public
-    constructor Create;
+    constructor Create(aHub: TDeviceHub = nil);
   public
     function LoadBanks(const startBank: BlockRange; const filename: string): boolean;
   public
@@ -141,6 +162,9 @@ type
     function SignalGetPage(const p1, p2: SignalValue): SignalValue; virtual;
   end;
 
+function IsValidMMUName(const aName: string): boolean;
+function CreateMMUUnit(aHub: TDeviceHub; const aName: string): TBankedMMUUnit;
+
 implementation
 
 function BlockSorter(d1, d2: Pointer): integer;
@@ -161,11 +185,105 @@ begin
   Result := id1 - id2;
 end;
 
+constructor TMemory64K.Create;
+begin
+  inherited Create;
+  Clear;
+end;
+
+procedure TMemory64K.Clear;
+begin
+  FillChar(Data, SizeOf(Data), 0);
+  FillChar(IO, SizeOf(IO), 0);
+end;
+
+procedure TMemory64K.LoadBytes(const addr: word; const bytes: array of byte);
+var
+  i: integer;
+begin
+  for i := 0 to High(bytes) do begin
+    Data[(addr + i) and $FFFF] := bytes[i];
+  end;
+end;
+
+procedure TMemory64K.SetByte(const addr: word; const val: byte);
+begin
+  Data[addr] := val;
+end;
+
+function TMemory64K.GetByte(const addr: word): byte;
+begin
+  Result := Data[addr];
+end;
+
+function TMemory64K.ReadMem(const address: iSize16): iSize8;
+begin
+  Result := Data[address and $FFFF];
+end;
+
+procedure TMemory64K.WriteMem(const address: iSize16; const val: iSize8);
+begin
+  Data[address and $FFFF] := val and $FF;
+end;
+
+function TMemory64K.ReadIO(const address: byte): byte;
+begin
+  Result := IO[address];
+end;
+
+procedure TMemory64K.WriteIO(const address: byte; const val: byte);
+begin
+  IO[address] := val;
+end;
+
+function TMemory64K.LoadBIN(const fileName: string; addr: integer): boolean;
+var
+  buf: TBytes;
+  len: integer;
+begin
+  Result := False;
+  if (addr < 0) or (addr > $FFFF) then begin
+    Exit;
+  end;
+  if not ReadBINData(fileName, buf) then begin
+    Exit;
+  end;
+  len := Length(buf);
+  if len > ($10000 - addr) then begin
+    Exit;
+  end;
+  if len > 0 then begin
+    Move(buf[0], Data[addr], len);
+  end;
+  Result := True;
+end;
+
+function TMemory64K.LoadPRG(const fileName: string): integer;
+var
+  buf: TBytes;
+  len, startAddr: integer;
+begin
+  Result := ReadPRGData(fileName, startAddr, buf);
+  if Result < 0 then begin
+    Exit;
+  end;
+  len := Length(buf);
+  if startAddr + len > $10000 then begin
+    Result := -3;
+    Exit;
+  end;
+  if len > 0 then begin
+    Move(buf[0], Data[startAddr], len);
+  end;
+  Result := startAddr;
+end;
+
 { TMMUUnit }
 
 constructor TMMUUnit.Create;
 begin
   inherited Create;
+  FMemory := TMemory64K.Create;
   FillByte(regs, SizeOf(regs), 0);
   devDef.regRead := @RegisterRead;
   devDef.regWrite := @RegisterWrite;
@@ -181,6 +299,12 @@ begin
   end;
 end;
 
+destructor TMMUUnit.Destroy;
+begin
+  FreeAndNil(FMemory);
+  inherited Destroy;
+end;
+
 procedure TMMUUnit.DoTask;
 begin
   sleep(10);
@@ -188,70 +312,45 @@ end;
 
 function TMMUUnit.LoadBIN(const filename: string; addr: integer): boolean;
 var
-  DataStream: TFilestream;
-  i, len: integer;
-  v: byte;
+  Data: TBytes;
+  i: integer;
 begin
-  Result := FileExists(filename);
+  Result := ReadBINData(filename, Data);
   if (Result) then begin
-    dataStream := TFileStream.Create(filename, fmOpenRead);
-    try
-      len := dataStream.Size;
-      for i := 0 to len - 1 do begin
-        v := dataStream.ReadByte;
-        writeMemory(addr, v);
-        Inc(addr);
-      end;
-    finally
-      dataStream.Free;
+    for i := 0 to High(Data) do begin
+      writeMemory(addr, Data[i]);
+      Inc(addr);
     end;
   end;
 end;
 
 function TMMUUnit.LoadPRG(const filename: string): integer;
 var
-  DataStream: TFilestream;
-  addr, i, len: integer;
-  v: byte;
+  Data: TBytes;
+  addr, i: integer;
 begin
-  if (FileExists(filename)) then begin
-    dataStream := TFileStream.Create(filename, fmOpenRead);
-    try
-      len := dataStream.Size;
-      if (len > 2) then begin
-        addr := dataStream.ReadByte + 256 * dataStream.ReadByte;
-        Result := addr;
-        for i := 0 to len - 3 do begin
-          v := dataStream.ReadByte;
-          writeMemory(addr, v);
-          Inc(addr);
-        end;
-      end
-      else begin
-        Result := -2;
-      end;
-    finally
-      dataStream.Free;
+  Result := ReadPRGData(filename, addr, Data);
+  if (Result >= 0) then begin
+    for i := 0 to High(Data) do begin
+      writeMemory(addr, Data[i]);
+      Inc(addr);
     end;
-  end
-  else begin
-    Result := -1;
   end;
 end;
 
 function TMMUUnit.readMemory(const address: AddressRange): byte;
 begin
-  Result := 0;
+  Result := FMemory.ReadMem(address and $FFFF);
 end;
 
 procedure TMMUUnit.writeMemory(const address: AddressRange; const v: byte);
 begin
-
+  FMemory.WriteMem(address and $FFFF, v);
 end;
 
 procedure TMMUUnit.Interrupt(const id: InterruptNum);
 begin
-
+  logMessage(ClassName + ' Interrupt ' + IntToStr(id));
 end;
 
 function TMMUUnit.readMappedMemory(const address: AddressRange): byte;
@@ -265,23 +364,36 @@ begin
 end;
 
 procedure TMMUUnit.CopyBlock(const srcBank, dstBank: BlockRange);
+var
+  i: integer;
+  srcAddr, dstAddr: AddressRange;
 begin
-
+  if (srcBank = dstBank) then begin
+    Exit;
+  end;
+  srcAddr := AddressRange(srcBank) shl 12;
+  dstAddr := AddressRange(dstBank) shl 12;
+  for i := 0 to BlockSize - 1 do begin
+    writeMemory(dstAddr + AddressRange(i), readMemory(srcAddr + AddressRange(i)));
+  end;
 end;
 
 procedure TMMUUnit.ResetBanks;
 begin
-
+  regs[REG_PAGE] := 0;
+  regs[REG_BANK] := 0;
 end;
 
 procedure TMMUUnit.SetPage(const page: NumBank; const bank: BlockRange);
 begin
-
+  // A 64K MMU has a fixed identity page mapping.
+  regs[REG_PAGE] := page;
+  regs[REG_BANK] := bank;
 end;
 
 function TMMUUnit.GetPage(const page: NumBank): BlockRange;
 begin
-  Result := 0;
+  Result := page;
 end;
 
 procedure TMMUUnit.RegisterWrite(const reg: RegisterNum; const p: RegisterValue);
@@ -298,12 +410,13 @@ end;
 function TMMUUnit.SignalReset(const p1, p2: SignalValue): SignalValue;
 begin
   logMessage(ClassName + ' SignalReset');
+  ResetBanks;
   Result := 0;
 end;
 
 { TBankedMMUUnit }
 
-constructor TBankedMMUUnit.Create;
+constructor TBankedMMUUnit.Create(aHub: TDeviceHub);
 var
   i: integer;
 begin
@@ -334,6 +447,9 @@ begin
   devDef.signals[MMU_SIGNAL_GETPAGE] := @SignalGetPage;
   devDef.signals[MMU_SIGNAL_COPYBANK] := @SignalCopy;
   devDef.signals[MMU_SIGNAL_SCAN] := @SignalScan;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
+  end;
 end;
 
 function TBankedMMUUnit.LoadBanks(const startBank: BlockRange; const filename: string): boolean;
@@ -564,6 +680,23 @@ var
 begin
   page := p1 and $F;
   Result := GetPage(page);
+end;
+
+function IsValidMMUName(const aName: string): boolean;
+var
+  s: string;
+begin
+  s := NormalizeConfigName(aName);
+  Result := (s = '') or (s = 'generic') or (s = 'default') or (s = 'mmu') or (s = 'banked') or (s = 'bankedmmu') or (s = 'tmmuunit') or (s = 'tbankedmmuunit');
+end;
+
+function CreateMMUUnit(aHub: TDeviceHub; const aName: string): TBankedMMUUnit;
+begin
+  Result := nil;
+  if IsValidMMUName(aName) then begin
+    Result := TBankedMMUUnit.Create(aHub);
+    Result.FreeOnTerminate := False;
+  end;
 end;
 
 end.

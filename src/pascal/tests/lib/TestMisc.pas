@@ -19,16 +19,33 @@ unit TestMisc;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry, uMisc;
+  Classes, SysUtils, fpcunit, testregistry, uMisc, uDeviceMMU;
 
 type
   TTestMisc = class(TTestCase)
+  private
+    procedure WriteFileBytes(const fileName: string; const bytes: array of byte);
   published
     procedure TestGetValHex;
     procedure TestGetVal;
+    procedure TestMemory64KLoad;
   end;
 
 implementation
+
+procedure TTestMisc.WriteFileBytes(const fileName: string; const bytes: array of byte);
+var
+  stream: TFileStream;
+begin
+  stream := TFileStream.Create(fileName, fmCreate);
+  try
+    if Length(bytes) > 0 then begin
+      stream.WriteBuffer(bytes[0], Length(bytes));
+    end;
+  finally
+    stream.Free;
+  end;
+end;
 
 procedure TTestMisc.TestGetValHex;
 begin
@@ -49,6 +66,40 @@ begin
   AssertEquals('decimal', 42, getVal('42'));
   AssertEquals('spaces stripped', 123, getVal(' 1 2 3 '));
   AssertEquals('invalid', -1, getVal('12x'));
+end;
+
+procedure TTestMisc.TestMemory64KLoad;
+var
+  fileName: string;
+  mem: TMemory64K;
+begin
+  fileName := IncludeTrailingPathDelimiter(GetTempDir) + 'vvr_mem_' + IntToStr(GetProcessID) + '.bin';
+  DeleteFile(fileName);
+  mem := TMemory64K.Create;
+  try
+    AssertFalse('missing bin', mem.LoadBIN(fileName, $1000));
+    AssertEquals('missing prg', -1, mem.LoadPRG(fileName));
+
+    WriteFileBytes(fileName, [1, 2, 3]);
+    AssertFalse('bin out of range', mem.LoadBIN(fileName, $FFFE));
+    AssertTrue('load bin', mem.LoadBIN(fileName, $2000));
+    AssertEquals('bin byte 0', 1, mem.GetByte($2000));
+    AssertEquals('bin byte 2', 3, mem.GetByte($2002));
+
+    WriteFileBytes(fileName, [0, $30, $AA, $BB]);
+    AssertEquals('load prg', $3000, mem.LoadPRG(fileName));
+    AssertEquals('prg byte 0', $AA, mem.GetByte($3000));
+    AssertEquals('prg byte 1', $BB, mem.GetByte($3001));
+
+    WriteFileBytes(fileName, [0, $30]);
+    AssertEquals('short prg', -2, mem.LoadPRG(fileName));
+
+    WriteFileBytes(fileName, [$FF, $FF, $AA, $BB]);
+    AssertEquals('prg overflow', -3, mem.LoadPRG(fileName));
+  finally
+    DeleteFile(fileName);
+    mem.Free;
+  end;
 end;
 
 initialization

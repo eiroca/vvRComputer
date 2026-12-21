@@ -24,7 +24,7 @@ uses
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
   FileUtil, DateUtils, AvgLvlTree,
   uLCLUtils,
-  uTextTerminal, uStringTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU, uDeviceDCU,
+  uTextTerminal, uStringTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU,
   uConfig, uEmuCPM,
   Types, TypInfo;
@@ -82,7 +82,7 @@ type
     procedure pcComputerEnter(Sender: TObject);
   private
     Hub: TDeviceHub;
-    DCU: TDeviceUnit;
+    MMU: TBankedMMUUnit;
     CPU: TProcessorUnitBase;
     VPU: TVideoUnit;
     SPU: TSoundUnit;
@@ -106,6 +106,7 @@ type
     procedure logStaus(Status: string);
     procedure DumpMem(addr: word; size: word);
     procedure DumpBlock(block: BlockRange);
+    function breakpoint(): boolean;
   public
     procedure InitEmulator(const aConfig: TComputerConfig);
   end;
@@ -134,8 +135,8 @@ begin
     mOutput.Lines.Add('Unsupported CPU: ' + aConfig.CPU);
     Exit;
   end;
-  if not IsValidDCUName(aConfig.DCU) then begin
-    mOutput.Lines.Add('Unsupported DCU: ' + aConfig.DCU);
+  if not IsValidMMUName(aConfig.MMU) then begin
+    mOutput.Lines.Add('Unsupported MMU: ' + aConfig.MMU);
     Exit;
   end;
   if not IsValidVDUName(aConfig.VDU) then begin
@@ -162,17 +163,17 @@ begin
   fmVideo.Align := alClient;
   fmVideo.Show;
   Hub := TDeviceHub.Create;
-  DCU := CreateDeviceUnit(Hub, aConfig.DCU);
-  if DCU = nil then begin
-    mOutput.Lines.Add('Unable to create DCU');
+  MMU := CreateMMUUnit(Hub, aConfig.MMU);
+  if MMU = nil then begin
+    mOutput.Lines.Add('Unable to create MMU');
     Exit;
   end;
-  DCU.MessageHandler := Handle;
+  MMU.MessageHandler := Handle;
   romCountLoaded := LoadROMs(aConfig);
   if romCountLoaded = 0 then begin
     mOutput.Lines.Add('ROMs MISSING!');
   end;
-  CPU := CreateProcessorUnit(Hub, DCU, model);
+  CPU := CreateProcessorUnit(Hub, MMU, model);
   CPU.FreeOnTerminate := False;
   CPU.MessageHandler := Handle;
   if aConfig.EnableCPM then begin
@@ -181,6 +182,7 @@ begin
   else begin
     tlkCPM := nil;
   end;
+  CPU.AddBreakPoint($0000, @breakpoint);
   VPU := CreateVideoUnit(Hub, aConfig.VDU);
   if VPU <> nil then begin
     VPU.MessageHandler := Handle;
@@ -225,7 +227,7 @@ begin
     mOutput.Lines.Add('ROM not found: ' + fileName);
     Exit;
   end;
-  Result := DCU.LoadBanks(bank, fileName);
+  Result := MMU.LoadBanks(bank, fileName);
   if not Result then begin
     mOutput.Lines.Add('Unable to load ROM ' + fileName);
   end;
@@ -246,7 +248,7 @@ begin
       try
         for i := 0 to roms.Count - 1 do begin
           romName := roms[i];
-          if InferROMBank(romName, bankId) and DCU.LoadBanks(bankId, romName) then begin
+          if InferROMBank(romName, bankId) and MMU.LoadBanks(bankId, romName) then begin
             Inc(Result);
           end;
         end;
@@ -317,8 +319,8 @@ begin
   if (SPU <> nil) then begin
     FreeAndNil(SPU);
   end;
-  if (DCU <> nil) then begin
-    FreeAndNil(DCU);
+  if (MMU <> nil) then begin
+    FreeAndNil(MMU);
   end;
   FreeAndNil(Hub);
   FreeAndNil(fmOutput);
@@ -387,15 +389,15 @@ var
 begin
   path := iProgName.Text;
   if (ExtractFileExt(path) = '') then begin
-    path := path + '.PRG';
+    path := path + '.prg';
   end;
   ext := LowerCase(ExtractFileExt(path));
   if (ext = '.prg') then begin
-    addr := DCU.LoadPRG(path);
+    addr := MMU.LoadPRG(path);
   end
   else if (ext = '.com') then begin
     addr := $0100;
-    if not DCU.LoadBIN(path, addr) then begin
+    if not MMU.LoadBIN(path, addr) then begin
       addr := -1;
     end;
   end
@@ -403,6 +405,7 @@ begin
     addr := -3;
   end;
   if (addr >= 0) then begin
+    iAdrStart.Text:= IntToHex(addr, 4);
     tStart := Now;
     trace := cbTrace.Checked;
     CPU.Trace(trace);
@@ -662,8 +665,8 @@ begin
               end;
             end;
             2: begin
-              if ((devType = DU_MAIN) and (devSubType <= high(DPUSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, DPUSubTypeName[devSubType]);
+              if ((devType = DU_MMU) and (devSubType <= high(MMUSubTypeName))) then begin
+                drawLeft(dgDevices.Canvas, aRect, MMUSubTypeName[devSubType]);
               end
               else if ((devType = DU_CPU) and (devSubType <= high(CPUSubTypeName))) then begin
                 drawLeft(dgDevices.Canvas, aRect, CPUSubTypeName[devSubType]);
@@ -752,7 +755,7 @@ begin
   for r := 1 to size do begin
     bank := (addr and $F000) shr 12;
     base := (addr and $0FF0);
-    B := DCU.getBlock(bank, False);
+    B := MMU.getBlock(bank, False);
     sb := IntToHex(addr, 4) + ':';
     for i := 0 to 15 do begin
       sb := sb + ' ' + IntToHex(b.Data[base], 2);
@@ -771,7 +774,7 @@ var
   r, i: integer;
   sb: string;
 begin
-  B := DCU.getBlock(block, False);
+  B := MMU.getBlock(block, False);
   if (B <> nil) then begin
     size := SizeOf(BlockData) div 32;
     addr := block shl 12;
@@ -786,6 +789,11 @@ begin
       mTools.Lines.Add(sb);
     end;
   end;
+end;
+
+function TfmDevice.breakpoint(): boolean;
+begin
+  Result := True;
 end;
 
 end.

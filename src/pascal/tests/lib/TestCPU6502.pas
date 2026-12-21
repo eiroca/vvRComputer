@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_6502, uCPU_6502U, uCPU_65C02W, uCPU_65C02R, uMisc, uSupport;
+  uCPU, uCPU_6502, uCPU_6502U, uCPU_65C02W, uCPU_65C02R, uMisc, uDeviceMMU, uSupport;
 
 type
   TTestCPU6502 = class(TTestCase)
