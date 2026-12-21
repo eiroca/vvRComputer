@@ -29,6 +29,12 @@ object fmDevice: TfmDevice
     object TabSheetDisplay: TTabSheet
       Caption = 'Display'
     end
+    object TabSheetOutput: TTabSheet
+      Caption = 'Output'
+    end
+    object TabSheetVideo: TTabSheet
+      Caption = 'Vide'
+    end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
       ClientHeight = 492

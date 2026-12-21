@@ -24,7 +24,7 @@ uses
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
   FileUtil, DateUtils, AvgLvlTree,
   uLCLUtils,
-  uTextTerminal, uStringTerminal, uCPU, uDevice, uDeviceMMU, uDeviceDCU,
+  uTextTerminal, uStringTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU, uDeviceDCU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU,
   uConfig, uEmuCPM,
   Types, TypInfo;
@@ -65,6 +65,8 @@ type
     TabSheet3: TTabSheet;
     TabSheet4: TTabSheet;
     TabSheetDisplay: TTabSheet;
+    TabSheetOutput: TTabSheet;
+    TabSheetVideo: TTabSheet;
     procedure bCPU_HardResetClick(Sender: TObject);
     procedure bCPU_ResumeClick(Sender: TObject);
     procedure bCPU_HaltClick(Sender: TObject);
@@ -86,6 +88,8 @@ type
     SPU: TSoundUnit;
     tlkCPM: TToolkitCPM;
     fmConsole: FTextTerminal;
+    fmOutput: FStringTerminal;
+    fmVideo: FGraphicTerminal;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -147,6 +151,16 @@ begin
   fmConsole.BorderStyle := bsNone;
   fmConsole.Align := alClient;
   fmConsole.Show;
+  fmOutput := FStringTerminal.Create(Self);
+  fmOutput.Parent := TabSheetOutput;
+  fmOutput.BorderStyle := bsNone;
+  fmOutput.Align := alClient;
+  fmOutput.Show;
+  fmVideo := FGraphicTerminal.Create(Self);
+  fmVideo.Parent := TabSheetVideo;
+  fmVideo.BorderStyle := bsNone;
+  fmVideo.Align := alClient;
+  fmVideo.Show;
   Hub := TDeviceHub.Create;
   DCU := CreateDeviceUnit(Hub, aConfig.DCU);
   if DCU = nil then begin
@@ -307,6 +321,8 @@ begin
     FreeAndNil(DCU);
   end;
   FreeAndNil(Hub);
+  FreeAndNil(fmOutput);
+  FreeAndNil(fmVideo);
   FreeAndNil(fmConsole);
 end;
 
