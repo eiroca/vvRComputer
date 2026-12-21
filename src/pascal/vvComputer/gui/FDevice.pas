@@ -79,6 +79,7 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure pcComputerEnter(Sender: TObject);
   private
+    Hub: TDeviceHub;
     DCU: TDeviceUnit;
     CPU: TProcessorUnitBase;
     VPU: TVideoUnit;
@@ -146,13 +147,18 @@ begin
   fmConsole.BorderStyle := bsNone;
   fmConsole.Align := alClient;
   fmConsole.Show;
-  DCU := CreateDeviceUnit(aConfig.DCU);
+  Hub := TDeviceHub.Create;
+  DCU := CreateDeviceUnit(Hub, aConfig.DCU);
+  if DCU = nil then begin
+    mOutput.Lines.Add('Unable to create DCU');
+    Exit;
+  end;
   DCU.MessageHandler := Handle;
   romCountLoaded := LoadROMs(aConfig);
   if romCountLoaded = 0 then begin
     mOutput.Lines.Add('ROMs MISSING!');
   end;
-  CPU := CreateProcessorUnit(DCU, model);
+  CPU := CreateProcessorUnit(Hub, DCU, model);
   CPU.FreeOnTerminate := False;
   CPU.MessageHandler := Handle;
   if aConfig.EnableCPM then begin
@@ -161,23 +167,17 @@ begin
   else begin
     tlkCPM := nil;
   end;
-  VPU := CreateVideoUnit(DCU, aConfig.VDU);
+  VPU := CreateVideoUnit(Hub, aConfig.VDU);
   if VPU <> nil then begin
     VPU.MessageHandler := Handle;
   end;
-  SPU := CreateSoundUnit(DCU, aConfig.SDU);
+  SPU := CreateSoundUnit(Hub, aConfig.SDU);
   if SPU <> nil then begin
     SPU.MessageHandler := Handle;
   end;
   Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
-  if SPU <> nil then begin
-    SPU.Start;
-  end;
-  if VPU <> nil then begin
-    VPU.Start;
-  end;
-  CPU.Start;
-  DCU.Start;
+  Hub.Start;
+  Hub.Reset;
 end;
 
 function TfmDevice.InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -291,22 +291,22 @@ end;
 procedure TfmDevice.ShutdownEmulator;
 begin
   FreeAndNil(tlkCPM);
+  if (Hub <> nil) then begin
+    Hub.Stop;
+  end;
   if (CPU <> nil) then begin
-    CPU.Terminate;
     FreeAndNil(CPU);
   end;
   if (VPU <> nil) then begin
-    VPU.Terminate;
     FreeAndNil(VPU);
   end;
   if (SPU <> nil) then begin
-    SPU.Terminate;
     FreeAndNil(SPU);
   end;
   if (DCU <> nil) then begin
-    DCU.Terminate;
     FreeAndNil(DCU);
   end;
+  FreeAndNil(Hub);
   FreeAndNil(fmConsole);
 end;
 
@@ -627,7 +627,12 @@ begin
         drawCentered(dgDevices.Canvas, aRect, IntToHex(aRow, 2));
       end
       else begin
-        d := DCU.Device[aRow];
+        if (Hub <> nil) then begin
+          d := Hub.Device[aRow];
+        end
+        else begin
+          d := nil;
+        end;
         if (d <> nil) then begin
           devType := d.Conf.devID;
           devSubType := d.Conf.devSubType;
@@ -658,13 +663,13 @@ begin
               end;
             end;
             3: begin
-              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.ramProv, 4));
+              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.p2, 4));
             end;
             4: begin
-              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.romProv, 4));
+              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.p3, 4));
             end;
             5: begin
-              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.ramReq, 4));
+              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.p1, 4));
             end;
             6: begin
               drawLeft(dgDevices.Canvas, aRect, GetEnumName(TypeInfo(d.Status), Ord(d.Status)));

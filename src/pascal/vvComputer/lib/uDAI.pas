@@ -22,7 +22,7 @@ uses
   {$ifdef unix}
   cthreads,
   {$endif}
-  uDevice, uDeviceMMU, uDeviceDCU, uDeviceVDU, uDeviceSDU, uCPU,
+  uDevice, uDeviceMMU, uDeviceVDU, uDeviceSDU, uCPU,
   Classes, SysUtils;
 
 const
@@ -79,7 +79,7 @@ type
   private
     function LoadROM(const filename: string; var buf: array of byte): boolean;
   public
-    constructor Create(aDCU: TDeviceUnit = nil; const aROMDir: string = '');
+    constructor Create(aHub: TDeviceHub = nil; const aROMDir: string = '');
   public
     function readMemory(const address: AddressRange): byte; override;
     procedure writeMemory(const address: AddressRange; const v: byte); override;
@@ -92,21 +92,21 @@ type
 
   TDAIVideoUnit = class(TVideoUnit)
   public
-    constructor Create(aDCU: TDeviceUnit = nil);
+    constructor Create(aHub: TDeviceHub = nil);
   end;
 
   { TDAISoundUnit }
 
   TDAISoundUnit = class(TSoundUnit)
   public
-    constructor Create(aDCU: TDeviceUnit = nil);
+    constructor Create(aHub: TDeviceHub = nil);
   end;
 
 implementation
 
 { TDAIMMU }
 
-constructor TDAIMMU.Create(aDCU: TDeviceUnit; const aROMDir: string);
+constructor TDAIMMU.Create(aHub: TDeviceHub; const aROMDir: string);
 begin
   inherited Create;
   FillChar(ram, SizeOf(ram), 0);
@@ -127,8 +127,8 @@ begin
   LoadROM(DAI_ROM_BANK3_FILE, rom_banks[3]);
   LoadROM(DAI_ROM_IO_FILE, rom_io);
   rom_bank := 0;
-  if (aDCU <> nil) then begin
-    devNum := aDCU.AddDevice(Self);
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
   end;
 end;
 
@@ -286,16 +286,16 @@ end;
 
 { TDAIVideoUnit }
 
-constructor TDAIVideoUnit.Create(aDCU: TDeviceUnit);
+constructor TDAIVideoUnit.Create(aHub: TDeviceHub);
 begin
-  inherited Create(aDCU);
+  inherited Create(aHub);
 end;
 
 { TDAISoundUnit }
 
-constructor TDAISoundUnit.Create(aDCU: TDeviceUnit);
+constructor TDAISoundUnit.Create(aHub: TDeviceHub);
 begin
-  inherited Create(aDCU);
+  inherited Create(aHub);
 end;
 
 end.

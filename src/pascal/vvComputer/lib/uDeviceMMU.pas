@@ -23,6 +23,41 @@ uses
   AvgLvlTree, Classes, SysUtils;
 
 const
+  BlockSize = 4096;
+  MaxBlocks = 65536;
+
+type
+  BlockRange = 0..(MaxBlocks - 1);
+  DataBlockRange = 0..(BlockSize - 1);
+  AddressRange = 0..(65536 * BlockSize);
+
+  PBlockRange = ^BlockRange;
+  PDataBlockRange = ^DataBlockRange;
+  PAddressRange = ^AddressRange;
+
+const
+  RAM_START: BlockRange = low(BlockRange);
+  ROM_END: BlockRange = high(BlockRange);
+
+type
+  EBlockPerm = (pRead, pWrite);
+  BlockData = array[DataBlockRange] of byte;
+  BlockPerms = set of EBlockPerm;
+
+  TBlock = class
+    id: BlockRange;
+    perm: BlockPerms;
+    Data: BlockData;
+  end;
+
+  NumBank = 0..15;
+  CPUAddress = 0..65535;
+
+const
+  MASK_BANK = %1111000000000000;
+  MASK_ADDRESS = %0000111111111111;
+
+const
   DU_MMU_64: DeviceSubType = 0;
   DU_MMU_Banked: DeviceSubType = 1;
 
@@ -60,6 +95,12 @@ type
   public
     function readMemory(const address: AddressRange): byte; virtual;
     procedure writeMemory(const address: AddressRange; const v: byte); virtual;
+    function readMappedMemory(const address: AddressRange): byte; virtual;
+    procedure writeMappedMemory(const address: AddressRange; const v: byte); virtual;
+    procedure CopyBlock(const srcBank, dstBank: BlockRange); virtual;
+    procedure ResetBanks; virtual;
+    procedure SetPage(const page: NumBank; const bank: BlockRange); virtual;
+    function GetPage(const page: NumBank): BlockRange; virtual;
   protected
     procedure Interrupt(id: InterruptNum); virtual;
     procedure RegisterWrite(reg: RegisterNum; p: RegisterValue); virtual;
@@ -81,17 +122,17 @@ type
   public
     function readMemory(const address: AddressRange): byte; override;
     procedure writeMemory(const address: AddressRange; const v: byte); override;
-    function readMappedMemory(const address: AddressRange): byte; virtual;
-    procedure writeMappedMemory(const address: AddressRange; const v: byte); virtual;
+    function readMappedMemory(const address: AddressRange): byte; override;
+    procedure writeMappedMemory(const address: AddressRange; const v: byte); override;
   public
     function createBlock(id: BlockRange; Clear: boolean): TBlock;
     function getBlock(id: BlockRange; createIsMissing: boolean): TBlock;
     procedure writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte); inline;
     function readMemory(const block: BlockRange; const offset: DataBlockRange): byte; inline;
-    procedure CopyBlock(const srcBank, dstBank: BlockRange);
-    procedure ResetBanks;
-    procedure SetPage(const page: NumBank; const bank: BlockRange);
-    function GetPage(const page: NumBank): BlockRange;
+    procedure CopyBlock(const srcBank, dstBank: BlockRange); override;
+    procedure ResetBanks; override;
+    procedure SetPage(const page: NumBank; const bank: BlockRange); override;
+    function GetPage(const page: NumBank): BlockRange; override;
   protected
     function SignalReset(p: SignalValue): SignalValue; override;
     function SignalScan(p: SignalValue): SignalValue; virtual;
@@ -133,10 +174,10 @@ begin
     devID := DU_MMU;
     devSubType := DU_MMU_64;
     vendor := EIROCA;
-    ramReq := 0;
-    ramProv := 0;
-    romProv := 0;
-    spec := NULLSPEC;
+    p0 := 0;
+    p1 := 0;
+    p2 := 0;
+    p3 := 0;
   end;
 end;
 
@@ -213,6 +254,36 @@ begin
 
 end;
 
+function TMMUUnit.readMappedMemory(const address: AddressRange): byte;
+begin
+  Result := readMemory(address);
+end;
+
+procedure TMMUUnit.writeMappedMemory(const address: AddressRange; const v: byte);
+begin
+  writeMemory(address, v);
+end;
+
+procedure TMMUUnit.CopyBlock(const srcBank, dstBank: BlockRange);
+begin
+
+end;
+
+procedure TMMUUnit.ResetBanks;
+begin
+
+end;
+
+procedure TMMUUnit.SetPage(const page: NumBank; const bank: BlockRange);
+begin
+
+end;
+
+function TMMUUnit.GetPage(const page: NumBank): BlockRange;
+begin
+  Result := 0;
+end;
+
 procedure TMMUUnit.RegisterWrite(reg: RegisterNum; p: RegisterValue);
 begin
   logMessage(ClassName + ' WREG ' + IntToStr(reg) + ' <- ' + IntToStr(p));
@@ -254,10 +325,10 @@ begin
     devID := DU_MMU;
     devSubType := DU_MMU_Banked;
     vendor := EIROCA;
-    ramReq := 0;
-    ramProv := 24; // 96KiB
-    romProv := 8; // 32KiB
-    spec := NULLSPEC;
+    p0 := 0;
+    p1 := 0;
+    p2 := 24; // 96KiB
+    p3 := 8; // 32KiB
   end;
   def.signals[MMU_SIGNAL_SETPAGE] := @SignalSetPage;
   def.signals[MMU_SIGNAL_GETPAGE] := @SignalGetPage;

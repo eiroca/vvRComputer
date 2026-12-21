@@ -19,7 +19,7 @@ unit uDeviceSDU;
 interface
 
 uses
-  uDevice, uDeviceDCU,
+  uDevice,
   Classes, SysUtils;
 
 type
@@ -28,24 +28,24 @@ type
 
   TSoundUnit = class(TDevice)
   public
-    constructor Create(aDCU: TDeviceUnit = nil);
+    constructor Create(aHub: TDeviceHub = nil);
   end;
 
 function IsValidSDUName(const aName: string): boolean;
-function CreateSoundUnit(aDCU: TDeviceUnit; const aName: string): TSoundUnit;
+function CreateSoundUnit(aHub: TDeviceHub; const aName: string): TSoundUnit;
 
 implementation
 
 { TSoundUnit }
 
-constructor TSoundUnit.Create(aDCU: TDeviceUnit);
+constructor TSoundUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create;
   def.conf.devID := DU_SDU;
   def.conf.devSubType := DU_SDU_Generic;
-  def.conf.ramReq := 1;
-  if (aDCU <> nil) then begin
-    devNum := aDCU.AddDevice(Self);
+  def.conf.p1 := 1; // ramReq
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
   end;
 end;
 
@@ -57,7 +57,7 @@ begin
   Result := (s = '') or (s = 'none') or (s = 'generic') or (s = 'default') or (s = 'sdu') or (s = 'spu') or (s = 'tsoundunit');
 end;
 
-function CreateSoundUnit(aDCU: TDeviceUnit; const aName: string): TSoundUnit;
+function CreateSoundUnit(aHub: TDeviceHub; const aName: string): TSoundUnit;
 var
   s: string;
 begin
@@ -67,7 +67,7 @@ begin
     Exit;
   end;
   if (s = 'generic') or (s = 'default') or (s = 'sdu') or (s = 'spu') or (s = 'tsoundunit') then begin
-    Result := TSoundUnit.Create(aDCU);
+    Result := TSoundUnit.Create(aHub);
     Result.FreeOnTerminate := False;
   end;
 end;

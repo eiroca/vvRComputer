@@ -19,7 +19,7 @@ unit uDeviceVDU;
 interface
 
 uses
-  uDevice, uDeviceDCU,
+  uDevice,
   Classes, SysUtils;
 
 type
@@ -28,24 +28,24 @@ type
 
   TVideoUnit = class(TDevice)
   public
-    constructor Create(aDCU: TDeviceUnit = nil);
+    constructor Create(aHub: TDeviceHub = nil);
   end;
 
 function IsValidVDUName(const aName: string): boolean;
-function CreateVideoUnit(aDCU: TDeviceUnit; const aName: string): TVideoUnit;
+function CreateVideoUnit(aHub: TDeviceHub; const aName: string): TVideoUnit;
 
 implementation
 
 { TVideoUnit }
 
-constructor TVideoUnit.Create(aDCU: TDeviceUnit);
+constructor TVideoUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create;
   def.conf.devID := DU_VDU;
   def.conf.devSubType := DU_VDU_Generic;
-  def.conf.ramReq := 8;
-  if (aDCU <> nil) then begin
-    devNum := aDCU.AddDevice(Self);
+  def.conf.p1 := 8; // ramReq
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
   end;
 end;
 
@@ -57,7 +57,7 @@ begin
   Result := (s = '') or (s = 'none') or (s = 'generic') or (s = 'default') or (s = 'vdu') or (s = 'tvideounit');
 end;
 
-function CreateVideoUnit(aDCU: TDeviceUnit; const aName: string): TVideoUnit;
+function CreateVideoUnit(aHub: TDeviceHub; const aName: string): TVideoUnit;
 var
   s: string;
 begin
@@ -67,7 +67,7 @@ begin
     Exit;
   end;
   if (s = 'generic') or (s = 'default') or (s = 'vdu') or (s = 'tvideounit') then begin
-    Result := TVideoUnit.Create(aDCU);
+    Result := TVideoUnit.Create(aHub);
     Result.FreeOnTerminate := False;
   end;
 end;

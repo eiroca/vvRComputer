@@ -37,17 +37,7 @@ type
   DeviceRange = 0..(MaxDevices - 1);
 
 const
-  BlockSize = 4096;
-  MaxBlocks = 65536;
-
-type
-  BlockRange = 0..(MaxBlocks - 1);
-  DataBlockRange = 0..(BlockSize - 1);
-  AddressRange = 0..(65536 * BlockSize);
-
-  PBlockRange = ^BlockRange;
-  PDataBlockRange = ^DataBlockRange;
-  PAddressRange = ^AddressRange;
+  DCU_NUM: DeviceRange = 0;
 
 type
 
@@ -61,7 +51,6 @@ type
   DeviceIDType = 0..255;
   DeviceSubType = 0..255;
   VendorType = array [0..5] of byte;
-  SpecType = array [0..1] of byte;
 
   SignalCall = function(p: SignalValue): SignalValue of object;
   InterruptCall = procedure(id: InterruptNum) of object;
@@ -92,7 +81,6 @@ const
   DU_MMU: DeviceIDType = 4;
 
   EIROCA: VendorType = (0, 0, 0, 0, 0, 0);
-  NULLSPEC: SpecType = (0, 0);
 
   SIGNAL_SCAN = 2;
   SIGNAL_COPY = 3;
@@ -117,19 +105,15 @@ const
   VDUSubTypeName: array[0..0] of string = ('Generic');
   SDUSubTypeName: array[0..0] of string = ('Generic');
 
-const
-  RAM_START: BlockRange = low(BlockRange);
-  ROM_END: BlockRange = high(BlockRange);
-
 type
   DeviceConfType = packed record
     devID: DeviceIDType;
     devSubType: DeviceSubType;
     vendor: VendorType;
-    ramReq: BlockRange;
-    ramProv: BlockRange;
-    romProv: BlockRange;
-    spec: SpecType;
+    p0: RegisterValue;
+    p1: RegisterValue;
+    p2: RegisterValue;
+    p3: RegisterValue;
   end;
 
   DeviceType = record
@@ -168,27 +152,6 @@ type
   end;
 
 type
-  EBlockPerm = (pRead, pWrite);
-  BlockData = array[DataBlockRange] of byte;
-  BlockPerms = set of EBlockPerm;
-
-  TBlock = class
-    id: BlockRange;
-    perm: BlockPerms;
-    Data: BlockData;
-  end;
-
-type
-  NumBank = 0..15;
-  CPUAddress = 0..65535;
-
-const
-  MASK_BANK = %1111000000000000;
-  MASK_ADDRESS = %0000111111111111;
-
-  DCU_NUM: DeviceRange = 0;
-
-type
   TStatusEvent = procedure(Status: string) of object;
 
 const
@@ -197,6 +160,29 @@ const
 
 type
   DeviceStatus = (dIdle, dSleep, dWait, dCommand, dBusy);
+
+  TDevice = class;
+
+  { TDeviceHub }
+
+  TDeviceHub = class
+  private
+    devices: array[DeviceRange] of TDevice;
+    function GetDevice(index: DeviceRange): TDevice;
+  public
+    constructor Create;
+    function AddDevice(aDevice: TDevice): DeviceRange;
+    property Device[index: DeviceRange]: TDevice read GetDevice;
+  public
+    procedure Interrupt(const dev: DeviceRange; const num: InterruptNum);
+    function Signal(const dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
+    function ReadRegister(const dev: DeviceRange; const reg: RegisterNum): RegisterValue;
+    procedure WriteRegister(const dev: DeviceRange; const reg: RegisterNum; const val: RegisterValue);
+  public
+    procedure Reset;
+    procedure Start;
+    procedure Stop;
+  end;
 
   { TDevice }
 
@@ -234,6 +220,7 @@ type
     procedure DoRegisterWrite(reg: RegisterNum; val: RegisterValue); virtual;
     function DoRegisterRead(reg: RegisterNum): RegisterValue; virtual;
     procedure DoSignal(s: SignalNum; p: SignalValue); virtual;
+    procedure DeviceInterrupt(id: InterruptNum);
     function DeviceSignal(cmd: SignalNum; param: SignalValue): SignalValue;
     function DeviceReadRegister(reg: RegisterNum): RegisterValue;
     procedure DeviceWriteRegister(reg: RegisterNum; const val: RegisterValue);
@@ -245,6 +232,105 @@ function NormalizeConfigName(const aName: string): string;
 function IsValidDCUName(const aName: string): boolean;
 
 implementation
+
+{ TDeviceHub }
+
+constructor TDeviceHub.Create;
+var
+  d: DeviceRange;
+begin
+  inherited Create;
+  for d := low(DeviceRange) to High(DeviceRange) do begin
+    devices[d] := nil;
+  end;
+end;
+
+function TDeviceHub.GetDevice(index: DeviceRange): TDevice;
+begin
+  Result := devices[index];
+end;
+
+function TDeviceHub.AddDevice(aDevice: TDevice): DeviceRange;
+var
+  d: DeviceRange;
+begin
+  Result := DCU_NUM;
+  for d := low(DeviceRange) to High(DeviceRange) do begin
+    if (devices[d] = nil) then begin
+      devices[d] := aDevice;
+      aDevice.devNum := d;
+      Result := d;
+      exit;
+    end;
+  end;
+end;
+
+procedure TDeviceHub.Interrupt(const dev: DeviceRange; const num: InterruptNum);
+begin
+  if Assigned(devices[dev]) then begin
+    devices[dev].DeviceInterrupt(num);
+  end;
+end;
+
+function TDeviceHub.Signal(const dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
+begin
+  if Assigned(devices[dev]) then begin
+    Result := devices[dev].DeviceSignal(cmd, param);
+  end
+  else begin
+    Result := 0;
+  end;
+end;
+
+function TDeviceHub.ReadRegister(const dev: DeviceRange; const reg: RegisterNum): RegisterValue;
+begin
+  if Assigned(devices[dev]) then begin
+    Result := devices[dev].DeviceReadRegister(reg);
+  end
+  else begin
+    Result := 0;
+  end;
+end;
+
+procedure TDeviceHub.WriteRegister(const dev: DeviceRange; const reg: RegisterNum; const val: RegisterValue);
+begin
+  if Assigned(devices[dev]) then begin
+    devices[dev].DeviceWriteRegister(reg, val);
+  end;
+end;
+
+procedure TDeviceHub.Reset;
+var
+  d: DeviceRange;
+begin
+  for d := low(DeviceRange) to High(DeviceRange) do begin
+    if Assigned(devices[d]) then begin
+      devices[d].DoSignal(SIGNAL_RESET, 0);
+    end;
+  end;
+end;
+
+procedure TDeviceHub.Start;
+var
+  d: DeviceRange;
+begin
+  for d := High(DeviceRange) downto low(DeviceRange) do begin
+    if Assigned(devices[d]) then begin
+      devices[d].Start;
+    end;
+  end;
+end;
+
+procedure TDeviceHub.Stop;
+var
+  d: DeviceRange;
+begin
+  for d := High(DeviceRange) downto low(DeviceRange) do begin
+    if Assigned(devices[d]) then begin
+      devices[d].Terminate;
+    end;
+  end;
+end;
 
 { TDevice }
 
@@ -490,6 +576,13 @@ begin
     signalVal := p;
   end;
   commands.Add(cmd);
+end;
+
+procedure TDevice.DeviceInterrupt(id: InterruptNum);
+begin
+  if Assigned(def.interrupt) then begin
+    def.interrupt(id);
+  end;
 end;
 
 function TDevice.DeviceSignal(cmd: SignalNum; param: SignalValue): SignalValue;

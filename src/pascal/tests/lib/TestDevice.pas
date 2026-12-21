@@ -54,6 +54,7 @@ type
 
   TTestDevice = class(TTestCase)
   private
+    fHub: TDeviceHub;
     fDCU: TDeviceUnit;
     fTempFiles: TStringList;
     function TempFile(const suffix: string): string;
@@ -129,7 +130,8 @@ procedure TTestDevice.SetUp;
 begin
   inherited;
   fTempFiles := TStringList.Create;
-  fDCU := TDeviceUnit.Create;
+  fHub := TDeviceHub.Create;
+  fDCU := TDeviceUnit.Create(fHub);
   fDCU.FreeOnTerminate := False;
   fDCU.Start;
 end;
@@ -139,6 +141,7 @@ var
   i: integer;
 begin
   FreeAndNil(fDCU);
+  FreeAndNil(fHub);
   for i := 0 to fTempFiles.Count - 1 do begin
     DeleteFile(fTempFiles[i]);
   end;
@@ -278,10 +281,10 @@ var
   src, dst: TBlock;
   res: RegisterValue;
 begin
-  fDCU.WriteRegister(DCU_NUM, DCU_NUM, DCU_REG_SRC, 4);
-  AssertEquals('register readback', 4, fDCU.ReadRegister(DCU_NUM, DCU_NUM, DCU_REG_SRC));
+  fHub.WriteRegister(DCU_NUM, DCU_REG_SRC, 4);
+  AssertEquals('register readback', 4, fHub.ReadRegister(DCU_NUM, DCU_REG_SRC));
 
-  res := fDCU.Signal(DCU_NUM, DCU_NUM, DCU_SIGNAL_SCAN, $1234);
+  res := fHub.Signal(DCU_NUM, DCU_SIGNAL_SCAN, $1234);
   AssertEquals('scan signal echoes value', $1234, res);
 
   src := fDCU.getBlock(0, False);
@@ -293,9 +296,9 @@ begin
   src.Data[0] := $77;
   src.Data[BlockSize - 1] := $88;
 
-  fDCU.WriteRegister(DCU_NUM, DCU_NUM, DCU_REG_SRC, 0);
-  fDCU.WriteRegister(DCU_NUM, DCU_NUM, DCU_REG_DST, 1);
-  res := fDCU.Signal(DCU_NUM, DCU_NUM, DCU_SIGNAL_COPY, DCU_CMD_COPY_BANK);
+  fHub.WriteRegister(DCU_NUM, DCU_REG_SRC, 0);
+  fHub.WriteRegister(DCU_NUM, DCU_REG_DST, 1);
+  res := fHub.Signal(DCU_NUM, DCU_SIGNAL_COPY, DCU_CMD_COPY_BANK);
   AssertEquals('copy result size', SizeOf(BlockData), res);
   AssertEquals('copy first byte', $77, dst.Data[0]);
   AssertEquals('copy last byte', $88, dst.Data[BlockSize - 1]);
@@ -320,12 +323,13 @@ end;
 procedure TTestDevice.TestPageMapping;
 begin
   fDCU.Wait;
-  fDCU.WriteRegister(DCU_NUM, DCU_NUM, REG_BANK, 20);
-  AssertEquals('set page returns block', 20, fDCU.Signal(DCU_NUM, DCU_NUM, MMU_SIGNAL_SETPAGE, 3));
-  AssertEquals('get page block', 20, fDCU.Signal(DCU_NUM, DCU_NUM, MMU_SIGNAL_GETPAGE, 3));
-  AssertEquals('unmapped page identity', 4, fDCU.Signal(DCU_NUM, DCU_NUM, MMU_SIGNAL_GETPAGE, 4));
+  fHub.WriteRegister(DCU_NUM, REG_BANK, 20);
+  AssertEquals('set page returns block', 20, fHub.Signal(DCU_NUM, MMU_SIGNAL_SETPAGE, 3));
+  AssertEquals('get page block', 20, fHub.Signal(DCU_NUM, MMU_SIGNAL_GETPAGE, 3));
+  AssertEquals('unmapped page identity', 4, fHub.Signal(DCU_NUM, MMU_SIGNAL_GETPAGE, 4));
   AssertEquals('mapped page', 20, fDCU.GetPage(3));
-  fDCU.Signal(DCU_NUM, DCU_NUM, SIGNAL_RESET, 0);
+  fHub.Reset;
+  fDCU.Wait;
   AssertEquals('page reset to identity', 3, fDCU.GetPage(3));
 end;
 
@@ -351,30 +355,33 @@ end;
 
 procedure TTestDevice.TestProcessorUsesMMUBanks;
 var
+  hub: TDeviceHub;
   dcu: TDeviceUnit;
   cpu: TTestProcessorUnit;
   i: integer;
 begin
-  dcu := TDeviceUnit.Create;
+  hub := TDeviceHub.Create;
+  dcu := TDeviceUnit.Create(hub);
   dcu.FreeOnTerminate := False;
-  cpu := TTestProcessorUnit.Create(dcu);
+  cpu := TTestProcessorUnit.Create(hub, dcu);
   cpu.FreeOnTerminate := False;
   try
     cpu.Start;
     dcu.Start;
+    hub.Reset;
     i := 0;
     while (cpu.ResetCount = 0) and (i < 400) do begin
       Sleep(5);
       Inc(i);
     end;
     AssertEquals('processor reset executed', 1, cpu.ResetCount);
-    AssertSame('processor device slot', cpu, dcu.Device[1]);
+    AssertSame('processor device slot', cpu, hub.Device[1]);
 
     cpu.WriteMemoryCall($3005, $42);
     AssertEquals('CPU write uses bank 3', $42, dcu.readMemory(3, 5));
 
     dcu.writeMemory(20, 5, $99);
-    dcu.WriteRegister(DCU_NUM, 1, 3, 20);
+    hub.WriteRegister(1, 3, 20);
     AssertEquals('page map in DCU', 20, dcu.GetPage(3));
     AssertEquals('CPU read uses mapped bank', $99, cpu.ReadMemoryCall($3005));
     cpu.WriteMemoryCall($3005, $77);
@@ -382,6 +389,7 @@ begin
   finally
     cpu.Free;
     dcu.Free;
+    hub.Free;
   end;
 end;
 

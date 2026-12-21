@@ -26,31 +26,17 @@ type
   { TDeviceUnit }
 
   TDeviceUnit = class(TBankedMMUUnit)
-  private
-    devices: array[DeviceRange] of TDevice;
-    function GetDevice(index: DeviceRange): TDevice;
   public
-    constructor Create;
-    function AddDevice(device: TDevice): DeviceRange;
-  public
-    property Device[idex: DeviceRange]: TDevice read GetDevice;
-  public
-    function Signal(const Sender, dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
-    function ReadRegister(const Sender, dev: DeviceRange; const reg: RegisterNum): RegisterValue;
-    procedure WriteRegister(const Sender, dev: DeviceRange; const reg: RegisterNum; const val: RegisterValue);
-  protected
-    function SignalReset(p: SignalValue): SignalValue; override;
+    constructor Create(aHub: TDeviceHub = nil);
   end;
 
-function CreateDeviceUnit(const aName: string): TDeviceUnit;
+function CreateDeviceUnit(aHub: TDeviceHub; const aName: string): TDeviceUnit;
 
 implementation
 
 { TDeviceUnit }
 
-constructor TDeviceUnit.Create;
-var
-  d: DeviceRange;
+constructor TDeviceUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create;
   devNum := DCU_NUM;
@@ -58,70 +44,22 @@ begin
     devID := DU_MAIN;
     devSubType := DU_MAIN_Generic;
     vendor := EIROCA;
-    ramReq := 0;
-    ramProv := 24; // 96KiB
-    romProv := 8; // 32KiB
-    spec := NULLSPEC;
+    p0 := 0;
+    p1 := 0;
+    p2 := 24; // 96KiB
+    p3 := 8; // 32KiB
   end;
-  for d := low(DeviceRange) to High(DeviceRange) do begin
-    devices[d] := nil;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
   end;
-  devices[DCU_NUM] := Self;
   DoSignal(SIGNAL_RESET, 0);
 end;
 
-function TDeviceUnit.GetDevice(index: DeviceRange): TDevice;
-begin
-  Result := devices[index];
-end;
-
-function TDeviceUnit.AddDevice(device: TDevice): DeviceRange;
-var
-  d: DeviceRange;
-begin
-  Result := DCU_NUM;
-  for d := low(DeviceRange) to High(DeviceRange) do begin
-    if (devices[d] = nil) then begin
-      devices[d] := device;
-      Result := d;
-      exit;
-    end;
-  end;
-end;
-
-function TDeviceUnit.Signal(const Sender, dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
-begin
-  Result := devices[dev].DeviceSignal(cmd, param);
-end;
-
-function TDeviceUnit.ReadRegister(const Sender, dev: DeviceRange; const reg: RegisterNum): RegisterValue;
-begin
-  Result := devices[dev].DeviceReadRegister(reg);
-end;
-
-procedure TDeviceUnit.WriteRegister(const Sender, dev: DeviceRange; const reg: RegisterNum; const val: RegisterValue);
-begin
-  devices[dev].DeviceWriteRegister(reg, val);
-end;
-
-function TDeviceUnit.SignalReset(p: SignalValue): SignalValue;
-var
-  d: DeviceRange;
-begin
-  Result := inherited SignalReset(p);
-  for d := low(DeviceRange) + 1 to High(DeviceRange) do begin
-    if Assigned(devices[d]) then begin
-      devices[d].DoSignal(SIGNAL_RESET, 0);
-      Inc(Result);
-    end;
-  end;
-end;
-
-function CreateDeviceUnit(const aName: string): TDeviceUnit;
+function CreateDeviceUnit(aHub: TDeviceHub; const aName: string): TDeviceUnit;
 begin
   Result := nil;
   if IsValidDCUName(aName) then begin
-    Result := TDeviceUnit.Create;
+    Result := TDeviceUnit.Create(aHub);
     Result.FreeOnTerminate := False;
   end;
 end;

@@ -182,8 +182,8 @@ begin
   vdu.FreeOnTerminate := False;
   vdu.Start;
   try
-    AssertEquals('vdu ramReq', 8, vdu.Conf.ramReq);
-    AssertEquals('vdu ramProv', 0, vdu.Conf.ramProv);
+    AssertEquals('vdu ramReq', 8, vdu.Conf.p1);
+    AssertEquals('vdu ramProv', 0, vdu.Conf.p2);
   finally
     vdu.Free;
   end;
@@ -192,8 +192,8 @@ begin
   sdu.FreeOnTerminate := False;
   sdu.Start;
   try
-    AssertEquals('sdu ramReq', 1, sdu.Conf.ramReq);
-    AssertEquals('sdu ramProv', 0, sdu.Conf.ramProv);
+    AssertEquals('sdu ramReq', 1, sdu.Conf.p1);
+    AssertEquals('sdu ramProv', 0, sdu.Conf.p2);
   finally
     sdu.Free;
   end;
