@@ -19,7 +19,7 @@ unit uDeviceSDU;
 interface
 
 uses
-  uDevice,
+  uDevice, uDeviceDCU,
   Classes, SysUtils;
 
 type
@@ -41,11 +41,10 @@ implementation
 constructor TSoundUnit.Create(aDCU: TDeviceUnit);
 begin
   inherited Create;
-  DCU := aDCU;
   def.conf.devID := DU_SDU;
   def.conf.devSubType := DU_SDU_Generic;
   def.conf.ramReq := 1;
-  devNum := DCU.AddDevice(Self);
+  devNum := aDCU.AddDevice(Self);
 end;
 
 function IsValidSDUName(const aName: string): boolean;

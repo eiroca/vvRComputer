@@ -19,7 +19,7 @@ unit uDeviceVDU;
 interface
 
 uses
-  uDevice,
+  uDevice, uDeviceDCU,
   Classes, SysUtils;
 
 type
@@ -41,11 +41,10 @@ implementation
 constructor TVideoUnit.Create(aDCU: TDeviceUnit);
 begin
   inherited Create;
-  DCU := aDCU;
   def.conf.devID := DU_VDU;
   def.conf.devSubType := DU_VDU_Generic;
   def.conf.ramReq := 8;
-  devNum := DCU.AddDevice(Self);
+  devNum := aDCU.AddDevice(Self);
 end;
 
 function IsValidVDUName(const aName: string): boolean;

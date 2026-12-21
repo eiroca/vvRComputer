@@ -28,6 +28,8 @@ uses
   uMisc,
   uCPU,
   uDevice,
+  uDeviceMMU,
+  uDeviceDCU,
   uDeviceCPU,
   uDeviceVDU,
   uDeviceSDU,

@@ -1,0 +1,470 @@
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
+*
+* This program is free software: you can redistribute it and/or modify it under the terms of the
+* GNU Affero General Public License as published by the Free Software Foundation, either version 3
+* of the License, or (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+* even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+* Affero General Public License for more details.
+*
+* You should have received a copy of the GNU Affero General Public License along with this program.
+* If not, see <http://www.gnu.org/licenses/>.
+*
+*)
+unit uDeviceMMU;
+
+{$mode ObjFPC}{$H+}
+
+interface
+
+uses
+  uDevice,
+  AvgLvlTree, Classes, SysUtils;
+
+const
+  DU_MMU_64: DeviceSubType = 0;
+  DU_MMU_Banked: DeviceSubType = 1;
+
+  MMUSubTypeName: array[0..1] of string = ('64K MMU', 'Banked MMU');
+
+  // One parameter-signal protocol compatibility:
+  // SETPAGE  : p = page index (0..15), bank/block value taken from register REG_BANK
+  // GETPAGE  : p = page index (0..15), returns the mapped block
+  // SCAN     : p = value, echoes p back
+  // COPYBANK : p = MMU_CMD_COPYBANK, source/destination in REG_SRCBANK/REG_DSTBANK
+  MMU_SIGNAL_SETPAGE: SignalNum = 4;
+  MMU_SIGNAL_GETPAGE: SignalNum = 5;
+  MMU_SIGNAL_SCAN: SignalNum = 2; // same as DCU_SIGNAL_SCAN
+  MMU_SIGNAL_COPYBANK: SignalNum = 3; // same as DCU_SIGNAL_COPY
+
+  MMU_CMD_COPYBANK: SignalValue = 1; // same as DCU_CMD_COPY_BANK
+
+  REG_SRCBANK: RegisterNum = 2; // same as DCU_REG_SRC
+  REG_DSTBANK: RegisterNum = 3; // same as DCU_REG_DST
+  REG_PAGE: RegisterNum = 4;
+  REG_BANK: RegisterNum = 5;
+
+type
+  { TMMUUnit }
+
+  TMMUUnit = class(TDevice)
+  protected
+    regs: array[RegisterNum] of RegisterValue;
+  public
+    constructor Create;
+    procedure DoTask; override;
+  public
+    function LoadBIN(const filename: string; addr: integer): boolean;
+    function LoadPRG(const filename: string): integer;
+  public
+    function readMemory(const address: AddressRange): byte; virtual;
+    procedure writeMemory(const address: AddressRange; const v: byte); virtual;
+  protected
+    procedure Interrupt(id: InterruptNum); virtual;
+    procedure RegisterWrite(reg: RegisterNum; p: RegisterValue); virtual;
+    function RegisterRead(reg: RegisterNum): RegisterValue; virtual;
+    function SignalReset(p: SignalValue): SignalValue; override;
+  end;
+
+  { TBankedMMUUnit }
+
+  TBankedMMUUnit = class(TMMUUnit)
+  private
+    blocks: TAvgLvlTree;
+    cache: array[0..15] of TBlock;
+    banks: array[NumBank] of BlockRange;
+  public
+    constructor Create;
+  public
+    function LoadBanks(const startBank: BlockRange; const filename: string): boolean;
+  public
+    function readMemory(const address: AddressRange): byte; override;
+    procedure writeMemory(const address: AddressRange; const v: byte); override;
+  public
+    function createBlock(id: BlockRange; Clear: boolean): TBlock;
+    function getBlock(id: BlockRange; createIsMissing: boolean): TBlock;
+    procedure writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte); inline;
+    function readMemory(const block: BlockRange; const offset: DataBlockRange): byte; inline;
+    procedure CopyBlock(const srcBank, dstBank: BlockRange);
+    procedure SetPage(const page: NumBank; const bank: BlockRange);
+    function GetPage(const page: NumBank): BlockRange;
+  protected
+    function SignalReset(p: SignalValue): SignalValue; override;
+    function SignalScan(p: SignalValue): SignalValue; virtual;
+    function SignalCopy(p: SignalValue): SignalValue; virtual;
+    function SignalSetPage(p: SignalValue): SignalValue; virtual;
+    function SignalGetPage(p: SignalValue): SignalValue; virtual;
+  end;
+
+implementation
+
+function BlockSorter(d1, d2: Pointer): integer;
+var
+  id1, id2: BlockRange;
+begin
+  id1 := TBlock(d1).id;
+  id2 := TBlock(d2).id;
+  Result := id1 - id2;
+end;
+
+function BlockFinder(d1, d2: Pointer): integer;
+var
+  id1, id2: BlockRange;
+begin
+  id1 := PBlockRange(d1)^;
+  id2 := TBlock(d2).id;
+  Result := id1 - id2;
+end;
+
+{ TMMUUnit }
+
+constructor TMMUUnit.Create;
+begin
+  inherited Create;
+  FillByte(regs, SizeOf(regs), 0);
+  def.regRead := @RegisterRead;
+  def.regWrite := @RegisterWrite;
+  def.interrupt := @Interrupt;
+  with def.conf do begin
+    devID := DU_MMU;
+    devSubType := DU_MMU_64;
+    vendor := EIROCA;
+    ramReq := 0;
+    ramProv := 0;
+    romProv := 0;
+    spec := NULLSPEC;
+  end;
+end;
+
+procedure TMMUUnit.DoTask;
+begin
+  sleep(10);
+end;
+
+function TMMUUnit.LoadBIN(const filename: string; addr: integer): boolean;
+var
+  DataStream: TFilestream;
+  i, len: integer;
+  v: byte;
+begin
+  Result := FileExists(filename);
+  if (Result) then begin
+    dataStream := TFileStream.Create(filename, fmOpenRead);
+    try
+      len := dataStream.Size;
+      for i := 0 to len - 1 do begin
+        v := dataStream.ReadByte;
+        writeMemory(addr, v);
+        Inc(addr);
+      end;
+    finally
+      dataStream.Free;
+    end;
+  end;
+end;
+
+function TMMUUnit.LoadPRG(const filename: string): integer;
+var
+  DataStream: TFilestream;
+  addr, i, len: integer;
+  v: byte;
+begin
+  if (FileExists(filename)) then begin
+    dataStream := TFileStream.Create(filename, fmOpenRead);
+    try
+      len := dataStream.Size;
+      if (len > 2) then begin
+        addr := dataStream.ReadByte + 256 * dataStream.ReadByte;
+        Result := addr;
+        for i := 0 to len - 3 do begin
+          v := dataStream.ReadByte;
+          writeMemory(addr, v);
+          Inc(addr);
+        end;
+      end
+      else begin
+        Result := -2;
+      end;
+    finally
+      dataStream.Free;
+    end;
+  end
+  else begin
+    Result := -1;
+  end;
+end;
+
+function TMMUUnit.readMemory(const address: AddressRange): byte;
+begin
+  Result := 0;
+end;
+
+procedure TMMUUnit.writeMemory(const address: AddressRange; const v: byte);
+begin
+
+end;
+
+procedure TMMUUnit.Interrupt(id: InterruptNum);
+begin
+
+end;
+
+procedure TMMUUnit.RegisterWrite(reg: RegisterNum; p: RegisterValue);
+begin
+  logMessage(ClassName + ' WREG ' + IntToStr(reg) + ' <- ' + IntToStr(p));
+  regs[reg] := p;
+end;
+
+function TMMUUnit.RegisterRead(reg: RegisterNum): RegisterValue;
+begin
+  Result := regs[reg];
+end;
+
+function TMMUUnit.SignalReset(p: SignalValue): SignalValue;
+begin
+  logMessage(ClassName + ' SignalReset');
+  Result := 0;
+end;
+
+{ TBankedMMUUnit }
+
+constructor TBankedMMUUnit.Create;
+var
+  i: integer;
+begin
+  inherited Create;
+  blocks := TAvgLvlTree.Create(@BlockSorter);
+  // Create RAM blocks
+  for i := 0 to 23 do begin
+    createBlock(RAM_START + i, True);
+  end;
+  // Create ROM blocks
+  for i := 0 to 7 do begin
+    createBlock(ROM_END - i, False);
+  end;
+  for i := 0 to Length(cache) - 1 do begin
+    cache[i] := getBlock(i, True);
+    banks[i] := i;
+  end;
+  with def.conf do begin
+    devID := DU_MMU;
+    devSubType := DU_MMU_Banked;
+    vendor := EIROCA;
+    ramReq := 0;
+    ramProv := 24; // 96KiB
+    romProv := 8; // 32KiB
+    spec := NULLSPEC;
+  end;
+  def.signals[MMU_SIGNAL_SETPAGE] := @SignalSetPage;
+  def.signals[MMU_SIGNAL_GETPAGE] := @SignalGetPage;
+  def.signals[MMU_SIGNAL_COPYBANK] := @SignalCopy;
+  def.signals[MMU_SIGNAL_SCAN] := @SignalScan;
+end;
+
+function TBankedMMUUnit.LoadBanks(const startBank: BlockRange; const filename: string): boolean;
+var
+  b: TBlock;
+  DataStream: TFilestream;
+  i, lenRead: integer;
+  block, numBlocks: integer;
+begin
+  Result := FileExists(filename);
+  if (Result) then begin
+    try
+      block := startBank;
+      dataStream := TFileStream.Create(filename, fmOpenRead);
+      try
+        if (DataStream.Size mod BlockSize) = 0 then begin
+          numBlocks := DataStream.Size div BlockSize;
+          for i := 0 to numBlocks - 1 do begin
+            if (block > integer(High(BlockRange))) then begin
+              Result := False;
+              break;
+            end;
+            b := getBlock(block, True);
+            lenRead := DataStream.Read(b.Data, BlockSize);
+            Result := (lenRead = BlockSize);
+            if (not Result) then begin
+              break;
+            end;
+            Inc(block);
+          end;
+        end
+        else begin
+          Result := False;
+        end;
+      finally
+        DataStream.Free;
+      end;
+    except
+      on E: Exception do begin
+        Result := False;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+function TBankedMMUUnit.createBlock(id: BlockRange; Clear: boolean): TBlock;
+var
+  b: TBlock;
+begin
+  b := TBlock.Create;
+  b.id := id;
+  b.perm := [pRead, pWrite];
+  if (Clear) then begin
+    FillByte(b.Data, sizeOf(b.Data), 0);
+  end;
+  blocks.Add(b);
+  Result := b;
+end;
+
+function TBankedMMUUnit.getBlock(id: BlockRange; createIsMissing: boolean): TBlock;
+var
+  blk: TAvgLvlTreeNode;
+begin
+  Result := nil;
+  blk := blocks.FindKey(@id, @BlockFinder);
+  if (blk <> nil) then begin
+    Result := TBlock(blk.Data);
+  end
+  else if (createIsMissing) then begin
+    Result := createBlock(id, True);
+  end;
+end;
+
+function TBankedMMUUnit.readMemory(const block: BlockRange; const offset: DataBlockRange): byte;
+var
+  b: TBlock;
+begin
+  if (block < Length(cache)) then begin
+    b := cache[block];
+  end
+  else begin
+    b := getBlock(block, False);
+  end;
+  if (b = nil) then begin
+    Result := 0;
+  end
+  else begin
+    Result := b.Data[offset];
+  end;
+end;
+
+function TBankedMMUUnit.readMemory(const address: AddressRange): byte;
+var
+  block: BlockRange;
+  offset: DataBlockRange;
+begin
+  block := (address shr 12) and $FFFF;
+  offset := address and $0FFF;
+  Result := readMemory(block, offset);
+end;
+
+procedure TBankedMMUUnit.writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte);
+var
+  b: TBlock;
+begin
+  if (block < Length(cache)) then begin
+    b := cache[block];
+  end
+  else begin
+    b := getBlock(block, False);
+  end;
+  if (b <> nil) then begin
+    b.Data[offset] := v;
+  end;
+end;
+
+procedure TBankedMMUUnit.writeMemory(const address: AddressRange; const v: byte);
+var
+  block: BlockRange;
+  offset: DataBlockRange;
+begin
+  block := (address shr 12) and $FFFF;
+  offset := address and $0FFF;
+  writeMemory(block, offset, v);
+end;
+
+procedure TBankedMMUUnit.CopyBlock(const srcBank, dstBank: BlockRange);
+var
+  res: RegisterValue;
+begin
+  DoRegisterWrite(REG_SRCBANK, srcBank);
+  DoRegisterWrite(REG_DSTBANK, dstBank);
+  DoSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK);
+  res := Wait;
+  logMessage('MMU copied ' + IntToStr(res) + ' byte(s)');
+end;
+
+procedure TBankedMMUUnit.SetPage(const page: NumBank; const bank: BlockRange);
+begin
+  regs[REG_PAGE] := page;
+  banks[page] := bank;
+end;
+
+function TBankedMMUUnit.GetPage(const page: NumBank): BlockRange;
+begin
+  Result := banks[page];
+end;
+
+function TBankedMMUUnit.SignalReset(p: SignalValue): SignalValue;
+var
+  i: NumBank;
+begin
+  Result := inherited SignalReset(p);
+  // Reset banks
+  for i := 0 to 15 do begin
+    banks[i] := i;
+  end;
+  regs[REG_PAGE] := 0;
+end;
+
+function TBankedMMUUnit.SignalScan(p: SignalValue): SignalValue;
+begin
+  logMessage(ClassName + ' SignalScan');
+  Result := p;
+end;
+
+function TBankedMMUUnit.SignalCopy(p: SignalValue): SignalValue;
+var
+  blkSrc, blkDst: TAvgLvlTreeNode;
+  srcBlk, dstBlk: BlockRange;
+begin
+  Result := 0;
+  if (p = MMU_CMD_COPYBANK) then begin
+    srcBlk := regs[REG_SRCBANK];
+    dstBlk := regs[REG_DSTBANK];
+    blkSrc := blocks.FindKey(@srcBlk, @BlockFinder);
+    blkDst := blocks.FindKey(@dstBlk, @BlockFinder);
+    if (blkSrc <> nil) and (blkDst <> nil) then begin
+      logMessage(ClassName + ' BlockCopy ' + IntToHex(srcBlk, 4) + ' -> ' + IntToHex(dstBlk, 4));
+      TBlock(blkDst.Data).Data := TBlock(blkSrc.Data).Data;
+      Result := SizeOf(TBlock(blkDst.Data).Data);
+    end
+    else begin
+      logMessage(ClassName + ' Failed BlockCopy ' + IntToHex(srcBlk, 4) + ' -> ' + IntToHex(dstBlk, 4));
+      Result := 0;
+    end;
+  end;
+end;
+
+function TBankedMMUUnit.SignalSetPage(p: SignalValue): SignalValue;
+var
+  page: NumBank;
+begin
+  page := p and $F;
+  SetPage(page, regs[REG_BANK]);
+  Result := banks[page];
+end;
+
+function TBankedMMUUnit.SignalGetPage(p: SignalValue): SignalValue;
+var
+  page: NumBank;
+begin
+  page := p and $F;
+  Result := GetPage(page);
+end;
+
+end.

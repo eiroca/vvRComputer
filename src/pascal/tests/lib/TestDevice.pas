@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uDevice;
+  uCPU, uDevice, uDeviceMMU, uDeviceDCU;
 
 type
   { TTestProbeDevice - exposes protected TDevice command handling for tests }
@@ -57,6 +57,8 @@ type
     procedure TestLoadBanks;
     procedure TestRegisterAndSignal;
     procedure TestQueuedRegisterAccess;
+    procedure TestPageMapping;
+    procedure TestMMUStandalone;
   end;
 
 implementation
@@ -291,6 +293,40 @@ begin
     AssertEquals('queued write val', $BEEF, probe.LastWriteVal);
   finally
     probe.Free;
+  end;
+end;
+
+procedure TTestDevice.TestPageMapping;
+begin
+  fDCU.Wait;
+  fDCU.WriteRegister(DCU_NUM, DCU_NUM, REG_BANK, 20);
+  AssertEquals('set page returns block', 20, fDCU.Signal(DCU_NUM, DCU_NUM, MMU_SIGNAL_SETPAGE, 3));
+  AssertEquals('get page block', 20, fDCU.Signal(DCU_NUM, DCU_NUM, MMU_SIGNAL_GETPAGE, 3));
+  AssertEquals('unmapped page identity', 4, fDCU.Signal(DCU_NUM, DCU_NUM, MMU_SIGNAL_GETPAGE, 4));
+  AssertEquals('mapped page', 20, fDCU.GetPage(3));
+  fDCU.Signal(DCU_NUM, DCU_NUM, SIGNAL_RESET, 0);
+  AssertEquals('page reset to identity', 3, fDCU.GetPage(3));
+end;
+
+procedure TTestDevice.TestMMUStandalone;
+var
+  mmu: TMMUUnit;
+begin
+  mmu := TBankedMMUUnit.Create;
+  mmu.FreeOnTerminate := False;
+  mmu.Start;
+  try
+    mmu.writeMemory((22 shl 12) + 5, $AB);
+    AssertEquals('standalone MMU write/read', $AB, mmu.readMemory((22 shl 12) + 5));
+    mmu.DeviceWriteRegister(REG_BANK, 22);
+    AssertEquals('standalone set page', 22, mmu.DeviceSignal(MMU_SIGNAL_SETPAGE, 5));
+    AssertEquals('standalone get page', 22, mmu.DeviceSignal(MMU_SIGNAL_GETPAGE, 5));
+    mmu.DeviceWriteRegister(REG_SRCBANK, 22);
+    mmu.DeviceWriteRegister(REG_DSTBANK, 1);
+    AssertEquals('standalone copy', SizeOf(BlockData), mmu.DeviceSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK));
+    AssertEquals('standalone copied byte', $AB, mmu.readMemory($1005));
+  finally
+    mmu.Free;
   end;
 end;
 

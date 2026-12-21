@@ -19,7 +19,7 @@ unit uDeviceCPU;
 interface
 
 uses
-  uDevice, uCPU, uCPU_8080, uCPU_8085, uCPU_6502, uCPU_6502U,
+  uDevice, uDeviceDCU, uCPU, uCPU_8080, uCPU_8085, uCPU_6502, uCPU_6502U,
   uCPU_65C02W, uCPU_65C02R, uEmuCPM, uMisc,
   LMessages, LCLIntf, LCLType, LCLProc, Forms,
   Classes, SysUtils;
@@ -76,6 +76,7 @@ type
     cpu: CPUType;
   private
     banks: array[NumBank] of BlockRange;
+    FDCU: TDeviceUnit;
   public
     halt: boolean;
   public
@@ -308,9 +309,9 @@ end;
 constructor TProcessorUnit.Create(aDCU: TDeviceUnit);
 begin
   inherited Create;
-  DCU := aDCU;
+  FDCU := aDCU;
   def.conf.devID := DU_CPU;
-  devNum := DCU.AddDevice(Self);
+  devNum := FDCU.AddDevice(Self);
   def.regRead := @RegisterRead;
   def.regWrite := @RegisterWrite;
   halt := False;
@@ -407,7 +408,7 @@ begin
   bank := (address shr 12) and $000F;
   offset := address and $0FFF;
   block := banks[bank];
-  Result := DCU.readMemory(block, offset);
+  Result := FDCU.readMemory(block, offset);
 end;
 
 procedure TProcessorUnit.WriteMemoryCall(const address: iSize16; const val: iSize8);
@@ -419,7 +420,7 @@ begin
   bank := (address shr 12) and $000F;
   offset := address and $0FFF;
   block := banks[bank];
-  DCU.writeMemory(block, offset, val);
+  FDCU.writeMemory(block, offset, val);
 end;
 
 procedure TProcessorUnit.Reset;
@@ -438,10 +439,10 @@ procedure TProcessorUnit.CopyBlock(const srcBank, dstBank: BlockRange);
 var
   res: RegisterValue;
 begin
-  DCU.DoRegisterWrite(DCU_REG_SRC, srcBank);
-  DCU.DoRegisterWrite(DCU_REG_DST, dstBank);
-  DCU.DoSignal(DCU_SIGNAL_COPY, DCU_CMD_COPY_BANK);
-  res := DCU.Wait;
+  FDCU.DoRegisterWrite(DCU_REG_SRC, srcBank);
+  FDCU.DoRegisterWrite(DCU_REG_DST, dstBank);
+  FDCU.DoSignal(DCU_SIGNAL_COPY, DCU_CMD_COPY_BANK);
+  res := FDCU.Wait;
   logMessage('DCU copied ' + IntToStr(res) + ' byte(s)');
 end;
 
