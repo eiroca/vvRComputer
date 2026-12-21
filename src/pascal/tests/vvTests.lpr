@@ -28,6 +28,7 @@ uses
   TestCPU6502,
   TestCPU808x,
   TestConfig,
+  TestDAI,
   TestDevice,
   TestEmuCPM,
   TestMisc;

@@ -28,7 +28,7 @@ type
 
   TVideoUnit = class(TDevice)
   public
-    constructor Create(aDCU: TDeviceUnit);
+    constructor Create(aDCU: TDeviceUnit = nil);
   end;
 
 function IsValidVDUName(const aName: string): boolean;
@@ -44,7 +44,9 @@ begin
   def.conf.devID := DU_VDU;
   def.conf.devSubType := DU_VDU_Generic;
   def.conf.ramReq := 8;
-  devNum := aDCU.AddDevice(Self);
+  if (aDCU <> nil) then begin
+    devNum := aDCU.AddDevice(Self);
+  end;
 end;
 
 function IsValidVDUName(const aName: string): boolean;

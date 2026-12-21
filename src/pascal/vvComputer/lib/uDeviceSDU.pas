@@ -28,7 +28,7 @@ type
 
   TSoundUnit = class(TDevice)
   public
-    constructor Create(aDCU: TDeviceUnit);
+    constructor Create(aDCU: TDeviceUnit = nil);
   end;
 
 function IsValidSDUName(const aName: string): boolean;
@@ -44,7 +44,9 @@ begin
   def.conf.devID := DU_SDU;
   def.conf.devSubType := DU_SDU_Generic;
   def.conf.ramReq := 1;
-  devNum := aDCU.AddDevice(Self);
+  if (aDCU <> nil) then begin
+    devNum := aDCU.AddDevice(Self);
+  end;
 end;
 
 function IsValidSDUName(const aName: string): boolean;

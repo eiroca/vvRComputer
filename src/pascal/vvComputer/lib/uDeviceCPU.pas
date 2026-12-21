@@ -75,7 +75,6 @@ type
   public
     cpu: CPUType;
   private
-    banks: array[NumBank] of BlockRange;
     FDCU: TDeviceUnit;
   public
     halt: boolean;
@@ -400,63 +399,39 @@ begin
 end;
 
 function TProcessorUnit.ReadMemoryCall(const address: iSize16): iSize8;
-var
-  block: BlockRange;
-  bank: integer;
-  offset: integer;
 begin
-  bank := (address shr 12) and $000F;
-  offset := address and $0FFF;
-  block := banks[bank];
-  Result := FDCU.readMemory(block, offset);
+  Result := FDCU.readMappedMemory(address);
 end;
 
 procedure TProcessorUnit.WriteMemoryCall(const address: iSize16; const val: iSize8);
-var
-  block: BlockRange;
-  bank: integer;
-  offset: integer;
 begin
-  bank := (address shr 12) and $000F;
-  offset := address and $0FFF;
-  block := banks[bank];
-  FDCU.writeMemory(block, offset, val);
+  FDCU.writeMappedMemory(address, val);
 end;
 
 procedure TProcessorUnit.Reset;
-var
-  i: NumBank;
 begin
   logMessage(ClassName + ' SignalReset');
-  // Reset bank
-  for i := 0 to 15 do begin
-    banks[i] := i;
-  end;
+  // Reset MMU bank mapping and bootstrap from last ROM block.
+  FDCU.ResetBanks;
   CopyBlock(ROM_END, RAM_START);
 end;
 
 procedure TProcessorUnit.CopyBlock(const srcBank, dstBank: BlockRange);
-var
-  res: RegisterValue;
 begin
-  FDCU.DoRegisterWrite(DCU_REG_SRC, srcBank);
-  FDCU.DoRegisterWrite(DCU_REG_DST, dstBank);
-  FDCU.DoSignal(DCU_SIGNAL_COPY, DCU_CMD_COPY_BANK);
-  res := FDCU.Wait;
-  logMessage('DCU copied ' + IntToStr(res) + ' byte(s)');
+  FDCU.CopyBlock(srcBank, dstBank);
 end;
 
 procedure TProcessorUnit.RegisterWrite(reg: RegisterNum; p: RegisterValue);
 begin
   if (reg > 0) then begin
-    banks[reg] := p;
+    FDCU.SetPage(reg, p);
   end;
 end;
 
 function TProcessorUnit.RegisterRead(reg: RegisterNum): RegisterValue;
 begin
   if (reg > 0) then begin
-    Result := banks[reg];
+    Result := FDCU.GetPage(reg);
   end
   else begin
     Result := 0;

@@ -35,6 +35,7 @@ type
     procedure TestLoadConfig;
     procedure TestMissingConfig;
     procedure TestCPUModelNames;
+    procedure TestOptionalDCUDevices;
   end;
 
 implementation
@@ -170,6 +171,32 @@ begin
   AssertFalse('vdu invalid', IsValidVDUName('Unknown'));
   AssertTrue('sdu none', IsValidSDUName('None'));
   AssertFalse('sdu invalid', IsValidSDUName('Unknown'));
+end;
+
+procedure TTestConfig.TestOptionalDCUDevices;
+var
+  vdu: TVideoUnit;
+  sdu: TSoundUnit;
+begin
+  vdu := TVideoUnit.Create(nil);
+  vdu.FreeOnTerminate := False;
+  vdu.Start;
+  try
+    AssertEquals('vdu ramReq', 8, vdu.Conf.ramReq);
+    AssertEquals('vdu ramProv', 0, vdu.Conf.ramProv);
+  finally
+    vdu.Free;
+  end;
+
+  sdu := TSoundUnit.Create(nil);
+  sdu.FreeOnTerminate := False;
+  sdu.Start;
+  try
+    AssertEquals('sdu ramReq', 1, sdu.Conf.ramReq);
+    AssertEquals('sdu ramProv', 0, sdu.Conf.ramProv);
+  finally
+    sdu.Free;
+  end;
 end;
 
 initialization

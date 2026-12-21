@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uDevice, uDeviceMMU, uDeviceDCU;
+  uDevice, uDeviceMMU, uDeviceDCU, uDeviceCPU;
 
 type
   { TTestProbeDevice - exposes protected TDevice command handling for tests }
@@ -41,6 +41,17 @@ type
     property LastWriteVal: RegisterValue read FQueuedWriteVal;
   end;
 
+  { TTestProcessorUnit - observes reset completion }
+
+  TTestProcessorUnit = class(T8080ProcessorUnit)
+  private
+    FResetCount: integer;
+  public
+    property ResetCount: integer read FResetCount;
+  protected
+    procedure Reset; override;
+  end;
+
   TTestDevice = class(TTestCase)
   private
     fDCU: TDeviceUnit;
@@ -58,6 +69,8 @@ type
     procedure TestRegisterAndSignal;
     procedure TestQueuedRegisterAccess;
     procedure TestPageMapping;
+    procedure TestMappedMemory;
+    procedure TestProcessorUsesMMUBanks;
     procedure TestMMUStandalone;
   end;
 
@@ -100,6 +113,14 @@ begin
   DoRegisterWrite(reg, val);
   // Queue a synchronous read behind the write to ensure the write is processed.
   DoRegisterRead(0);
+end;
+
+{ TTestProcessorUnit }
+
+procedure TTestProcessorUnit.Reset;
+begin
+  inherited Reset;
+  InterlockedIncrement(FResetCount);
 end;
 
 { TTestDevice }
@@ -306,6 +327,62 @@ begin
   AssertEquals('mapped page', 20, fDCU.GetPage(3));
   fDCU.Signal(DCU_NUM, DCU_NUM, SIGNAL_RESET, 0);
   AssertEquals('page reset to identity', 3, fDCU.GetPage(3));
+end;
+
+procedure TTestDevice.TestMappedMemory;
+var
+  mmu: TBankedMMUUnit;
+begin
+  mmu := TBankedMMUUnit.Create;
+  mmu.FreeOnTerminate := False;
+  mmu.Start;
+  try
+    mmu.writeMemory(20, 5, $A5);
+    mmu.SetPage(3, 20);
+    AssertEquals('mapped read uses page bank', $A5, mmu.readMappedMemory((3 shl 12) + 5));
+    mmu.writeMappedMemory((3 shl 12) + 6, $5A);
+    AssertEquals('mapped write uses page bank', $5A, mmu.readMemory(20, 6));
+    mmu.DeviceSignal(SIGNAL_RESET, 0);
+    AssertEquals('reset restores identity', 3, mmu.GetPage(3));
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDevice.TestProcessorUsesMMUBanks;
+var
+  dcu: TDeviceUnit;
+  cpu: TTestProcessorUnit;
+  i: integer;
+begin
+  dcu := TDeviceUnit.Create;
+  dcu.FreeOnTerminate := False;
+  cpu := TTestProcessorUnit.Create(dcu);
+  cpu.FreeOnTerminate := False;
+  try
+    cpu.Start;
+    dcu.Start;
+    i := 0;
+    while (cpu.ResetCount = 0) and (i < 400) do begin
+      Sleep(5);
+      Inc(i);
+    end;
+    AssertEquals('processor reset executed', 1, cpu.ResetCount);
+    AssertSame('processor device slot', cpu, dcu.Device[1]);
+
+    cpu.WriteMemoryCall($3005, $42);
+    AssertEquals('CPU write uses bank 3', $42, dcu.readMemory(3, 5));
+
+    dcu.writeMemory(20, 5, $99);
+    dcu.WriteRegister(DCU_NUM, 1, 3, 20);
+    AssertEquals('page map in DCU', 20, dcu.GetPage(3));
+    AssertEquals('CPU read uses mapped bank', $99, cpu.ReadMemoryCall($3005));
+    cpu.WriteMemoryCall($3005, $77);
+    AssertEquals('CPU write mapped bank', $77, dcu.readMemory(20, 5));
+  finally
+    cpu.Free;
+    dcu.Free;
+  end;
 end;
 
 procedure TTestDevice.TestMMUStandalone;

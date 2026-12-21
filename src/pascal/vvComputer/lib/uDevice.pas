@@ -94,13 +94,21 @@ const
   EIROCA: VendorType = (0, 0, 0, 0, 0, 0);
   NULLSPEC: SpecType = (0, 0);
 
-  DCU_SIGNAL_SCAN: SignalNum = 2;
-  DCU_SIGNAL_COPY: SignalNum = 3;
+  SIGNAL_SCAN = 2;
+  SIGNAL_COPY = 3;
 
-  DCU_REG_SRC: RegisterNum = 2;
-  DCU_REG_DST: RegisterNum = 3;
+  REG_SRC = 2;
+  REG_DST = 3;
 
-  DCU_CMD_COPY_BANK: SignalValue = 1;
+  CMD_COPY_BANK = 1;
+
+  DCU_SIGNAL_SCAN: SignalNum = SIGNAL_SCAN;
+  DCU_SIGNAL_COPY: SignalNum = SIGNAL_COPY;
+
+  DCU_REG_SRC: RegisterNum = REG_SRC;
+  DCU_REG_DST: RegisterNum = REG_DST;
+
+  DCU_CMD_COPY_BANK: SignalValue = CMD_COPY_BANK;
 
 const
   DeviceTypeName: array[0..4] of string = ('DCU', 'CPU', 'VDU', 'SDU', 'MMU');

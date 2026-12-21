@@ -35,13 +35,13 @@ const
   // COPYBANK : p = MMU_CMD_COPYBANK, source/destination in REG_SRCBANK/REG_DSTBANK
   MMU_SIGNAL_SETPAGE: SignalNum = 4;
   MMU_SIGNAL_GETPAGE: SignalNum = 5;
-  MMU_SIGNAL_SCAN: SignalNum = 2; // same as DCU_SIGNAL_SCAN
-  MMU_SIGNAL_COPYBANK: SignalNum = 3; // same as DCU_SIGNAL_COPY
+  MMU_SIGNAL_SCAN: SignalNum = SIGNAL_SCAN;
+  MMU_SIGNAL_COPYBANK: SignalNum = SIGNAL_COPY;
 
-  MMU_CMD_COPYBANK: SignalValue = 1; // same as DCU_CMD_COPY_BANK
+  MMU_CMD_COPYBANK: SignalValue = CMD_COPY_BANK;
 
-  REG_SRCBANK: RegisterNum = 2; // same as DCU_REG_SRC
-  REG_DSTBANK: RegisterNum = 3; // same as DCU_REG_DST
+  REG_SRCBANK: RegisterNum = REG_SRC;
+  REG_DSTBANK: RegisterNum = REG_DST;
   REG_PAGE: RegisterNum = 4;
   REG_BANK: RegisterNum = 5;
 
@@ -81,12 +81,15 @@ type
   public
     function readMemory(const address: AddressRange): byte; override;
     procedure writeMemory(const address: AddressRange; const v: byte); override;
+    function readMappedMemory(const address: AddressRange): byte; virtual;
+    procedure writeMappedMemory(const address: AddressRange; const v: byte); virtual;
   public
     function createBlock(id: BlockRange; Clear: boolean): TBlock;
     function getBlock(id: BlockRange; createIsMissing: boolean): TBlock;
     procedure writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte); inline;
     function readMemory(const block: BlockRange; const offset: DataBlockRange): byte; inline;
     procedure CopyBlock(const srcBank, dstBank: BlockRange);
+    procedure ResetBanks;
     procedure SetPage(const page: NumBank; const bank: BlockRange);
     function GetPage(const page: NumBank): BlockRange;
   protected
@@ -387,6 +390,26 @@ begin
   writeMemory(block, offset, v);
 end;
 
+function TBankedMMUUnit.readMappedMemory(const address: AddressRange): byte;
+var
+  page: integer;
+  offset: DataBlockRange;
+begin
+  page := (address shr 12) and $000F;
+  offset := address and $0FFF;
+  Result := readMemory(banks[page], offset);
+end;
+
+procedure TBankedMMUUnit.writeMappedMemory(const address: AddressRange; const v: byte);
+var
+  page: integer;
+  offset: DataBlockRange;
+begin
+  page := (address shr 12) and $000F;
+  offset := address and $0FFF;
+  writeMemory(banks[page], offset, v);
+end;
+
 procedure TBankedMMUUnit.CopyBlock(const srcBank, dstBank: BlockRange);
 var
   res: RegisterValue;
@@ -396,6 +419,16 @@ begin
   DoSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK);
   res := Wait;
   logMessage('MMU copied ' + IntToStr(res) + ' byte(s)');
+end;
+
+procedure TBankedMMUUnit.ResetBanks;
+var
+  i: NumBank;
+begin
+  for i := 0 to 15 do begin
+    banks[i] := i;
+  end;
+  regs[REG_PAGE] := 0;
 end;
 
 procedure TBankedMMUUnit.SetPage(const page: NumBank; const bank: BlockRange);
@@ -410,15 +443,10 @@ begin
 end;
 
 function TBankedMMUUnit.SignalReset(p: SignalValue): SignalValue;
-var
-  i: NumBank;
 begin
   Result := inherited SignalReset(p);
   // Reset banks
-  for i := 0 to 15 do begin
-    banks[i] := i;
-  end;
-  regs[REG_PAGE] := 0;
+  ResetBanks;
 end;
 
 function TBankedMMUUnit.SignalScan(p: SignalValue): SignalValue;
