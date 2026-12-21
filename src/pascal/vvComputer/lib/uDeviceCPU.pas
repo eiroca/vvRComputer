@@ -24,6 +24,17 @@ uses
   LMessages, LCLIntf, LCLType, LCLProc, Forms,
   Classes, SysUtils;
 
+const
+  DU_CPU_Generic: DeviceSubType = 0;
+  DU_CPU_8080: DeviceSubType = 1;
+  DU_CPU_8085: DeviceSubType = 2;
+  DU_CPU_6502: DeviceSubType = 3;
+  DU_CPU_6502U: DeviceSubType = 4;
+  DU_CPU_65C02R: DeviceSubType = 5;
+  DU_CPU_65C02W: DeviceSubType = 6;
+
+  CPUSubTypeName: array[0..6] of string = ('Generic', '8080', '8085', '6502', '6502U', '65C02R', '65C02W');
+
 type
 
   { TProcessorUnitBase }
@@ -100,10 +111,10 @@ type
     procedure logTrace(Msg: string);
     procedure Reset; override;
     procedure CopyBlock(const srcBank, dstBank: BlockRange);
-    procedure RegisterWrite(reg: RegisterNum; p: RegisterValue); virtual;
-    function RegisterRead(reg: RegisterNum): RegisterValue; virtual;
+    procedure RegisterWrite(const reg: RegisterNum; const p: RegisterValue); virtual;
+    function RegisterRead(const reg: RegisterNum): RegisterValue; virtual;
   protected
-    function SignalReset(p: SignalValue): SignalValue; override;
+    function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   end;
 
   { T8080ProcessorUnit }
@@ -168,7 +179,7 @@ end;
 constructor T8080ProcessorUnit.Create(aHub: TDeviceHub; aMMU: TMMUUnit);
 begin
   inherited Create(aHub, aMMU);
-  def.conf.devSubType := DU_CPU_8080;
+  devDef.conf.devSubType := DU_CPU_8080;
   cpu := TCPU_8080.Create;
   with TCPU_8080(cpu) do begin
     ReadMem := @ReadMemoryCall;
@@ -231,7 +242,7 @@ constructor T8085ProcessorUnit.Create(aHub: TDeviceHub; aMMU: TMMUUnit);
 begin
   inherited Create(aHub, aMMU);
   cpu.Free;
-  def.conf.devSubType := DU_CPU_8085;
+  devDef.conf.devSubType := DU_CPU_8085;
   cpu := TCPU_8085.Create;
   with TCPU_8085(cpu) do begin
     ReadMem := @ReadMemoryCall;
@@ -250,19 +261,19 @@ begin
   inherited Create(aHub, aMMU);
   case mode of
     B6502: begin
-      def.conf.devSubType := DU_CPU_6502;
+      devDef.conf.devSubType := DU_CPU_6502;
       cpu := TCPU_6502.Create;
     end;
     U6502: begin
-      def.conf.devSubType := DU_CPU_6502U;
+      devDef.conf.devSubType := DU_CPU_6502U;
       cpu := TCPU_6502U.Create;
     end;
     R65C02: begin
-      def.conf.devSubType := DU_CPU_65C02R;
+      devDef.conf.devSubType := DU_CPU_65C02R;
       cpu := TCPU_65C02R.Create;
     end;
     W65C02: begin
-      def.conf.devSubType := DU_CPU_65C02W;
+      devDef.conf.devSubType := DU_CPU_65C02W;
       cpu := TCPU_65C02W.Create;
     end;
   end;
@@ -309,12 +320,12 @@ constructor TProcessorUnit.Create(aHub: TDeviceHub; aMMU: TMMUUnit);
 begin
   inherited Create;
   FMMU := aMMU;
-  def.conf.devID := DU_CPU;
+  devDef.conf.devID := DU_CPU;
   if (aHub <> nil) then begin
     devNum := aHub.AddDevice(Self);
   end;
-  def.regRead := @RegisterRead;
-  def.regWrite := @RegisterWrite;
+  devDef.regRead := @RegisterRead;
+  devDef.regWrite := @RegisterWrite;
   halt := False;
 end;
 
@@ -427,14 +438,14 @@ begin
   end;
 end;
 
-procedure TProcessorUnit.RegisterWrite(reg: RegisterNum; p: RegisterValue);
+procedure TProcessorUnit.RegisterWrite(const reg: RegisterNum; const p: RegisterValue);
 begin
   if (reg > 0) and (FMMU <> nil) then begin
     FMMU.SetPage(reg, p);
   end;
 end;
 
-function TProcessorUnit.RegisterRead(reg: RegisterNum): RegisterValue;
+function TProcessorUnit.RegisterRead(const reg: RegisterNum): RegisterValue;
 begin
   if (reg > 0) and (FMMU <> nil) then begin
     Result := FMMU.GetPage(reg);
@@ -445,7 +456,7 @@ begin
 end;
 
 
-function TProcessorUnit.SignalReset(p: SignalValue): SignalValue;
+function TProcessorUnit.SignalReset(const p1, p2: SignalValue): SignalValue;
 begin
   Reset;
   Result := 0;

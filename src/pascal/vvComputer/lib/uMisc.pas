@@ -46,6 +46,9 @@ function CreateTrace(const Info: RCPUInfo; const Status: RCPUStatus; readMem: Re
 function getValHex(val: string): integer;
 function getVal(val: string): integer;
 
+function NormalizeConfigName(const aName: string): string;
+function IsValidDCUName(const aName: string): boolean;
+
 implementation
 
 uses
@@ -303,6 +306,19 @@ begin
   finally
     stream.Free;
   end;
+end;
+
+function NormalizeConfigName(const aName: string): string;
+begin
+  Result := LowerCase(Trim(aName));
+end;
+
+function IsValidDCUName(const aName: string): boolean;
+var
+  s: string;
+begin
+  s := NormalizeConfigName(aName);
+  Result := (s = '') or (s = 'generic') or (s = 'default') or (s = 'dcu') or (s = 'tdeviceunit') or (s = 'deviceunit');
 end;
 
 end.

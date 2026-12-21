@@ -52,35 +52,23 @@ type
   DeviceSubType = 0..255;
   VendorType = array [0..5] of byte;
 
-  SignalCall = function(p: SignalValue): SignalValue of object;
-  InterruptCall = procedure(id: InterruptNum) of object;
-  RegisterWriteCall = procedure(reg: RegisterNum; p: RegisterValue) of object;
-  RegisterReadCall = function(reg: RegisterNum): RegisterValue of object;
+  SignalCall = function(const p1, p2: SignalValue): SignalValue of object;
+  InterruptCall = procedure(const id: InterruptNum) of object;
+  RegisterWriteCall = procedure(const reg: RegisterNum; const p: RegisterValue) of object;
+  RegisterReadCall = function(const reg: RegisterNum): RegisterValue of object;
 
 const
   SIGNAL_RESET: SignalNum = 0;
 
   DU_MAIN: DeviceIDType = 0;
+  DU_MMU: DeviceIDType = 4;
+  DU_CPU: DeviceIDType = 1;
+  DU_VDU: DeviceIDType = 2;
+  DU_SDU: DeviceIDType = 3;
+
   DU_MAIN_Generic: DeviceSubType = 0;
 
-  DU_CPU: DeviceIDType = 1;
-  DU_CPU_Generic: DeviceSubType = 0;
-  DU_CPU_8080: DeviceSubType = 1;
-  DU_CPU_8085: DeviceSubType = 2;
-  DU_CPU_6502: DeviceSubType = 3;
-  DU_CPU_6502U: DeviceSubType = 4;
-  DU_CPU_65C02R: DeviceSubType = 5;
-  DU_CPU_65C02W: DeviceSubType = 6;
-
-  DU_VDU: DeviceIDType = 2;
-  DU_VDU_Generic: DeviceSubType = 0;
-
-  DU_SDU: DeviceIDType = 3;
-  DU_SDU_Generic: DeviceSubType = 0;
-
-  DU_MMU: DeviceIDType = 4;
-
-  EIROCA: VendorType = (0, 0, 0, 0, 0, 0);
+  EIROCA: VendorType = (Ord('e'), Ord('I'), Ord('r'), Ord('O'), Ord('c'), Ord('A'));
 
   SIGNAL_SCAN = 2;
   SIGNAL_COPY = 3;
@@ -101,9 +89,6 @@ const
 const
   DeviceTypeName: array[0..4] of string = ('DCU', 'CPU', 'VDU', 'SDU', 'MMU');
   DPUSubTypeName: array[0..0] of string = ('Generic');
-  CPUSubTypeName: array[0..6] of string = ('Generic', '8080', '8085', '6502', '6502U', '65C02R', '65C02W');
-  VDUSubTypeName: array[0..0] of string = ('Generic');
-  SDUSubTypeName: array[0..0] of string = ('Generic');
 
 type
   DeviceConfType = packed record
@@ -147,7 +132,8 @@ type
       );
       signal: ( // Signal
         signalNum: SignalNum;
-        signalVal: SignalValue;
+        signalVal1: SignalValue;
+        signalVal2: SignalValue;
       );
   end;
 
@@ -172,10 +158,10 @@ type
   public
     constructor Create;
     function AddDevice(aDevice: TDevice): DeviceRange;
-    property Device[index: DeviceRange]: TDevice read GetDevice;
+    property Device[index: DeviceRange]: TDevice read GetDevice; default;
   public
     procedure Interrupt(const dev: DeviceRange; const num: InterruptNum);
-    function Signal(const dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
+    function Signal(const dev: DeviceRange; const cmd: SignalNum; const p1, p2: SignalValue): SignalValue;
     function ReadRegister(const dev: DeviceRange; const reg: RegisterNum): RegisterValue;
     procedure WriteRegister(const dev: DeviceRange; const reg: RegisterNum; const val: RegisterValue);
   public
@@ -199,7 +185,7 @@ type
     procedure logDeviceStaus(Status: string);
   protected
     devNum: DeviceRange;
-    def: DeviceType;
+    devDef: DeviceType;
     FLocker: DeviceRange;
   public
     property MessageHandler: HWND read FMessageHandler write FMessageHandler;
@@ -216,20 +202,17 @@ type
     procedure logMessage(Msg: string);
   public
     function Wait: RegisterValue; virtual;
-    procedure DoInterrupt(id: InterruptNum); virtual;
-    procedure DoRegisterWrite(reg: RegisterNum; val: RegisterValue); virtual;
-    function DoRegisterRead(reg: RegisterNum): RegisterValue; virtual;
-    procedure DoSignal(s: SignalNum; p: SignalValue); virtual;
-    procedure DeviceInterrupt(id: InterruptNum);
-    function DeviceSignal(cmd: SignalNum; param: SignalValue): SignalValue;
-    function DeviceReadRegister(reg: RegisterNum): RegisterValue;
-    procedure DeviceWriteRegister(reg: RegisterNum; const val: RegisterValue);
+    procedure DoInterrupt(const id: InterruptNum); virtual;
+    procedure DoRegisterWrite(const reg: RegisterNum; const val: RegisterValue); virtual;
+    function DoRegisterRead(const reg: RegisterNum): RegisterValue; virtual;
+    procedure DoSignal(const s: SignalNum; const p1, p2: SignalValue); virtual;
+    procedure DeviceInterrupt(const id: InterruptNum);
+    function DeviceSignal(const cmd: SignalNum; const p1, p2: SignalValue): SignalValue;
+    function DeviceReadRegister(const reg: RegisterNum): RegisterValue;
+    procedure DeviceWriteRegister(const reg: RegisterNum; const val: RegisterValue);
   protected
-    function SignalReset(p: SignalValue): SignalValue; virtual;
+    function SignalReset(const p1, p2: SignalValue): SignalValue; virtual;
   end;
-
-function NormalizeConfigName(const aName: string): string;
-function IsValidDCUName(const aName: string): boolean;
 
 implementation
 
@@ -254,7 +237,6 @@ function TDeviceHub.AddDevice(aDevice: TDevice): DeviceRange;
 var
   d: DeviceRange;
 begin
-  Result := DCU_NUM;
   for d := low(DeviceRange) to High(DeviceRange) do begin
     if (devices[d] = nil) then begin
       devices[d] := aDevice;
@@ -263,6 +245,7 @@ begin
       exit;
     end;
   end;
+  raise ERangeError.Create('Device Hub Full');
 end;
 
 procedure TDeviceHub.Interrupt(const dev: DeviceRange; const num: InterruptNum);
@@ -272,10 +255,10 @@ begin
   end;
 end;
 
-function TDeviceHub.Signal(const dev: DeviceRange; const cmd: SignalNum; param: SignalValue): SignalValue;
+function TDeviceHub.Signal(const dev: DeviceRange; const cmd: SignalNum; const p1, p2: SignalValue): SignalValue;
 begin
   if Assigned(devices[dev]) then begin
-    Result := devices[dev].DeviceSignal(cmd, param);
+    Result := devices[dev].DeviceSignal(cmd, p1, p2);
   end
   else begin
     Result := 0;
@@ -305,7 +288,7 @@ var
 begin
   for d := low(DeviceRange) to High(DeviceRange) do begin
     if Assigned(devices[d]) then begin
-      devices[d].DoSignal(SIGNAL_RESET, 0);
+      devices[d].DoSignal(SIGNAL_RESET, 0, 0);
     end;
   end;
 end;
@@ -342,14 +325,14 @@ begin
   FreeOnTerminate := True;
   commands := TThreadList.Create;
   devNum := 0;
-  FillByte(def, SizeOf(def), 0);
-  def.regRead := nil;
-  def.regWrite := nil;
-  def.interrupt := nil;
+  FillByte(devDef, SizeOf(devDef), 0);
+  devDef.regRead := nil;
+  devDef.regWrite := nil;
+  devDef.interrupt := nil;
   for i := low(SignalNum) to High(SignalNum) do begin
-    def.signals[i] := nil;
+    devDef.signals[i] := nil;
   end;
-  def.signals[SIGNAL_RESET] := @SignalReset;
+  devDef.signals[SIGNAL_RESET] := @SignalReset;
   FStatus := dSleep;
   maxCmd := 1;
 end;
@@ -375,35 +358,35 @@ begin
               if (cmdType <> noop) then begin
                 case (cmdType) of
                   interrupt: begin
-                    if Assigned(def.interrupt) then begin
-                      def.interrupt(int);
+                    if Assigned(devDef.interrupt) then begin
+                      devDef.interrupt(int);
                     end
                     else begin
-                      logMessage(ClassName + ' Interrupt ' + IntToStr(int));
+                      logMessage(ClassName + ' Interrupt ' + IntToStr(int) + ' void ');
                     end;
                   end;
                   readReg: begin
-                    if Assigned(def.regRead) then begin
-                      RetVal := def.regRead(regRead);
+                    if Assigned(devDef.regRead) then begin
+                      RetVal := devDef.regRead(regRead);
                     end
                     else begin
-                      logMessage(ClassName + ' RegisterRead ' + IntToStr(regRead));
+                      logMessage(ClassName + ' RegisterRead ' + IntToStr(regRead) + ' void');
                     end;
                   end;
                   writeReg: begin
-                    if Assigned(def.regWrite) then begin
-                      def.regWrite(regWrite, regValue);
+                    if Assigned(devDef.regWrite) then begin
+                      devDef.regWrite(regWrite, regValue);
                     end
                     else begin
-                      logMessage(ClassName + ' RegisterWrite ' + IntToStr(regWrite) + ' <- $' + IntToHex(regValue, 4));
+                      logMessage(ClassName + ' RegisterWrite ' + IntToStr(regWrite) + ' <- $' + IntToHex(regValue, 4) + ' void');
                     end;
                   end;
                   signal: begin
-                    if Assigned(def.signals[signalNum]) then begin
-                      RetVal := def.signals[signalNum](signalVal);
+                    if Assigned(devDef.signals[signalNum]) then begin
+                      RetVal := devDef.signals[signalNum](signalVal1, signalVal2);
                     end
                     else begin
-                      logMessage(ClassName + ' Signal ' + IntToStr(signalNum) + ' $' + IntToHex(signalVal, 4));
+                      logMessage(ClassName + ' Signal ' + IntToStr(signalNum) + ' $' + IntToHex(signalVal1, 4) + ' void');
                     end;
                   end;
                 end;
@@ -453,12 +436,14 @@ end;
 procedure TDevice.logMessage(Msg: string);
 var
   PMessage: pchar;
+  size: integer;
 begin
   if MessageHandler = 0 then begin
     Exit;
   end;
   Msg := IntToStr(GetThreadID) + ' - ' + Msg;
-  PMessage := StrAlloc(Length(Msg) + 1);
+  size := Length(Msg) + 1;
+  PMessage := StrAlloc(size);
   StrCopy(PMessage, PChar(Msg));
   PostMessage(MessageHandler, WM_DEVICE_MESSAGE, WParam(PMessage), 0);
 end;
@@ -510,7 +495,7 @@ end;
 
 function TDevice.getDeviceConf: DeviceConfType;
 begin
-  Result := def.conf;
+  Result := devDef.conf;
 end;
 
 function TDevice.GetIsBusy: boolean;
@@ -523,7 +508,7 @@ begin
   logMessage(status);
 end;
 
-procedure TDevice.DoInterrupt(id: InterruptNum);
+procedure TDevice.DoInterrupt(const id: InterruptNum);
 var
   cmd: PDeviceCommand;
 begin
@@ -536,7 +521,7 @@ begin
   commands.Add(cmd);
 end;
 
-procedure TDevice.DoRegisterWrite(reg: RegisterNum; val: RegisterValue);
+procedure TDevice.DoRegisterWrite(const reg: RegisterNum; const val: RegisterValue);
 var
   cmd: PDeviceCommand;
 begin
@@ -550,7 +535,7 @@ begin
   commands.Add(cmd);
 end;
 
-function TDevice.DoRegisterRead(reg: RegisterNum): RegisterValue;
+function TDevice.DoRegisterRead(const reg: RegisterNum): RegisterValue;
 var
   cmd: PDeviceCommand;
 begin
@@ -564,7 +549,7 @@ begin
   Result := Wait;
 end;
 
-procedure TDevice.DoSignal(s: SignalNum; p: SignalValue);
+procedure TDevice.DoSignal(const s: SignalNum; const p1, p2: SignalValue);
 var
   cmd: PDeviceCommand;
 begin
@@ -573,62 +558,50 @@ begin
     status := cNew;
     cmdType := DeviceCommandType.signal;
     signalNum := s;
-    signalVal := p;
+    signalVal1 := p1;
+    signalVal2 := p2;
   end;
   commands.Add(cmd);
 end;
 
-procedure TDevice.DeviceInterrupt(id: InterruptNum);
+procedure TDevice.DeviceInterrupt(const id: InterruptNum);
 begin
-  if Assigned(def.interrupt) then begin
-    def.interrupt(id);
+  if Assigned(devDef.interrupt) then begin
+    devDef.interrupt(id);
   end;
 end;
 
-function TDevice.DeviceSignal(cmd: SignalNum; param: SignalValue): SignalValue;
+function TDevice.DeviceSignal(const cmd: SignalNum; const p1, p2: SignalValue): SignalValue;
 begin
-  if Assigned(def.signals[cmd]) then begin
-    Result := def.signals[cmd](param);
+  if Assigned(devDef.signals[cmd]) then begin
+    Result := devDef.signals[cmd](p1, p2);
   end
   else begin
     Result := 0;
   end;
 end;
 
-function TDevice.DeviceReadRegister(reg: RegisterNum): RegisterValue;
+function TDevice.DeviceReadRegister(const reg: RegisterNum): RegisterValue;
 begin
-  if Assigned(def.regRead) then begin
-    Result := def.regRead(reg);
+  if Assigned(devDef.regRead) then begin
+    Result := devDef.regRead(reg);
   end
   else begin
     Result := 0;
   end;
 end;
 
-procedure TDevice.DeviceWriteRegister(reg: RegisterNum; const val: RegisterValue);
+procedure TDevice.DeviceWriteRegister(const reg: RegisterNum; const val: RegisterValue);
 begin
-  if Assigned(def.regWrite) then begin
-    def.regWrite(reg, val);
+  if Assigned(devDef.regWrite) then begin
+    devDef.regWrite(reg, val);
   end;
 end;
 
-function TDevice.SignalReset(p: SignalValue): SignalValue;
+function TDevice.SignalReset(const p1, p2: SignalValue): SignalValue;
 begin
   logMessage(ClassName + ' SignalReset');
   Result := 0;
-end;
-
-function NormalizeConfigName(const aName: string): string;
-begin
-  Result := LowerCase(Trim(aName));
-end;
-
-function IsValidDCUName(const aName: string): boolean;
-var
-  s: string;
-begin
-  s := NormalizeConfigName(aName);
-  Result := (s = '') or (s = 'generic') or (s = 'default') or (s = 'dcu') or (s = 'tdeviceunit') or (s = 'deviceunit');
 end;
 
 end.

@@ -19,7 +19,7 @@ unit uDeviceDCU;
 interface
 
 uses
-  uDevice, uDeviceMMU,
+  uMisc, uDevice, uDeviceMMU,
   Classes, SysUtils;
 
 type
@@ -40,7 +40,7 @@ constructor TDeviceUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create;
   devNum := DCU_NUM;
-  with def.conf do begin
+  with devDef.conf do begin
     devID := DU_MAIN;
     devSubType := DU_MAIN_Generic;
     vendor := EIROCA;
@@ -52,7 +52,7 @@ begin
   if (aHub <> nil) then begin
     devNum := aHub.AddDevice(Self);
   end;
-  DoSignal(SIGNAL_RESET, 0);
+  DoSignal(SIGNAL_RESET, 0,0);
 end;
 
 function CreateDeviceUnit(aHub: TDeviceHub; const aName: string): TDeviceUnit;

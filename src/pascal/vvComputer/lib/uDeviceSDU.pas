@@ -19,8 +19,12 @@ unit uDeviceSDU;
 interface
 
 uses
-  uDevice,
+  uMisc, uDevice,
   Classes, SysUtils;
+
+const
+  DU_SDU_Generic: DeviceSubType = 0;
+  SDUSubTypeName: array[0..0] of string = ('Generic');
 
 type
 
@@ -41,9 +45,9 @@ implementation
 constructor TSoundUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create;
-  def.conf.devID := DU_SDU;
-  def.conf.devSubType := DU_SDU_Generic;
-  def.conf.p1 := 1; // ramReq
+  devDef.conf.devID := DU_SDU;
+  devDef.conf.devSubType := DU_SDU_Generic;
+  devDef.conf.p1 := 1; // ramReq
   if (aHub <> nil) then begin
     devNum := aHub.AddDevice(Self);
   end;

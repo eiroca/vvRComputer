@@ -102,10 +102,10 @@ type
     procedure SetPage(const page: NumBank; const bank: BlockRange); virtual;
     function GetPage(const page: NumBank): BlockRange; virtual;
   protected
-    procedure Interrupt(id: InterruptNum); virtual;
-    procedure RegisterWrite(reg: RegisterNum; p: RegisterValue); virtual;
-    function RegisterRead(reg: RegisterNum): RegisterValue; virtual;
-    function SignalReset(p: SignalValue): SignalValue; override;
+    procedure Interrupt(const id: InterruptNum); virtual;
+    procedure RegisterWrite(const reg: RegisterNum; const p: RegisterValue); virtual;
+    function RegisterRead(const reg: RegisterNum): RegisterValue; virtual;
+    function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   end;
 
   { TBankedMMUUnit }
@@ -134,11 +134,11 @@ type
     procedure SetPage(const page: NumBank; const bank: BlockRange); override;
     function GetPage(const page: NumBank): BlockRange; override;
   protected
-    function SignalReset(p: SignalValue): SignalValue; override;
-    function SignalScan(p: SignalValue): SignalValue; virtual;
-    function SignalCopy(p: SignalValue): SignalValue; virtual;
-    function SignalSetPage(p: SignalValue): SignalValue; virtual;
-    function SignalGetPage(p: SignalValue): SignalValue; virtual;
+    function SignalReset(const p1, p2: SignalValue): SignalValue; override;
+    function SignalScan(const p1, p2: SignalValue): SignalValue; virtual;
+    function SignalCopy(const p1, p2: SignalValue): SignalValue; virtual;
+    function SignalSetPage(const p1, p2: SignalValue): SignalValue; virtual;
+    function SignalGetPage(const p1, p2: SignalValue): SignalValue; virtual;
   end;
 
 implementation
@@ -167,10 +167,10 @@ constructor TMMUUnit.Create;
 begin
   inherited Create;
   FillByte(regs, SizeOf(regs), 0);
-  def.regRead := @RegisterRead;
-  def.regWrite := @RegisterWrite;
-  def.interrupt := @Interrupt;
-  with def.conf do begin
+  devDef.regRead := @RegisterRead;
+  devDef.regWrite := @RegisterWrite;
+  devDef.interrupt := @Interrupt;
+  with devDef.conf do begin
     devID := DU_MMU;
     devSubType := DU_MMU_64;
     vendor := EIROCA;
@@ -249,7 +249,7 @@ begin
 
 end;
 
-procedure TMMUUnit.Interrupt(id: InterruptNum);
+procedure TMMUUnit.Interrupt(const id: InterruptNum);
 begin
 
 end;
@@ -284,18 +284,18 @@ begin
   Result := 0;
 end;
 
-procedure TMMUUnit.RegisterWrite(reg: RegisterNum; p: RegisterValue);
+procedure TMMUUnit.RegisterWrite(const reg: RegisterNum; const p: RegisterValue);
 begin
   logMessage(ClassName + ' WREG ' + IntToStr(reg) + ' <- ' + IntToStr(p));
   regs[reg] := p;
 end;
 
-function TMMUUnit.RegisterRead(reg: RegisterNum): RegisterValue;
+function TMMUUnit.RegisterRead(const reg: RegisterNum): RegisterValue;
 begin
   Result := regs[reg];
 end;
 
-function TMMUUnit.SignalReset(p: SignalValue): SignalValue;
+function TMMUUnit.SignalReset(const p1, p2: SignalValue): SignalValue;
 begin
   logMessage(ClassName + ' SignalReset');
   Result := 0;
@@ -321,7 +321,7 @@ begin
     cache[i] := getBlock(i, True);
     banks[i] := i;
   end;
-  with def.conf do begin
+  with devDef.conf do begin
     devID := DU_MMU;
     devSubType := DU_MMU_Banked;
     vendor := EIROCA;
@@ -330,10 +330,10 @@ begin
     p2 := 24; // 96KiB
     p3 := 8; // 32KiB
   end;
-  def.signals[MMU_SIGNAL_SETPAGE] := @SignalSetPage;
-  def.signals[MMU_SIGNAL_GETPAGE] := @SignalGetPage;
-  def.signals[MMU_SIGNAL_COPYBANK] := @SignalCopy;
-  def.signals[MMU_SIGNAL_SCAN] := @SignalScan;
+  devDef.signals[MMU_SIGNAL_SETPAGE] := @SignalSetPage;
+  devDef.signals[MMU_SIGNAL_GETPAGE] := @SignalGetPage;
+  devDef.signals[MMU_SIGNAL_COPYBANK] := @SignalCopy;
+  devDef.signals[MMU_SIGNAL_SCAN] := @SignalScan;
 end;
 
 function TBankedMMUUnit.LoadBanks(const startBank: BlockRange; const filename: string): boolean;
@@ -487,7 +487,7 @@ var
 begin
   DoRegisterWrite(REG_SRCBANK, srcBank);
   DoRegisterWrite(REG_DSTBANK, dstBank);
-  DoSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK);
+  DoSignal(MMU_SIGNAL_COPYBANK, MMU_CMD_COPYBANK, 0);
   res := Wait;
   logMessage('MMU copied ' + IntToStr(res) + ' byte(s)');
 end;
@@ -513,26 +513,26 @@ begin
   Result := banks[page];
 end;
 
-function TBankedMMUUnit.SignalReset(p: SignalValue): SignalValue;
+function TBankedMMUUnit.SignalReset(const p1, p2: SignalValue): SignalValue;
 begin
-  Result := inherited SignalReset(p);
+  Result := inherited SignalReset(p1, p2);
   // Reset banks
   ResetBanks;
 end;
 
-function TBankedMMUUnit.SignalScan(p: SignalValue): SignalValue;
+function TBankedMMUUnit.SignalScan(const p1, p2: SignalValue): SignalValue;
 begin
   logMessage(ClassName + ' SignalScan');
-  Result := p;
+  Result := p1;
 end;
 
-function TBankedMMUUnit.SignalCopy(p: SignalValue): SignalValue;
+function TBankedMMUUnit.SignalCopy(const p1, p2: SignalValue): SignalValue;
 var
   blkSrc, blkDst: TAvgLvlTreeNode;
   srcBlk, dstBlk: BlockRange;
 begin
   Result := 0;
-  if (p = MMU_CMD_COPYBANK) then begin
+  if (p1 = MMU_CMD_COPYBANK) then begin
     srcBlk := regs[REG_SRCBANK];
     dstBlk := regs[REG_DSTBANK];
     blkSrc := blocks.FindKey(@srcBlk, @BlockFinder);
@@ -549,20 +549,20 @@ begin
   end;
 end;
 
-function TBankedMMUUnit.SignalSetPage(p: SignalValue): SignalValue;
+function TBankedMMUUnit.SignalSetPage(const p1, p2: SignalValue): SignalValue;
 var
   page: NumBank;
 begin
-  page := p and $F;
+  page := p1 and $F;
   SetPage(page, regs[REG_BANK]);
   Result := banks[page];
 end;
 
-function TBankedMMUUnit.SignalGetPage(p: SignalValue): SignalValue;
+function TBankedMMUUnit.SignalGetPage(const p1, p2: SignalValue): SignalValue;
 var
   page: NumBank;
 begin
-  page := p and $F;
+  page := p1 and $F;
   Result := GetPage(page);
 end;
 

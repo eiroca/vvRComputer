@@ -19,8 +19,13 @@ unit uDeviceVDU;
 interface
 
 uses
-  uDevice,
+  uMisc, uDevice,
   Classes, SysUtils;
+
+const
+  DU_VDU_Generic: DeviceSubType = 0;
+
+  VDUSubTypeName: array[0..0] of string = ('Generic');
 
 type
 
@@ -41,9 +46,9 @@ implementation
 constructor TVideoUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create;
-  def.conf.devID := DU_VDU;
-  def.conf.devSubType := DU_VDU_Generic;
-  def.conf.p1 := 8; // ramReq
+  devDef.conf.devID := DU_VDU;
+  devDef.conf.devSubType := DU_VDU_Generic;
+  devDef.conf.p1 := 8; // ramReq
   if (aHub <> nil) then begin
     devNum := aHub.AddDevice(Self);
   end;
