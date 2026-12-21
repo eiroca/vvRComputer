@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uConfig, uDevice;
+  uConfig, uDevice, uDeviceCPU, uDeviceVDU, uDeviceSDU;
 
 type
   TTestConfig = class(TTestCase)

@@ -1,0 +1,301 @@
+(* Copyright (C) 2020-2026 Enrico Croce - AGPL >= 3.0
+*
+* This program is free software: you can redistribute it and/or modify it under the terms of the
+* GNU Affero General Public License as published by the Free Software Foundation, either version 3
+* of the License, or (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+* even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+* Affero General Public License for more details.
+*
+* You should have received a copy of the GNU Affero General Public License along with this program.
+* If not, see <http://www.gnu.org/licenses/>.
+*
+*)
+unit uCPU_65C02R;
+
+{$mode ObjFPC}{$H+}
+
+interface
+
+uses
+  uCPU, uCPU_6502, uCPU_65C02,
+  Classes, SysUtils;
+
+type
+
+  { TCPU_65C02R }
+
+  TCPU_65C02R = class(TCPU_65C02)
+  protected
+    procedure int_SMB(const t: iSize8); inline;
+    procedure int_RMB(const t: iSize8); inline;
+    procedure int_BBR(const t: iSize8); inline;
+    procedure int_BBS(const t: iSize8); inline;
+  protected // Rockwell 65C02 base opcodes
+    procedure op_BBR0_dp_rel8;
+    procedure op_BBR1_dp_rel8;
+    procedure op_BBR2_dp_rel8;
+    procedure op_BBR3_dp_rel8;
+    procedure op_BBR4_dp_rel8;
+    procedure op_BBR5_dp_rel8;
+    procedure op_BBR6_dp_rel8;
+    procedure op_BBR7_dp_rel8;
+    procedure op_BBS0_dp_rel8;
+    procedure op_BBS1_dp_rel8;
+    procedure op_BBS2_dp_rel8;
+    procedure op_BBS3_dp_rel8;
+    procedure op_BBS4_dp_rel8;
+    procedure op_BBS5_dp_rel8;
+    procedure op_BBS6_dp_rel8;
+    procedure op_BBS7_dp_rel8;
+    procedure op_RMB0_dp;
+    procedure op_RMB1_dp;
+    procedure op_RMB2_dp;
+    procedure op_RMB3_dp;
+    procedure op_RMB4_dp;
+    procedure op_RMB5_dp;
+    procedure op_RMB6_dp;
+    procedure op_RMB7_dp;
+    procedure op_SMB0_dp;
+    procedure op_SMB1_dp;
+    procedure op_SMB2_dp;
+    procedure op_SMB3_dp;
+    procedure op_SMB4_dp;
+    procedure op_SMB5_dp;
+    procedure op_SMB6_dp;
+    procedure op_SMB7_dp;
+  private
+    procedure Init65C02Rockwell();
+  public
+    constructor Create;
+  end;
+
+implementation
+
+constructor TCPU_65C02R.Create;
+begin
+  inherited Create;
+  Init65C02Rockwell();
+  Reset;
+end;
+
+procedure TCPU_65C02R.Init65C02Rockwell();
+begin
+  {$include CPUTable_65C02R.inc}
+end;
+
+procedure TCPU_65C02R.int_SMB(const t: iSize8);
+var
+  v: iSize8;
+  addr: iSize16;
+begin
+  addr := addr_dp();
+  v := ReadMem(addr);
+  v := v or t;
+  WriteMem(addr, v);
+end;
+
+procedure TCPU_65C02R.int_RMB(const t: iSize8);
+var
+  v: iSize8;
+  addr: iSize16;
+begin
+  addr := addr_dp();
+  v := ReadMem(addr);
+  v := v and (not t);
+  WriteMem(addr, v);
+end;
+
+procedure TCPU_65C02R.int_BBR(const t: iSize8);
+var
+  dp, rel: iSize8;
+  v: iSize8;
+begin
+  dp := ReadMem(PC);
+  PC := (PC + 1) and $FFFF;
+  rel := int8(ReadMem(PC));
+  PC := (PC + 1) and $FFFF;
+  v := ReadMem(dp);
+  if (v and t) = 0 then begin
+    PC := (PC + rel) and $FFFF;
+  end;
+end;
+
+procedure TCPU_65C02R.int_BBS(const t: iSize8);
+var
+  dp, rel: iSize8;
+  v: iSize8;
+begin
+  dp := ReadMem(PC);
+  PC := (PC + 1) and $FFFF;
+  rel := int8(ReadMem(PC));
+  PC := (PC + 1) and $FFFF;
+  v := ReadMem(dp);
+  if (v and t) <> 0 then begin
+    PC := (PC + rel) and $FFFF;
+  end;
+end;
+
+
+procedure TCPU_65C02R.op_BBR0_dp_rel8;
+begin
+  int_BBR($01);
+end;
+
+procedure TCPU_65C02R.op_BBR1_dp_rel8;
+begin
+  int_BBR($02);
+end;
+
+procedure TCPU_65C02R.op_BBR2_dp_rel8;
+begin
+  int_BBR($04);
+end;
+
+procedure TCPU_65C02R.op_BBR3_dp_rel8;
+begin
+  int_BBR($08);
+end;
+
+procedure TCPU_65C02R.op_BBR4_dp_rel8;
+begin
+  int_BBR($10);
+end;
+
+procedure TCPU_65C02R.op_BBR5_dp_rel8;
+begin
+  int_BBR($20);
+end;
+
+procedure TCPU_65C02R.op_BBR6_dp_rel8;
+begin
+  int_BBR($40);
+end;
+
+procedure TCPU_65C02R.op_BBR7_dp_rel8;
+begin
+  int_BBR($80);
+end;
+
+procedure TCPU_65C02R.op_BBS0_dp_rel8;
+begin
+  int_BBS($01);
+end;
+
+procedure TCPU_65C02R.op_BBS1_dp_rel8;
+begin
+  int_BBS($02);
+end;
+
+procedure TCPU_65C02R.op_BBS2_dp_rel8;
+begin
+  int_BBS($04);
+end;
+
+procedure TCPU_65C02R.op_BBS3_dp_rel8;
+begin
+  int_BBS($08);
+end;
+
+procedure TCPU_65C02R.op_BBS4_dp_rel8;
+begin
+  int_BBS($10);
+end;
+
+procedure TCPU_65C02R.op_BBS5_dp_rel8;
+begin
+  int_BBS($20);
+end;
+
+procedure TCPU_65C02R.op_BBS6_dp_rel8;
+begin
+  int_BBS($40);
+end;
+
+procedure TCPU_65C02R.op_BBS7_dp_rel8;
+begin
+  int_BBS($80);
+end;
+
+procedure TCPU_65C02R.op_RMB0_dp;
+begin
+  int_RMB(%00000001);
+end;
+
+procedure TCPU_65C02R.op_RMB1_dp;
+begin
+  int_RMB(%00000010);
+end;
+
+procedure TCPU_65C02R.op_RMB2_dp;
+begin
+  int_RMB(%00000100);
+end;
+
+procedure TCPU_65C02R.op_RMB3_dp;
+begin
+  int_RMB(%00001000);
+end;
+
+procedure TCPU_65C02R.op_RMB4_dp;
+begin
+  int_RMB(%00010000);
+end;
+
+procedure TCPU_65C02R.op_RMB5_dp;
+begin
+  int_RMB(%00100000);
+end;
+
+procedure TCPU_65C02R.op_RMB6_dp;
+begin
+  int_RMB(%01000000);
+end;
+
+procedure TCPU_65C02R.op_RMB7_dp;
+begin
+  int_RMB(%10000000);
+end;
+
+procedure TCPU_65C02R.op_SMB0_dp;
+begin
+  int_SMB(%00000001);
+end;
+
+procedure TCPU_65C02R.op_SMB1_dp;
+begin
+  int_SMB(%00000010);
+end;
+
+procedure TCPU_65C02R.op_SMB2_dp;
+begin
+  int_SMB(%00000100);
+end;
+
+procedure TCPU_65C02R.op_SMB3_dp;
+begin
+  int_SMB(%00001000);
+end;
+
+procedure TCPU_65C02R.op_SMB4_dp;
+begin
+  int_SMB(%00010000);
+end;
+
+procedure TCPU_65C02R.op_SMB5_dp;
+begin
+  int_SMB(%00100000);
+end;
+
+procedure TCPU_65C02R.op_SMB6_dp;
+begin
+  int_SMB(%01000000);
+end;
+
+procedure TCPU_65C02R.op_SMB7_dp;
+begin
+  int_SMB(%10000000);
+end;
+
+end.

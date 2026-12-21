@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_6502, uMisc, uSupport;
+  uCPU, uCPU_6502, uCPU_6502U, uCPU_65C02W, uCPU_65C02R, uMisc, uSupport;
 
 type
   TTestCPU6502 = class(TTestCase)
@@ -78,7 +78,12 @@ end;
 procedure TTestCPU6502.UseCPU(mode: E6502Family);
 begin
   FreeAndNil(fCPU);
-  fCPU := TCPU_6502.Create(mode);
+  case mode of
+    B6502: fCPU := TCPU_6502.Create;
+    U6502: fCPU := TCPU_6502U.Create;
+    W65C02: fCPU := TCPU_65C02W.Create;
+    R65C02: fCPU := TCPU_65C02R.Create;
+  end;
   fCPU.ReadMem := @fMem.ReadMem;
   fCPU.WriteMem := @fMem.WriteMem;
 end;

@@ -24,8 +24,8 @@ uses
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
   FileUtil, DateUtils, AvgLvlTree,
   uLCLUtils,
-  uTextTerminal, uStringTerminal, uCPU, uDevice, uConfig,
-  uEmuCPM,
+  uTextTerminal, uStringTerminal, uCPU, uDevice, uDeviceCPU, uDeviceVDU, uDeviceSDU,
+  uConfig, uEmuCPM,
   Types, TypInfo;
 
 type

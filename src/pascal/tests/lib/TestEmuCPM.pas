@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_808x, uEmuCPM, uMisc, uSupport;
+  uCPU, uCPU_8080, uEmuCPM, uMisc, uSupport;
 
 type
   TTestEmuCPM = class(TTestCase)

@@ -43,7 +43,7 @@ type
   { TCPU_6502 }
 
   TCPU_6502 = class(TCPU_ClassA)
-  private
+  protected
     DP_Base: iSize16;
     SP_Base: iSize16;
     IRQVector: iSize16;
@@ -76,11 +76,6 @@ type
     function addr_dp_idx_ind_w(const idx: iSize8): iSize16; inline;
     function data_dp_idx_ind_w(const idx: iSize8): iSize8; inline;
   protected
-    function addr_abs_idx_ind(const idx: iSize8): iSize16; inline;
-    function data_abs_idx_ind(const idx: iSize8): iSize16; inline;
-    function addr_dp_ind(): iSize16; inline;
-    function data_dp_ind(): iSize8; inline;
-  protected
     procedure UpdateNZ(const r: iSize8); inline;
     procedure UpdateNZC(const r: iSize8); inline;
     procedure UpdateNZV(const v, r: iSize8); inline;
@@ -95,10 +90,6 @@ type
     function int_LSR(const v: iSize8): iSize8; inline;
     function int_ROL(const v: iSize8): iSize8; inline;
     function int_ROR(const v: iSize8): iSize8; inline;
-    procedure int_SMB(const t: iSize8); inline;
-    procedure int_RMB(const t: iSize8); inline;
-    procedure int_BBR(const t: iSize8); inline;
-    procedure int_BBS(const t: iSize8); inline;
   protected
     procedure FlagsFromByte(const aByte: iSize8);
     function FlagsToByte: iSize8;
@@ -256,83 +247,11 @@ type
     procedure op_TXA;
     procedure op_TXS;
     procedure op_TYA;
-  protected // 65C02 base opcodes
-    procedure op_ADC_dp_ind;
-    procedure op_AND_dp_ind;
-    procedure op_BIT_abs_idX;
-    procedure op_BIT_dp_idX;
-    procedure op_BIT_imm;
-    procedure op_BRA_rel8;
-    procedure op_CMP_dp_ind;
-    procedure op_DEC_A;
-    procedure op_EOR_dp_ind;
-    procedure op_INC_A;
-    procedure op_JMP_abs_ind_c;
-    procedure op_JMP_abs_idX_ind;
-    procedure op_JSR_abs_idX_ind;
-    procedure op_LDA_dp_ind;
-    procedure op_LSR_dp_idX;
-    procedure op_ORA_dp_ind;
-    procedure op_PHX;
-    procedure op_PHY;
-    procedure op_PLX;
-    procedure op_PLY;
-    procedure op_SBC_dp_ind;
-    procedure op_STA_dp_ind;
-    procedure op_STZ_abs;
-    procedure op_STZ_abs_idX;
-    procedure op_STZ_dp;
-    procedure op_STZ_dp_idX;
-    procedure op_TRB_abs;
-    procedure op_TRB_dp;
-    procedure op_TSB_abs;
-    procedure op_TSB_dp;
-  protected // WDC 65C02 base opcodes
-    procedure op_STP;
-    procedure op_WAI;
-  protected // Rockwell 65C02 base opcodes
-    procedure op_BBR0_dp_rel8;
-    procedure op_BBR1_dp_rel8;
-    procedure op_BBR2_dp_rel8;
-    procedure op_BBR3_dp_rel8;
-    procedure op_BBR4_dp_rel8;
-    procedure op_BBR5_dp_rel8;
-    procedure op_BBR6_dp_rel8;
-    procedure op_BBR7_dp_rel8;
-    procedure op_BBS0_dp_rel8;
-    procedure op_BBS1_dp_rel8;
-    procedure op_BBS2_dp_rel8;
-    procedure op_BBS3_dp_rel8;
-    procedure op_BBS4_dp_rel8;
-    procedure op_BBS5_dp_rel8;
-    procedure op_BBS6_dp_rel8;
-    procedure op_BBS7_dp_rel8;
-    procedure op_RMB0_dp;
-    procedure op_RMB1_dp;
-    procedure op_RMB2_dp;
-    procedure op_RMB3_dp;
-    procedure op_RMB4_dp;
-    procedure op_RMB5_dp;
-    procedure op_RMB6_dp;
-    procedure op_RMB7_dp;
-    procedure op_SMB0_dp;
-    procedure op_SMB1_dp;
-    procedure op_SMB2_dp;
-    procedure op_SMB3_dp;
-    procedure op_SMB4_dp;
-    procedure op_SMB5_dp;
-    procedure op_SMB6_dp;
-    procedure op_SMB7_dp;
   private
     procedure InitJAM();
     procedure Init6502();
-    procedure Init6502Undoc();
-    procedure InitNOP();
-    procedure Init65C02();
-    procedure Init65C02WDC();
-    procedure Init65C02Rockwell();
   public
-    constructor Create(mode: E6502Family);
+    constructor Create;
   public
     procedure Reset(); override;
   protected
@@ -343,7 +262,7 @@ type
 
 implementation
 
-constructor TCPU_6502.Create(mode: E6502Family);
+constructor TCPU_6502.Create;
 begin
   inherited Create;
   SetLength(OpCodes, 256);
@@ -352,27 +271,8 @@ begin
   IRQVector := $FFFE;
   ResetVector := $FFFC;
   NMIVector := $FFFA;
-  case (mode) of
-    B6502: begin
-      InitJAM();
-      Init6502();
-    end;
-    U6502: begin
-      InitJAM();
-      Init6502();
-      Init6502Undoc;
-    end;
-    R65C02: begin
-      InitNOP();
-      Init65C02();
-      Init65C02Rockwell();
-    end;
-    W65C02: begin
-      InitNOP();
-      Init65C02();
-      Init65C02WDC();
-    end;
-  end;
+  InitJAM();
+  Init6502();
   Reset;
 end;
 
@@ -395,48 +295,9 @@ begin
   end;
 end;
 
-procedure TCPU_6502.InitNOP();
-var
-  i: integer;
-  NOP: ROpcode;
-begin
-  with NOP do begin
-    code := @op_NOP;
-    inst := 'NOP';
-    fmt := 'NOP';
-    group := Egroup.control;
-    mode := Emode.imp;
-    len := 1;
-    cycle := 2;
-  end;
-  for i := 0 to 255 do begin
-    OpCodes[i] := NOP;
-  end;
-end;
-
 procedure TCPU_6502.Init6502();
 begin
   {$include CPUTable_6502.inc}
-end;
-
-procedure TCPU_6502.Init6502Undoc();
-begin
-  {$include CPUTable_6502U.inc}
-end;
-
-procedure TCPU_6502.Init65C02();
-begin
-  {$include CPUTable_65C02.inc}
-end;
-
-procedure TCPU_6502.Init65C02Rockwell();
-begin
-  {$include CPUTable_65C02R.inc}
-end;
-
-procedure TCPU_6502.Init65C02WDC();
-begin
-  {$include CPUTable_65C02W.inc}
 end;
 
 procedure TCPU_6502.Reset();
@@ -837,58 +698,6 @@ begin
   F[Flag_Z] := (t and $FF) = 0;
   F[Flag_N] := (t and $80) = $80;
   Result := t;
-end;
-
-procedure TCPU_6502.int_SMB(const t: iSize8);
-var
-  v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_dp();
-  v := ReadMem(addr);
-  v := v or t;
-  WriteMem(addr, v);
-end;
-
-procedure TCPU_6502.int_RMB(const t: iSize8);
-var
-  v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_dp();
-  v := ReadMem(addr);
-  v := v and (not t);
-  WriteMem(addr, v);
-end;
-
-procedure TCPU_6502.int_BBR(const t: iSize8);
-var
-  dp, rel: iSize8;
-  v: iSize8;
-begin
-  dp := ReadMem(PC);
-  PC := (PC + 1) and $FFFF;
-  rel := int8(ReadMem(PC));
-  PC := (PC + 1) and $FFFF;
-  v := ReadMem(dp);
-  if (v and t) = 0 then begin
-    PC := (PC + rel) and $FFFF;
-  end;
-end;
-
-procedure TCPU_6502.int_BBS(const t: iSize8);
-var
-  dp, rel: iSize8;
-  v: iSize8;
-begin
-  dp := ReadMem(PC);
-  PC := (PC + 1) and $FFFF;
-  rel := int8(ReadMem(PC));
-  PC := (PC + 1) and $FFFF;
-  v := ReadMem(dp);
-  if (v and t) <> 0 then begin
-    PC := (PC + rel) and $FFFF;
-  end;
 end;
 
 procedure TCPU_6502.op_Hang;
@@ -2156,465 +1965,5 @@ begin
   UpdateNZ(A);
 end;
 
-function TCPU_6502.addr_abs_idx_ind(const idx: iSize8): iSize16;
-var
-  b1, b2: iSize8;
-  addr: iSize16;
-begin
-  b1 := ReadMem(PC);
-  PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
-  PC := (PC + 1) and $FFFF;
-  addr := (b1 + b2 shl 8 + idx) and $FFFF;
-  Result := ReadMem(addr) + ReadMem((addr + 1) and $FFFF) shl 8;
-end;
-
-{ TCPU_65C02 }
-
-
-function TCPU_6502.data_abs_idx_ind(const idx: iSize8): iSize16;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs_idx_ind(idx);
-  Result := ReadMem(addr);
-end;
-
-function TCPU_6502.addr_dp_ind(): iSize16;
-var
-  b1: iSize8;
-  add1, add2: iSize16;
-begin
-  b1 := ReadMem(PC);
-  PC := (PC + 1) and $FFFF;
-  add1 := DP_Base + b1;
-  add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
-  Result := ReadMem(add1) + ReadMem(add2) shl 8;
-end;
-
-function TCPU_6502.data_dp_ind(): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp_ind();
-  Result := ReadMem(addr);
-end;
-
-procedure TCPU_6502.op_ADC_dp_ind;
-var
-  v: iSize8;
-begin
-  v := data_dp_ind();
-  int_ADC(v);
-end;
-
-procedure TCPU_6502.op_AND_dp_ind;
-var
-  v: iSize8;
-begin
-  v := data_dp_ind();
-  A := A and v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_BIT_abs_idX;
-var
-  t, v: iSize8;
-begin
-  v := data_abs_idx(X);
-  t := A and v;
-  UpdateNZV(v, t);
-end;
-
-procedure TCPU_6502.op_BIT_dp_idX;
-var
-  t, v: iSize8;
-begin
-  v := data_dp_idx_w(X);
-  t := A and v;
-  UpdateNZV(v, t);
-end;
-
-procedure TCPU_6502.op_BIT_imm;
-var
-  t, v: iSize8;
-begin
-  v := imm8();
-  t := A and v;
-  F[Flag_Z] := (t and $FF) = 0;
-end;
-
-procedure TCPU_6502.op_BRA_rel8;
-var
-  rel: iSize8;
-begin
-  rel := rel8();
-  PC := (PC + rel) and $FFFF;
-end;
-
-procedure TCPU_6502.op_CMP_dp_ind;
-var
-  t, v: iSize8;
-begin
-  v := data_dp_ind();
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_DEC_A;
-begin
-  A := (A - 1) and $FF;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_dp_ind;
-var
-  v: iSize8;
-begin
-  v := data_dp_ind();
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_INC_A;
-begin
-  A := (A + 1) and $FF;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_JMP_abs_ind_c;
-begin
-  PC := addr_abs_ind_c();
-end;
-
-procedure TCPU_6502.op_JMP_abs_idX_ind;
-begin
-  PC := addr_abs_idx_ind(X);
-end;
-
-procedure TCPU_6502.op_JSR_abs_idX_ind;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs_idx_ind(X);
-  PC := (PC - 1) and $FFFF;
-  push_PC();
-  PC := addr;
-end;
-
-procedure TCPU_6502.op_LDA_dp_ind;
-begin
-  A := data_dp_ind;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_ORA_dp_ind;
-var
-  v: iSize8;
-begin
-  v := data_dp_ind();
-  A := A or v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_SBC_dp_ind;
-var
-  v: iSize8;
-begin
-  v := data_dp_ind();
-  int_SBC(v);
-end;
-
-procedure TCPU_6502.op_STA_dp_ind;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp_ind();
-  WriteMem(addr, A);
-end;
-
-procedure TCPU_6502.op_STZ_abs;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs();
-  WriteMem(addr, Z);
-end;
-
-procedure TCPU_6502.op_STZ_abs_idX;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs_idx(X);
-  WriteMem(addr, Z);
-end;
-
-procedure TCPU_6502.op_STZ_dp;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp();
-  WriteMem(addr, Z);
-end;
-
-procedure TCPU_6502.op_STZ_dp_idX;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp_idx_w(X);
-  WriteMem(addr, Z);
-end;
-
-procedure TCPU_6502.op_TRB_abs;
-var
-  v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_abs();
-  v := ReadMem(addr);
-  F[Flag_Z] := (v and A) = 0;
-  v := v and (not A);
-  WriteMem(addr, v);
-end;
-
-procedure TCPU_6502.op_TRB_dp;
-var
-  v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_dp();
-  v := ReadMem(addr);
-  F[Flag_Z] := (v and A) = 0;
-  v := v and (not A);
-  WriteMem(addr, v);
-end;
-
-procedure TCPU_6502.op_TSB_abs;
-var
-  v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_abs();
-  v := ReadMem(addr);
-  F[Flag_Z] := (v and A) = 0;
-  v := v or A;
-  WriteMem(addr, v);
-end;
-
-procedure TCPU_6502.op_TSB_dp;
-var
-  v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_dp();
-  v := ReadMem(addr);
-  F[Flag_Z] := (v and A) = 0;
-  v := v or A;
-  WriteMem(addr, v);
-end;
-
-
-procedure TCPU_6502.op_LSR_dp_idX;
-var
-  t, v: iSize8;
-  addr: iSize16;
-begin
-  addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
-  t := int_LSR(v);
-  WriteMem(addr, t);
-end;
-
-procedure TCPU_6502.op_PHX;
-begin
-  push(X);
-end;
-
-procedure TCPU_6502.op_PHY;
-begin
-  push(Y);
-end;
-
-procedure TCPU_6502.op_PLX;
-begin
-  X := pull();
-  UpdateNZ(X);
-end;
-
-procedure TCPU_6502.op_PLY;
-begin
-  Y := pull();
-  UpdateNZ(Y);
-end;
-
-procedure TCPU_6502.op_STP;
-begin
-  state := stop;
-end;
-
-procedure TCPU_6502.op_WAI;
-begin
-  state := wait;
-end;
-
-procedure TCPU_6502.op_BBR0_dp_rel8;
-begin
-  int_BBR($01);
-end;
-
-procedure TCPU_6502.op_BBR1_dp_rel8;
-begin
-  int_BBR($02);
-end;
-
-procedure TCPU_6502.op_BBR2_dp_rel8;
-begin
-  int_BBR($04);
-end;
-
-procedure TCPU_6502.op_BBR3_dp_rel8;
-begin
-  int_BBR($08);
-end;
-
-procedure TCPU_6502.op_BBR4_dp_rel8;
-begin
-  int_BBR($10);
-end;
-
-procedure TCPU_6502.op_BBR5_dp_rel8;
-begin
-  int_BBR($20);
-end;
-
-procedure TCPU_6502.op_BBR6_dp_rel8;
-begin
-  int_BBR($40);
-end;
-
-procedure TCPU_6502.op_BBR7_dp_rel8;
-begin
-  int_BBR($80);
-end;
-
-procedure TCPU_6502.op_BBS0_dp_rel8;
-begin
-  int_BBS($01);
-end;
-
-procedure TCPU_6502.op_BBS1_dp_rel8;
-begin
-  int_BBS($02);
-end;
-
-procedure TCPU_6502.op_BBS2_dp_rel8;
-begin
-  int_BBS($04);
-end;
-
-procedure TCPU_6502.op_BBS3_dp_rel8;
-begin
-  int_BBS($08);
-end;
-
-procedure TCPU_6502.op_BBS4_dp_rel8;
-begin
-  int_BBS($10);
-end;
-
-procedure TCPU_6502.op_BBS5_dp_rel8;
-begin
-  int_BBS($20);
-end;
-
-procedure TCPU_6502.op_BBS6_dp_rel8;
-begin
-  int_BBS($40);
-end;
-
-procedure TCPU_6502.op_BBS7_dp_rel8;
-begin
-  int_BBS($80);
-end;
-
-procedure TCPU_6502.op_RMB0_dp;
-begin
-  int_RMB(%00000001);
-end;
-
-procedure TCPU_6502.op_RMB1_dp;
-begin
-  int_RMB(%00000010);
-end;
-
-procedure TCPU_6502.op_RMB2_dp;
-begin
-  int_RMB(%00000100);
-end;
-
-procedure TCPU_6502.op_RMB3_dp;
-begin
-  int_RMB(%00001000);
-end;
-
-procedure TCPU_6502.op_RMB4_dp;
-begin
-  int_RMB(%00010000);
-end;
-
-procedure TCPU_6502.op_RMB5_dp;
-begin
-  int_RMB(%00100000);
-end;
-
-procedure TCPU_6502.op_RMB6_dp;
-begin
-  int_RMB(%01000000);
-end;
-
-procedure TCPU_6502.op_RMB7_dp;
-begin
-  int_RMB(%10000000);
-end;
-
-procedure TCPU_6502.op_SMB0_dp;
-begin
-  int_SMB(%00000001);
-end;
-
-procedure TCPU_6502.op_SMB1_dp;
-begin
-  int_SMB(%00000010);
-end;
-
-procedure TCPU_6502.op_SMB2_dp;
-begin
-  int_SMB(%00000100);
-end;
-
-procedure TCPU_6502.op_SMB3_dp;
-begin
-  int_SMB(%00001000);
-end;
-
-procedure TCPU_6502.op_SMB4_dp;
-begin
-  int_SMB(%00010000);
-end;
-
-procedure TCPU_6502.op_SMB5_dp;
-begin
-  int_SMB(%00100000);
-end;
-
-procedure TCPU_6502.op_SMB6_dp;
-begin
-  int_SMB(%01000000);
-end;
-
-procedure TCPU_6502.op_SMB7_dp;
-begin
-  int_SMB(%10000000);
-end;
 
 end.

@@ -23,7 +23,7 @@ uses
   Classes,
   SysUtils,
   uCPU,
-  uCPU_808x,
+  uCPU_8080,
   uEmuCPM,
   uMisc;
 

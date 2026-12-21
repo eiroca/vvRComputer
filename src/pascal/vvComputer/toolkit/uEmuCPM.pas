@@ -19,7 +19,7 @@ unit uEmuCPM;
 interface
 
 uses
-  uCPU, uCPU_808x,
+  uCPU, uCPU_8080,
   Classes, SysUtils;
 
 type

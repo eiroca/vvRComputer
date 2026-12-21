@@ -74,8 +74,8 @@
       <Filename Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/$NameOnly($(ProjFile))"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="../main/lib;$(ProjOutDir)"/>
-      <OtherUnitFiles Value="../main/lib;../main/toolkit;.;lib"/>
+      <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir)"/>
+      <OtherUnitFiles Value="../vvComputer/lib;../vvComputer/toolkit;.;lib"/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

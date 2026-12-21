@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_6502, uMisc, uSupport;
+  uCPU, uCPU_6502, uCPU_65C02W, uMisc, uSupport;
 
 type
 
@@ -53,7 +53,7 @@ begin
   fMem.Clear;
   fTrace := TTraceCapture.Create;
   fHook := TTestOpcodeHook.Create;
-  fCPU := TCPU_6502.Create(W65C02);
+  fCPU := TCPU_65C02W.Create;
   fCPU.ReadMem := @fMem.ReadMem;
   fCPU.WriteMem := @fMem.WriteMem;
 end;
