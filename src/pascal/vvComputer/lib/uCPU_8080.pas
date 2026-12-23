@@ -98,252 +98,254 @@ type
     procedure FlagsFromByte(const aByte: iSize8);
     function FlagsToByte: iSize8;
   protected
-    procedure op_NotSup;
-    procedure op_IlgJmp;
-    procedure op_IlgCall;
-    procedure op_IlgRet;
+    procedure op_NotSup; inline;
+    procedure op_IlgJmp; inline;
+    procedure op_IlgCall; inline;
+    procedure op_IlgRet; inline;
   protected
-    procedure op_ACI;
-    procedure op_ADC_A;
-    procedure op_ADC_B;
-    procedure op_ADC_C;
-    procedure op_ADC_D;
-    procedure op_ADC_E;
-    procedure op_ADC_H;
-    procedure op_ADC_L;
-    procedure op_ADC_M;
-    procedure op_ADI;
-    procedure op_ADD_A;
-    procedure op_ADD_B;
-    procedure op_ADD_C;
-    procedure op_ADD_D;
-    procedure op_ADD_E;
-    procedure op_ADD_H;
-    procedure op_ADD_L;
-    procedure op_ADD_M;
-    procedure op_ANA_A;
-    procedure op_ANA_B;
-    procedure op_ANA_C;
-    procedure op_ANA_D;
-    procedure op_ANA_E;
-    procedure op_ANA_H;
-    procedure op_ANA_L;
-    procedure op_ANA_M;
-    procedure op_ANI;
-    procedure op_CALL;
-    procedure op_CC;
-    procedure op_CNC;
-    procedure op_CZ;
-    procedure op_CNZ;
-    procedure op_CP;
-    procedure op_CPE;
-    procedure op_CPO;
-    procedure op_CM;
-    procedure op_CMA;
-    procedure op_CMC;
-    procedure op_CMP_A;
-    procedure op_CMP_B;
-    procedure op_CMP_C;
-    procedure op_CMP_D;
-    procedure op_CMP_E;
-    procedure op_CMP_H;
-    procedure op_CMP_L;
-    procedure op_CMP_M;
-    procedure op_CPI;
-    procedure op_DAA;
-    procedure op_DAD_B;
-    procedure op_DAD_D;
-    procedure op_DAD_H;
-    procedure op_DAD_SP;
-    procedure op_DCR_A;
-    procedure op_DCR_B;
-    procedure op_DCR_C;
-    procedure op_DCR_D;
-    procedure op_DCR_E;
-    procedure op_DCR_H;
-    procedure op_DCR_L;
-    procedure op_DCR_M;
-    procedure op_DCX_B;
-    procedure op_DCX_D;
-    procedure op_DCX_H;
-    procedure op_DCX_SP;
-    procedure op_DI;
-    procedure op_EI;
-    procedure op_HLT;
-    procedure op_IN;
-    procedure op_OUT;
-    procedure op_INR_A;
-    procedure op_INR_B;
-    procedure op_INR_C;
-    procedure op_INR_D;
-    procedure op_INR_E;
-    procedure op_INR_H;
-    procedure op_INR_L;
-    procedure op_INR_M;
-    procedure op_INX_B;
-    procedure op_INX_D;
-    procedure op_INX_H;
-    procedure op_INX_SP;
-    procedure op_JZ;
-    procedure op_JC;
-    procedure op_JM;
-    procedure op_JP;
-    procedure op_JMP;
-    procedure op_JNC;
-    procedure op_JNZ;
-    procedure op_JPE;
-    procedure op_JPO;
-    procedure op_LDA;
-    procedure op_LDAX_B;
-    procedure op_LDAX_D;
-    procedure op_LHLD;
-    procedure op_LXI_B;
-    procedure op_LXI_D;
-    procedure op_LXI_H;
-    procedure op_LXI_SP;
-    procedure op_MOV;
-    procedure op_MOV_AB;
-    procedure op_MOV_AC;
-    procedure op_MOV_AD;
-    procedure op_MOV_AE;
-    procedure op_MOV_AH;
-    procedure op_MOV_AL;
-    procedure op_MOV_AM;
-    procedure op_MOV_BA;
-    procedure op_MOV_BC;
-    procedure op_MOV_BD;
-    procedure op_MOV_BE;
-    procedure op_MOV_BH;
-    procedure op_MOV_BL;
-    procedure op_MOV_BM;
-    procedure op_MOV_CA;
-    procedure op_MOV_CB;
-    procedure op_MOV_CD;
-    procedure op_MOV_CE;
-    procedure op_MOV_CH;
-    procedure op_MOV_CL;
-    procedure op_MOV_CM;
-    procedure op_MOV_DA;
-    procedure op_MOV_DB;
-    procedure op_MOV_DC;
-    procedure op_MOV_DE;
-    procedure op_MOV_DH;
-    procedure op_MOV_DL;
-    procedure op_MOV_DM;
-    procedure op_MOV_EA;
-    procedure op_MOV_EB;
-    procedure op_MOV_EC;
-    procedure op_MOV_ED;
-    procedure op_MOV_EH;
-    procedure op_MOV_EL;
-    procedure op_MOV_EM;
-    procedure op_MOV_HA;
-    procedure op_MOV_HB;
-    procedure op_MOV_HC;
-    procedure op_MOV_HD;
-    procedure op_MOV_HE;
-    procedure op_MOV_HL;
-    procedure op_MOV_HM;
-    procedure op_MOV_LA;
-    procedure op_MOV_LB;
-    procedure op_MOV_LC;
-    procedure op_MOV_LD;
-    procedure op_MOV_LE;
-    procedure op_MOV_LH;
-    procedure op_MOV_LM;
-    procedure op_MOV_MA;
-    procedure op_MOV_MB;
-    procedure op_MOV_MC;
-    procedure op_MOV_MD;
-    procedure op_MOV_ME;
-    procedure op_MOV_MH;
-    procedure op_MOV_ML;
-    procedure op_MVI_A;
-    procedure op_MVI_B;
-    procedure op_MVI_C;
-    procedure op_MVI_D;
-    procedure op_MVI_E;
-    procedure op_MVI_H;
-    procedure op_MVI_L;
-    procedure op_MVI_Mi;
-    procedure op_NOP;
-    procedure op_ORA_A;
-    procedure op_ORA_B;
-    procedure op_ORA_C;
-    procedure op_ORA_D;
-    procedure op_ORA_E;
-    procedure op_ORA_H;
-    procedure op_ORA_L;
-    procedure op_ORA_M;
-    procedure op_ORI;
-    procedure op_PCHL;
-    procedure op_POP_B;
-    procedure op_POP_D;
-    procedure op_POP_H;
-    procedure op_POP_PSW;
-    procedure op_PUSH_B;
-    procedure op_PUSH_D;
-    procedure op_PUSH_H;
-    procedure op_PUSH_PSW;
-    procedure op_RAL;
-    procedure op_RAR;
-    procedure op_RC;
-    procedure op_RET;
-    procedure op_RLC;
-    procedure op_RM;
-    procedure op_RNC;
-    procedure op_RNZ;
-    procedure op_RP;
-    procedure op_RPE;
-    procedure op_RPO;
-    procedure op_RRC;
-    procedure op_RST_0;
-    procedure op_RST_1;
-    procedure op_RST_2;
-    procedure op_RST_3;
-    procedure op_RST_4;
-    procedure op_RST_5;
-    procedure op_RST_6;
-    procedure op_RST_7;
-    procedure op_RZ;
-    procedure op_SBB_A;
-    procedure op_SBB_B;
-    procedure op_SBB_C;
-    procedure op_SBB_D;
-    procedure op_SBB_E;
-    procedure op_SBB_H;
-    procedure op_SBB_L;
-    procedure op_SBB_M;
-    procedure op_SBI;
-    procedure op_SHLD;
-    procedure op_SPHL;
-    procedure op_STA;
-    procedure op_STAX_B;
-    procedure op_STAX_D;
-    procedure op_STC;
-    procedure op_SUB_A;
-    procedure op_SUB_B;
-    procedure op_SUB_C;
-    procedure op_SUB_D;
-    procedure op_SUB_E;
-    procedure op_SUB_H;
-    procedure op_SUB_L;
-    procedure op_SUB_M;
-    procedure op_SUI;
-    procedure op_XCHG;
-    procedure op_XRA_A;
-    procedure op_XRA_B;
-    procedure op_XRA_C;
-    procedure op_XRA_D;
-    procedure op_XRA_E;
-    procedure op_XRA_H;
-    procedure op_XRA_L;
-    procedure op_XRA_M;
-    procedure op_XRI;
-    procedure op_XTHL;
+    procedure op_ACI; inline;
+    procedure op_ADC_A; inline;
+    procedure op_ADC_B; inline;
+    procedure op_ADC_C; inline;
+    procedure op_ADC_D; inline;
+    procedure op_ADC_E; inline;
+    procedure op_ADC_H; inline;
+    procedure op_ADC_L; inline;
+    procedure op_ADC_M; inline;
+    procedure op_ADI; inline;
+    procedure op_ADD_A; inline;
+    procedure op_ADD_B; inline;
+    procedure op_ADD_C; inline;
+    procedure op_ADD_D; inline;
+    procedure op_ADD_E; inline;
+    procedure op_ADD_H; inline;
+    procedure op_ADD_L; inline;
+    procedure op_ADD_M; inline;
+    procedure op_ANA_A; inline;
+    procedure op_ANA_B; inline;
+    procedure op_ANA_C; inline;
+    procedure op_ANA_D; inline;
+    procedure op_ANA_E; inline;
+    procedure op_ANA_H; inline;
+    procedure op_ANA_L; inline;
+    procedure op_ANA_M; inline;
+    procedure op_ANI; inline;
+    procedure op_CALL; inline;
+    procedure op_CC; inline;
+    procedure op_CNC; inline;
+    procedure op_CZ; inline;
+    procedure op_CNZ; inline;
+    procedure op_CP; inline;
+    procedure op_CPE; inline;
+    procedure op_CPO; inline;
+    procedure op_CM; inline;
+    procedure op_CMA; inline;
+    procedure op_CMC; inline;
+    procedure op_CMP_A; inline;
+    procedure op_CMP_B; inline;
+    procedure op_CMP_C; inline;
+    procedure op_CMP_D; inline;
+    procedure op_CMP_E; inline;
+    procedure op_CMP_H; inline;
+    procedure op_CMP_L; inline;
+    procedure op_CMP_M; inline;
+    procedure op_CPI; inline;
+    procedure op_DAA; inline;
+    procedure op_DAD_B; inline;
+    procedure op_DAD_D; inline;
+    procedure op_DAD_H; inline;
+    procedure op_DAD_SP; inline;
+    procedure op_DCR_A; inline;
+    procedure op_DCR_B; inline;
+    procedure op_DCR_C; inline;
+    procedure op_DCR_D; inline;
+    procedure op_DCR_E; inline;
+    procedure op_DCR_H; inline;
+    procedure op_DCR_L; inline;
+    procedure op_DCR_M; inline;
+    procedure op_DCX_B; inline;
+    procedure op_DCX_D; inline;
+    procedure op_DCX_H; inline;
+    procedure op_DCX_SP; inline;
+    procedure op_DI; inline;
+    procedure op_EI; inline;
+    procedure op_HLT; inline;
+    procedure op_IN; inline;
+    procedure op_OUT; inline;
+    procedure op_INR_A; inline;
+    procedure op_INR_B; inline;
+    procedure op_INR_C; inline;
+    procedure op_INR_D; inline;
+    procedure op_INR_E; inline;
+    procedure op_INR_H; inline;
+    procedure op_INR_L; inline;
+    procedure op_INR_M; inline;
+    procedure op_INX_B; inline;
+    procedure op_INX_D; inline;
+    procedure op_INX_H; inline;
+    procedure op_INX_SP; inline;
+    procedure op_JZ; inline;
+    procedure op_JC; inline;
+    procedure op_JM; inline;
+    procedure op_JP; inline;
+    procedure op_JMP; inline;
+    procedure op_JNC; inline;
+    procedure op_JNZ; inline;
+    procedure op_JPE; inline;
+    procedure op_JPO; inline;
+    procedure op_LDA; inline;
+    procedure op_LDAX_B; inline;
+    procedure op_LDAX_D; inline;
+    procedure op_LHLD; inline;
+    procedure op_LXI_B; inline;
+    procedure op_LXI_D; inline;
+    procedure op_LXI_H; inline;
+    procedure op_LXI_SP; inline;
+    procedure op_MOV; inline;
+    procedure op_MOV_AB; inline;
+    procedure op_MOV_AC; inline;
+    procedure op_MOV_AD; inline;
+    procedure op_MOV_AE; inline;
+    procedure op_MOV_AH; inline;
+    procedure op_MOV_AL; inline;
+    procedure op_MOV_AM; inline;
+    procedure op_MOV_BA; inline;
+    procedure op_MOV_BC; inline;
+    procedure op_MOV_BD; inline;
+    procedure op_MOV_BE; inline;
+    procedure op_MOV_BH; inline;
+    procedure op_MOV_BL; inline;
+    procedure op_MOV_BM; inline;
+    procedure op_MOV_CA; inline;
+    procedure op_MOV_CB; inline;
+    procedure op_MOV_CD; inline;
+    procedure op_MOV_CE; inline;
+    procedure op_MOV_CH; inline;
+    procedure op_MOV_CL; inline;
+    procedure op_MOV_CM; inline;
+    procedure op_MOV_DA; inline;
+    procedure op_MOV_DB; inline;
+    procedure op_MOV_DC; inline;
+    procedure op_MOV_DE; inline;
+    procedure op_MOV_DH; inline;
+    procedure op_MOV_DL; inline;
+    procedure op_MOV_DM; inline;
+    procedure op_MOV_EA; inline;
+    procedure op_MOV_EB; inline;
+    procedure op_MOV_EC; inline;
+    procedure op_MOV_ED; inline;
+    procedure op_MOV_EH; inline;
+    procedure op_MOV_EL; inline;
+    procedure op_MOV_EM; inline;
+    procedure op_MOV_HA; inline;
+    procedure op_MOV_HB; inline;
+    procedure op_MOV_HC; inline;
+    procedure op_MOV_HD; inline;
+    procedure op_MOV_HE; inline;
+    procedure op_MOV_HL; inline;
+    procedure op_MOV_HM; inline;
+    procedure op_MOV_LA; inline;
+    procedure op_MOV_LB; inline;
+    procedure op_MOV_LC; inline;
+    procedure op_MOV_LD; inline;
+    procedure op_MOV_LE; inline;
+    procedure op_MOV_LH; inline;
+    procedure op_MOV_LM; inline;
+    procedure op_MOV_MA; inline;
+    procedure op_MOV_MB; inline;
+    procedure op_MOV_MC; inline;
+    procedure op_MOV_MD; inline;
+    procedure op_MOV_ME; inline;
+    procedure op_MOV_MH; inline;
+    procedure op_MOV_ML; inline;
+    procedure op_MVI_A; inline;
+    procedure op_MVI_B; inline;
+    procedure op_MVI_C; inline;
+    procedure op_MVI_D; inline;
+    procedure op_MVI_E; inline;
+    procedure op_MVI_H; inline;
+    procedure op_MVI_L; inline;
+    procedure op_MVI_Mi; inline;
+    procedure op_NOP; inline;
+    procedure op_ORA_A; inline;
+    procedure op_ORA_B; inline;
+    procedure op_ORA_C; inline;
+    procedure op_ORA_D; inline;
+    procedure op_ORA_E; inline;
+    procedure op_ORA_H; inline;
+    procedure op_ORA_L; inline;
+    procedure op_ORA_M; inline;
+    procedure op_ORI; inline;
+    procedure op_PCHL; inline;
+    procedure op_POP_B; inline;
+    procedure op_POP_D; inline;
+    procedure op_POP_H; inline;
+    procedure op_POP_PSW; inline;
+    procedure op_PUSH_B; inline;
+    procedure op_PUSH_D; inline;
+    procedure op_PUSH_H; inline;
+    procedure op_PUSH_PSW; inline;
+    procedure op_RAL; inline;
+    procedure op_RAR; inline;
+    procedure op_RC; inline;
+    procedure op_RET; inline;
+    procedure op_RLC; inline;
+    procedure op_RM; inline;
+    procedure op_RNC; inline;
+    procedure op_RNZ; inline;
+    procedure op_RP; inline;
+    procedure op_RPE; inline;
+    procedure op_RPO; inline;
+    procedure op_RRC; inline;
+    procedure op_RST_0; inline;
+    procedure op_RST_1; inline;
+    procedure op_RST_2; inline;
+    procedure op_RST_3; inline;
+    procedure op_RST_4; inline;
+    procedure op_RST_5; inline;
+    procedure op_RST_6; inline;
+    procedure op_RST_7; inline;
+    procedure op_RZ; inline;
+    procedure op_SBB_A; inline;
+    procedure op_SBB_B; inline;
+    procedure op_SBB_C; inline;
+    procedure op_SBB_D; inline;
+    procedure op_SBB_E; inline;
+    procedure op_SBB_H; inline;
+    procedure op_SBB_L; inline;
+    procedure op_SBB_M; inline;
+    procedure op_SBI; inline;
+    procedure op_SHLD; inline;
+    procedure op_SPHL; inline;
+    procedure op_STA; inline;
+    procedure op_STAX_B; inline;
+    procedure op_STAX_D; inline;
+    procedure op_STC; inline;
+    procedure op_SUB_A; inline;
+    procedure op_SUB_B; inline;
+    procedure op_SUB_C; inline;
+    procedure op_SUB_D; inline;
+    procedure op_SUB_E; inline;
+    procedure op_SUB_H; inline;
+    procedure op_SUB_L; inline;
+    procedure op_SUB_M; inline;
+    procedure op_SUI; inline;
+    procedure op_XCHG; inline;
+    procedure op_XRA_A; inline;
+    procedure op_XRA_B; inline;
+    procedure op_XRA_C; inline;
+    procedure op_XRA_D; inline;
+    procedure op_XRA_E; inline;
+    procedure op_XRA_H; inline;
+    procedure op_XRA_L; inline;
+    procedure op_XRA_M; inline;
+    procedure op_XRI; inline;
+    procedure op_XTHL; inline;
   public
-    constructor Create(allowIllegal: boolean = True);
+    constructor Create;
   public
+    function ExecuteOpcode: POpcode; override;
+    function Run(var addr: iSize16; steps: integer = -1): integer; override;
     procedure Reset(); override;
     procedure StackPush(w: iSize16);
     function StackPull: iSize16;
@@ -355,11 +357,32 @@ type
 
 implementation
 
-constructor TCPU_8080.Create(allowIllegal: boolean = True);
+constructor TCPU_8080.Create;
 begin
   inherited Create;
   SetLength(OpCodes, 256);
   {$include CPUTable_8080.inc}
+end;
+
+function TCPU_8080.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_8080.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_8080.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  nextPump: QWord;
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_8080.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 procedure TCPU_8080.Reset();
@@ -383,18 +406,18 @@ end;
 procedure TCPU_8080.StackPush(w: iSize16);
 begin
   SP := (SP - 1) and $FFFF;
-  WriteMem(SP, (w shr 8) and $FF);
+  MemWrite(SP, (w shr 8) and $FF);
   SP := (SP - 1) and $FFFF;
-  WriteMem(SP, w and $FF);
+  MemWrite(SP, w and $FF);
 end;
 
 function TCPU_8080.StackPull: iSize16;
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(SP);
+  b1 := MemRead(SP);
   SP := (SP + 1) and $FFFF;
-  b2 := ReadMem(SP);
+  b2 := MemRead(SP);
   SP := (SP + 1) and $FFFF;
   Result := b1 + b2 shl 8;
 end;
@@ -417,13 +440,13 @@ begin
       flags[i] := F[i];
     end;
     if (fillExtra) then begin
-      extras[0] := ReadMem(PC);
-      extras[1] := ReadMem((PC + 1) and $FFFF);
-      extras[2] := ReadMem((PC + 2) and $FFFF);
-      extras[3] := ReadMem(B shl 8 + C);
-      extras[4] := ReadMem(D shl 8 + E);
-      extras[5] := ReadMem(H shl 8 + L);
-      extras[6] := ReadMem(SP) + ReadMem((SP + 1) and $FFFF) shl 8;
+      extras[0] := MemRead(PC);
+      extras[1] := MemRead((PC + 1) and $FFFF);
+      extras[2] := MemRead((PC + 2) and $FFFF);
+      extras[3] := MemRead(B shl 8 + C);
+      extras[4] := MemRead(D shl 8 + E);
+      extras[5] := MemRead(H shl 8 + L);
+      extras[6] := MemRead(SP) + MemRead((SP + 1) and $FFFF) shl 8;
     end;
   end;
 end;
@@ -474,18 +497,18 @@ end;
 procedure TCPU_8080.push_PC();
 begin
   SP := (SP - 1) and $FFFF;
-  WriteMem(SP, PC shr 8);
+  MemWrite(SP, PC shr 8);
   SP := (SP - 1) and $FFFF;
-  WriteMem(SP, PC and $FF);
+  MemWrite(SP, PC and $FF);
 end;
 
 procedure TCPU_8080.pull_PC();
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(SP);
+  b1 := MemRead(SP);
   SP := (SP + 1) and $FFFF;
-  b2 := ReadMem(SP);
+  b2 := MemRead(SP);
   SP := (SP + 1) and $FFFF;
   PC := b1 + b2 shl 8;
 end;
@@ -493,12 +516,12 @@ end;
 procedure TCPU_8080.push(v: iSize8);
 begin
   SP := (SP - 1) and $FFFF;
-  WriteMem(SP, v);
+  MemWrite(SP, v);
 end;
 
 function TCPU_8080.pull(): iSize8;
 begin
-  Result := ReadMem(SP);
+  Result := MemRead(SP);
   SP := (SP + 1) and $FFFF;
 end;
 
@@ -506,9 +529,9 @@ function TCPU_8080.addr_abs(): iSize16;
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := b1 + b2 shl 8;
 end;
@@ -518,7 +541,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 procedure TCPU_8080.DoIRQ(int: integer);
@@ -526,7 +549,7 @@ begin
   if (state = wait) then begin
     state := active;
   end;
-  FIRQs[int].active := False;
+  ClearIRQ(int);
   push_PC();
   case (int) of
     0: begin
@@ -1123,7 +1146,7 @@ var
 begin
   cy := bool_bit[F[Flag_C]];
   HL := H shl 8 + L;
-  v := ReadMem(HL);
+  v := MemRead(HL);
   t := A + v + cy;
   UpdateFlag_ADD(t, A, v);
   A := t;
@@ -1217,7 +1240,7 @@ var
 begin
   // Add (HL) to A
   HL := H shl 8 + L;
-  v := ReadMem(HL);
+  v := MemRead(HL);
   t := A + v;
   UpdateFlag_ADD(t, A, v);
   A := t;
@@ -1331,8 +1354,8 @@ var
 begin
   // Increment Memory
   HL := H shl 8 + L;
-  t := (ReadMem(HL) + 1) and $FF;
-  WriteMem(HL, t);
+  t := (MemRead(HL) + 1) and $FF;
+  MemWrite(HL, t);
   UpdateFlag_INC(t);
 end;
 
@@ -1451,7 +1474,7 @@ var
   v, t: iSize8;
 begin
   HL := H shl 8 + L;
-  v := ReadMem(HL);
+  v := MemRead(HL);
   t := A - v;
   UpdateFlag_SUB(t, A, v);
   A := t;
@@ -1545,7 +1568,7 @@ var
 begin
   cy := bool_bit[F[Flag_C]];
   HL := H shl 8 + L;
-  v := ReadMem(HL);
+  v := MemRead(HL);
   t := A - v - CY;
   UpdateFlag_SUB(t, A, v);
   A := t;
@@ -1607,8 +1630,8 @@ var
 begin
   // Decrement Memmory
   HL := H shl 8 + L;
-  t := (ReadMem(HL) - 1) and $FF;
-  WriteMem(HL, t);
+  t := (MemRead(HL) - 1) and $FF;
+  MemWrite(HL, t);
   UpdateFlag_DCR(t);
 end;
 
@@ -1731,7 +1754,7 @@ var
 begin
   HL := H shl 8 + L;
   t := A;
-  v := ReadMem(HL);
+  v := MemRead(HL);
   A := A and v;
   UpdateFlag_AND(A, t, v);
 end;
@@ -1783,7 +1806,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  A := A or ReadMem(HL);
+  A := A or MemRead(HL);
   UpdateFlag_OR(A);
 end;
 
@@ -1843,7 +1866,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  A := A xor ReadMem(HL);
+  A := A xor MemRead(HL);
   UpdateFlag_OR(A);
 end;
 
@@ -1918,7 +1941,7 @@ var
   t, v: iSize8;
 begin
   HL := H shl 8 + L;
-  v := ReadMem(HL);
+  v := MemRead(HL);
   t := A - v;
   UpdateFlag_SUB(t, A, v);
 end;
@@ -1971,7 +1994,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  A := ReadMem(HL);
+  A := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_BA;
@@ -2009,7 +2032,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  B := ReadMem(HL);
+  B := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_CA;
@@ -2047,7 +2070,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  C := ReadMem(HL);
+  C := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_DA;
@@ -2085,7 +2108,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  D := ReadMem(HL);
+  D := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_EA;
@@ -2123,7 +2146,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  E := ReadMem(HL);
+  E := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_HA;
@@ -2161,7 +2184,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  H := ReadMem(HL);
+  H := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_LA;
@@ -2199,7 +2222,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  L := ReadMem(HL);
+  L := MemRead(HL);
 end;
 
 procedure TCPU_8080.op_MOV_MA;
@@ -2207,7 +2230,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, A);
+  MemWrite(HL, A);
 end;
 
 procedure TCPU_8080.op_MOV_MB;
@@ -2215,7 +2238,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, B);
+  MemWrite(HL, B);
 end;
 
 procedure TCPU_8080.op_MOV_MC;
@@ -2223,7 +2246,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, C);
+  MemWrite(HL, C);
 end;
 
 procedure TCPU_8080.op_MOV_MD;
@@ -2231,7 +2254,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, D);
+  MemWrite(HL, D);
 end;
 
 procedure TCPU_8080.op_MOV_ME;
@@ -2239,7 +2262,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, E);
+  MemWrite(HL, E);
 end;
 
 procedure TCPU_8080.op_MOV_MH;
@@ -2247,7 +2270,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, H);
+  MemWrite(HL, H);
 end;
 
 procedure TCPU_8080.op_MOV_ML;
@@ -2255,7 +2278,7 @@ var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  WriteMem(HL, L);
+  MemWrite(HL, L);
 end;
 
 procedure TCPU_8080.op_MVI_A;
@@ -2308,7 +2331,7 @@ begin
   // Write byte to memory pointed by HL
   HL := H shl 8 + L;
   b1 := imm8();
-  WriteMem(HL, b1);
+  MemWrite(HL, b1);
 end;
 
 procedure TCPU_8080.op_POP_PSW;
@@ -2472,7 +2495,7 @@ var
 begin
   // Load A with memory pointed by BC
   BC := B shl 8 + C;
-  A := ReadMem(BC);
+  A := MemRead(BC);
 end;
 
 procedure TCPU_8080.op_LDAX_D;
@@ -2481,7 +2504,7 @@ var
 begin
   // Load A with memory pointed by DE
   DE := D shl 8 + E;
-  A := ReadMem(DE);
+  A := MemRead(DE);
 end;
 
 procedure TCPU_8080.op_LHLD;
@@ -2490,8 +2513,8 @@ var
 begin
   // Load HL from immediate address
   MA := addr_abs();
-  L := ReadMem(MA);
-  H := ReadMem((MA + 1) and $FFFF);
+  L := MemRead(MA);
+  H := MemRead((MA + 1) and $FFFF);
 end;
 
 procedure TCPU_8080.op_STA;
@@ -2500,7 +2523,7 @@ var
 begin
   // Store A in memory
   MA := addr_abs();
-  WriteMem(MA, A);
+  MemWrite(MA, A);
 end;
 
 procedure TCPU_8080.op_STAX_B;
@@ -2509,7 +2532,7 @@ var
 begin
   // Store A in memory pointed by BC
   BC := B shl 8 + C;
-  WriteMem(BC, A);
+  MemWrite(BC, A);
 end;
 
 procedure TCPU_8080.op_STAX_D;
@@ -2518,7 +2541,7 @@ var
 begin
   // Store A in memory pointed by DE
   DE := D shl 8 + E;
-  WriteMem(DE, A);
+  MemWrite(DE, A);
 end;
 
 procedure TCPU_8080.op_SHLD;
@@ -2527,8 +2550,8 @@ var
 begin
   // Write HL in memory
   MA := addr_abs();
-  WriteMem(MA, L);
-  WriteMem((MA + 1) and $FFFF, H);
+  MemWrite(MA, L);
+  MemWrite((MA + 1) and $FFFF, H);
 end;
 
 procedure TCPU_8080.op_XCHG;
@@ -2558,12 +2581,12 @@ var
   b1: iSize8;
   b2: iSize8;
 begin
-  b1 := ReadMem(SP);
+  b1 := MemRead(SP);
   SP := (SP + 1) and $FFFF;
-  b2 := ReadMem(SP);
-  WriteMem(SP, H);
+  b2 := MemRead(SP);
+  MemWrite(SP, H);
   SP := (SP - 1) and $FFFF;
-  WriteMem(SP, L);
+  MemWrite(SP, L);
   L := b1;
   H := b2;
 end;

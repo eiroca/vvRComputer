@@ -28,56 +28,92 @@ type
 
   TCPU_65C02 = class(TCPU_6502)
   protected
+    constructor CreateBase;
     function addr_abs_idx_ind(const idx: iSize8): iSize16; inline;
     function data_abs_idx_ind(const idx: iSize8): iSize16; inline;
     function addr_dp_ind(): iSize16; inline;
     function data_dp_ind(): iSize8; inline;
   protected // 65C02 base opcodes
-    procedure op_ADC_dp_ind;
-    procedure op_AND_dp_ind;
-    procedure op_BIT_abs_idX;
-    procedure op_BIT_dp_idX;
-    procedure op_BIT_imm;
-    procedure op_BRA_rel8;
-    procedure op_CMP_dp_ind;
-    procedure op_DEC_A;
-    procedure op_EOR_dp_ind;
-    procedure op_INC_A;
-    procedure op_JMP_abs_ind_c;
-    procedure op_JMP_abs_idX_ind;
-    procedure op_JSR_abs_idX_ind;
-    procedure op_LDA_dp_ind;
-    procedure op_LSR_dp_idX;
-    procedure op_ORA_dp_ind;
-    procedure op_PHX;
-    procedure op_PHY;
-    procedure op_PLX;
-    procedure op_PLY;
-    procedure op_SBC_dp_ind;
-    procedure op_STA_dp_ind;
-    procedure op_STZ_abs;
-    procedure op_STZ_abs_idX;
-    procedure op_STZ_dp;
-    procedure op_STZ_dp_idX;
-    procedure op_TRB_abs;
-    procedure op_TRB_dp;
-    procedure op_TSB_abs;
-    procedure op_TSB_dp;
+    procedure op_ADC_dp_ind; inline;
+    procedure op_AND_dp_ind; inline;
+    procedure op_BIT_abs_idX; inline;
+    procedure op_BIT_dp_idX; inline;
+    procedure op_BIT_imm; inline;
+    procedure op_BRA_rel8; inline;
+    procedure op_CMP_dp_ind; inline;
+    procedure op_DEC_A; inline;
+    procedure op_EOR_dp_ind; inline;
+    procedure op_INC_A; inline;
+    procedure op_JMP_abs_ind_c; inline;
+    procedure op_JMP_abs_idX_ind; inline;
+    procedure op_JSR_abs_idX_ind; inline;
+    procedure op_LDA_dp_ind; inline;
+    procedure op_LSR_dp_idX; inline;
+    procedure op_ORA_dp_ind; inline;
+    procedure op_PHX; inline;
+    procedure op_PHY; inline;
+    procedure op_PLX; inline;
+    procedure op_PLY; inline;
+    procedure op_SBC_dp_ind; inline;
+    procedure op_STA_dp_ind; inline;
+    procedure op_STZ_abs; inline;
+    procedure op_STZ_abs_idX; inline;
+    procedure op_STZ_dp; inline;
+    procedure op_STZ_dp_idX; inline;
+    procedure op_TRB_abs; inline;
+    procedure op_TRB_dp; inline;
+    procedure op_TSB_abs; inline;
+    procedure op_TSB_dp; inline;
+  protected // WDC 65C02 opcodes
+    procedure op_STP; inline;
+    procedure op_WAI; inline;
   private
     procedure InitNOP();
     procedure Init65C02();
+    procedure Init65C02WDC();
   public
     constructor Create;
+    function ExecuteOpcode: POpcode; override;
+    function Run(var addr: iSize16; steps: integer = -1): integer; override;
   end;
 
 implementation
+
+constructor TCPU_65C02.CreateBase;
+begin
+  inherited Create;
+  InitNOP();
+  Init65C02();
+end;
 
 constructor TCPU_65C02.Create;
 begin
   inherited Create;
   InitNOP();
   Init65C02();
+  Init65C02WDC();
   Reset;
+end;
+
+function TCPU_65C02.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_65C02.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_65C02.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  nextPump: QWord;
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_65C02.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 procedure TCPU_65C02.InitNOP();
@@ -104,17 +140,32 @@ begin
   {$include CPUTable_65C02.inc}
 end;
 
+procedure TCPU_65C02.Init65C02WDC();
+begin
+  {$include CPUTable_65C02W.inc}
+end;
+
+procedure TCPU_65C02.op_STP;
+begin
+  state := stop;
+end;
+
+procedure TCPU_65C02.op_WAI;
+begin
+  state := wait;
+end;
+
 function TCPU_65C02.addr_abs_idx_ind(const idx: iSize8): iSize16;
 var
   b1, b2: iSize8;
   addr: iSize16;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   addr := (b1 + b2 shl 8 + idx) and $FFFF;
-  Result := ReadMem(addr) + ReadMem((addr + 1) and $FFFF) shl 8;
+  Result := MemRead(addr) + MemRead((addr + 1) and $FFFF) shl 8;
 end;
 
 { TCPU_65C02 }
@@ -125,7 +176,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx_ind(idx);
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_65C02.addr_dp_ind(): iSize16;
@@ -133,11 +184,11 @@ var
   b1: iSize8;
   add1, add2: iSize16;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   add1 := DP_Base + b1;
   add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
-  Result := ReadMem(add1) + ReadMem(add2) shl 8;
+  Result := MemRead(add1) + MemRead(add2) shl 8;
 end;
 
 function TCPU_65C02.data_dp_ind(): iSize8;
@@ -145,7 +196,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_ind();
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 procedure TCPU_65C02.op_ADC_dp_ind;
@@ -278,7 +329,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_ind();
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_65C02.op_STZ_abs;
@@ -286,7 +337,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  WriteMem(addr, Z);
+  MemWrite(addr, Z);
 end;
 
 procedure TCPU_65C02.op_STZ_abs_idX;
@@ -294,7 +345,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  WriteMem(addr, Z);
+  MemWrite(addr, Z);
 end;
 
 procedure TCPU_65C02.op_STZ_dp;
@@ -302,7 +353,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  WriteMem(addr, Z);
+  MemWrite(addr, Z);
 end;
 
 procedure TCPU_65C02.op_STZ_dp_idX;
@@ -310,7 +361,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  WriteMem(addr, Z);
+  MemWrite(addr, Z);
 end;
 
 procedure TCPU_65C02.op_TRB_abs;
@@ -319,10 +370,10 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   F[Flag_Z] := (v and A) = 0;
   v := v and (not A);
-  WriteMem(addr, v);
+  MemWrite(addr, v);
 end;
 
 procedure TCPU_65C02.op_TRB_dp;
@@ -331,10 +382,10 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   F[Flag_Z] := (v and A) = 0;
   v := v and (not A);
-  WriteMem(addr, v);
+  MemWrite(addr, v);
 end;
 
 procedure TCPU_65C02.op_TSB_abs;
@@ -343,10 +394,10 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   F[Flag_Z] := (v and A) = 0;
   v := v or A;
-  WriteMem(addr, v);
+  MemWrite(addr, v);
 end;
 
 procedure TCPU_65C02.op_TSB_dp;
@@ -355,10 +406,10 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   F[Flag_Z] := (v and A) = 0;
   v := v or A;
-  WriteMem(addr, v);
+  MemWrite(addr, v);
 end;
 
 
@@ -368,9 +419,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_LSR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_65C02.op_PHX;

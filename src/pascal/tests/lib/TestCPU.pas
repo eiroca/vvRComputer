@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_6502, uCPU_65C02W, uMisc, uDeviceMMU, uSupport;
+  uCPU, uCPU_6502, uCPU_65C02, uMisc, uDeviceMMU, uSupport;
 
 type
 
@@ -29,7 +29,6 @@ type
     fCPU: TCPU_6502;
     fMem: TMemory64K;
     fTrace: TTraceCapture;
-    fHook: TTestOpcodeHook;
     procedure RunAt(const addr: word; const steps: integer);
   protected
     procedure SetUp; override;
@@ -39,12 +38,50 @@ type
     procedure TestRunStepLimit;
     procedure TestDisassemble;
     procedure TestCreateTrace;
-    procedure TestReplaceOpcode;
-    procedure TestStepStateAndIRQStatus;
+    procedure TestRunTraceOff;
+    procedure TestWaitStateAndIRQStatus;
     procedure TestSoftResetVector;
+    procedure TestRunBreakPoint;
+    procedure TestSortedBreakPoints;
+    procedure TestDuplicateBreakPointsBlocked;
+    procedure TestRunCodeHookContinue;
+    procedure TestRunCodeHookStop;
+    procedure TestRunDebugCodeHook;
+    procedure TestSortedCodeHooks;
+    procedure TestManyCodeHooks;
+    procedure TestDuplicateCodeHooksBlocked;
   end;
 
 implementation
+
+type
+  TTestBreakPointHook = class
+  public
+    Hits: integer;
+    Stop: boolean;
+    function Hit(): boolean;
+  end;
+
+  TTestCodeHook = class
+  public
+    Hits: integer;
+    NewOpcode: iSize8;
+    Continue: boolean;
+    function Hit(var opcode: iSize8): boolean;
+  end;
+
+function TTestBreakPointHook.Hit(): boolean;
+begin
+  Inc(Hits);
+  Result := Stop;
+end;
+
+function TTestCodeHook.Hit(var opcode: iSize8): boolean;
+begin
+  Inc(Hits);
+  opcode := NewOpcode;
+  Result := Continue;
+end;
 
 procedure TTestCPU.SetUp;
 begin
@@ -52,8 +89,7 @@ begin
   fMem := TMemory64K.Create;
   fMem.Clear;
   fTrace := TTraceCapture.Create;
-  fHook := TTestOpcodeHook.Create;
-  fCPU := TCPU_65C02W.Create;
+  fCPU := TCPU_65C02.Create;
   fCPU.ReadMem := @fMem.ReadMem;
   fCPU.WriteMem := @fMem.WriteMem;
 end;
@@ -61,7 +97,6 @@ end;
 procedure TTestCPU.TearDown;
 begin
   FreeAndNil(fCPU);
-  FreeAndNil(fHook);
   FreeAndNil(fTrace);
   FreeAndNil(fMem);
   inherited;
@@ -69,12 +104,10 @@ end;
 
 procedure TTestCPU.RunAt(const addr: word; const steps: integer);
 var
-  i: integer;
+  curAddr: iSize16;
 begin
-  fCPU.rPC := addr;
-  for i := 1 to steps do begin
-    fCPU.Step();
-  end;
+  curAddr := addr;
+  fCPU.Run(curAddr, steps);
 end;
 
 procedure TTestCPU.TestRunUntilStop;
@@ -166,11 +199,12 @@ end;
 procedure TTestCPU.TestCreateTrace;
 var
   s: string;
+  addr: iSize16;
 begin
   // LDA #$42
   fMem.LoadBytes($0200, [$A9, $42]);
-  fCPU.OnTrace := @fTrace.Handle;
-  RunAt($0200, 1);
+  addr := $0200;
+  fCPU.RunDebug(addr, 1, @fTrace.Handle);
   AssertEquals('trace callback count', 1, fTrace.Count);
   AssertNotNull('trace instr', fTrace.Last.instr);
   s := CreateTrace(fCPU.Info, fTrace.Last, @fMem.ReadMem);
@@ -181,31 +215,27 @@ begin
   AssertTrue('trace flags', Pos('Flags:', s) > 0);
 end;
 
-procedure TTestCPU.TestReplaceOpcode;
+procedure TTestCPU.TestRunTraceOff;
 var
-  oldCode: OpCodeCall;
+  addr: iSize16;
 begin
   fMem.LoadBytes($0200, [$EA]); // NOP
-  oldCode := fCPU.ReplaceOpCode($EA, @fHook.Execute);
-  AssertTrue('old opcode handler', Assigned(oldCode));
-  RunAt($0200, 1);
-  AssertEquals('hook called', 1, fHook.Count);
-  AssertEquals('PC advanced', $0201, fCPU.rPC);
-
-  fCPU.ReplaceOpCode($EA, oldCode);
-  RunAt($0201, 1);
-  AssertEquals('hook not called after restore', 1, fHook.Count);
+  fCPU.OnTrace := @fTrace.Handle;
+  addr := $0200;
+  AssertEquals('trace-off steps', 1, fCPU.Run(addr, 1));
+  AssertEquals('trace-off ignores callback', 0, fTrace.Count);
+  AssertEquals('trace-off PC', $0201, addr);
 end;
 
-procedure TTestCPU.TestStepStateAndIRQStatus;
+procedure TTestCPU.TestWaitStateAndIRQStatus;
 var
   status: RCPUStatus;
+  addr: iSize16;
 begin
-  fMem.LoadBytes($0200, [$EA]); // NOP
-  fCPU.State := wait;
-  fCPU.rPC := $0200;
-  fCPU.Step();
-  AssertEquals('wait state preserves PC', $0200, fCPU.rPC);
+  fMem.LoadBytes($0200, [$CB, $EA]); // WAI; NOP
+  addr := $0200;
+  fCPU.Run(addr, 2);
+  AssertEquals('wait state preserves PC', $0201, addr);
   AssertEquals('wait state preserved', Ord(ECPUState.wait), Ord(fCPU.State));
 
   fCPU.State := active;
@@ -226,6 +256,270 @@ begin
   AssertEquals('soft reset SP', $FD, fCPU.Status.regs[3]);
   AssertEquals('soft reset pushed PCH', $02, fMem.GetByte($0100));
   AssertEquals('soft reset pushed PCL', $00, fMem.GetByte($01FF));
+end;
+
+procedure TTestCPU.TestRunBreakPoint;
+var
+  addr: iSize16;
+  steps: integer;
+  hook: TTestBreakPointHook;
+begin
+  // NOP; NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA, $EA]);
+  hook := TTestBreakPointHook.Create;
+  try
+    hook.Stop := True;
+    fCPU.AddBreakPoint($0201, @hook.Hit);
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('breakpoint hits', 1, hook.Hits);
+    AssertEquals('breakpoint steps', 2, steps);
+    AssertEquals('breakpoint stops at address', $0201, addr);
+  finally
+    fCPU.ClearBreakPoints();
+    hook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestSortedBreakPoints;
+var
+  addr: iSize16;
+  steps: integer;
+  highHook, lowHook: TTestBreakPointHook;
+begin
+  // NOP; NOP; NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA, $EA, $EA]);
+  highHook := TTestBreakPointHook.Create;
+  lowHook := TTestBreakPointHook.Create;
+  try
+    highHook.Stop := True;
+    lowHook.Stop := False;
+    // Add out of order to verify the sorted list lookup.
+    fCPU.AddBreakPoint($0203, @highHook.Hit);
+    fCPU.AddBreakPoint($0201, @lowHook.Hit);
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('sorted breakpoint high hits', 1, highHook.Hits);
+    AssertEquals('sorted breakpoint low hits', 1, lowHook.Hits);
+    AssertEquals('sorted breakpoint steps', 4, steps);
+    AssertEquals('sorted breakpoint PC', $0203, addr);
+  finally
+    fCPU.ClearBreakPoints();
+    highHook.Free;
+    lowHook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestDuplicateBreakPointsBlocked;
+var
+  first: TBreakPoint;
+  second: TBreakPoint;
+  firstHook, secondHook: TTestBreakPointHook;
+  addr: iSize16;
+  steps: integer;
+begin
+  // NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA]);
+  firstHook := TTestBreakPointHook.Create;
+  secondHook := TTestBreakPointHook.Create;
+  try
+    firstHook.Stop := True;
+    secondHook.Stop := True;
+    first := fCPU.AddBreakPoint($0201, @firstHook.Hit);
+    second := fCPU.AddBreakPoint($0201, @secondHook.Hit);
+    AssertNotNull('first breakpoint added', first);
+    AssertNull('duplicate breakpoint blocked', second);
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('duplicate breakpoint first hit', 1, firstHook.Hits);
+    AssertEquals('duplicate breakpoint second ignored', 0, secondHook.Hits);
+    AssertEquals('duplicate breakpoint steps', 2, steps);
+    AssertEquals('duplicate breakpoint PC', $0201, addr);
+  finally
+    fCPU.ClearBreakPoints();
+    firstHook.Free;
+    secondHook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestRunCodeHookContinue;
+var
+  addr: iSize16;
+  steps: integer;
+  hook: TTestCodeHook;
+begin
+  // NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA]);
+  hook := TTestCodeHook.Create;
+  try
+    hook.NewOpcode := $DB; // Replace NOP with STP
+    hook.Continue := True;
+    fCPU.AddCodeHook($0200, @hook.Hit);
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('codehook hits', 1, hook.Hits);
+    AssertEquals('codehook continue steps', 1, steps);
+    AssertEquals('codehook continue PC', $0201, addr);
+    AssertEquals('codehook continue stop state', Ord(ECPUState.stop), Ord(fCPU.State));
+
+    fCPU.ClearCodeHooks();
+    addr := $0200;
+    steps := fCPU.Run(addr, 1);
+    AssertEquals('codehook cleared hits', 1, hook.Hits);
+    AssertEquals('codehook cleared steps', 1, steps);
+    AssertEquals('codehook cleared PC', $0201, addr);
+  finally
+    fCPU.ClearCodeHooks();
+    hook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestRunCodeHookStop;
+var
+  addr: iSize16;
+  steps: integer;
+  hook: TTestCodeHook;
+begin
+  // NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA]);
+  hook := TTestCodeHook.Create;
+  try
+    hook.NewOpcode := $DB; // Modified opcode must not execute when stopped
+    hook.Continue := False;
+    fCPU.AddCodeHook($0200, @hook.Hit);
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('codehook stop hits', 1, hook.Hits);
+    AssertEquals('codehook stop steps', 1, steps);
+    AssertEquals('codehook stop PC', $0200, addr);
+    AssertEquals('codehook stop state', Ord(ECPUState.active), Ord(fCPU.State));
+  finally
+    fCPU.ClearCodeHooks();
+    hook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestRunDebugCodeHook;
+var
+  addr: iSize16;
+  steps: integer;
+  hook: TTestCodeHook;
+begin
+  // NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA]);
+  hook := TTestCodeHook.Create;
+  try
+    hook.NewOpcode := $DB; // Replace NOP with STP
+    hook.Continue := True;
+    fCPU.AddCodeHook($0200, @hook.Hit);
+    addr := $0200;
+    steps := fCPU.RunDebug(addr, 10);
+    AssertEquals('runDebug codehook hits', 1, hook.Hits);
+    AssertEquals('runDebug codehook steps', 1, steps);
+    AssertEquals('runDebug codehook PC', $0201, addr);
+    AssertEquals('runDebug codehook stop state', Ord(ECPUState.stop), Ord(fCPU.State));
+  finally
+    fCPU.ClearCodeHooks();
+    hook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestSortedCodeHooks;
+var
+  addr: iSize16;
+  steps: integer;
+  highHook, lowHook: TTestCodeHook;
+begin
+  // NOP; NOP; NOP
+  fMem.LoadBytes($0200, [$EA, $EA, $EA]);
+  highHook := TTestCodeHook.Create;
+  lowHook := TTestCodeHook.Create;
+  try
+    highHook.NewOpcode := $EA;
+    highHook.Continue := False;
+    lowHook.NewOpcode := $EA;
+    lowHook.Continue := True;
+    // Add out of order to verify the sorted list lookup.
+    fCPU.AddCodeHook($0201, @highHook.Hit);
+    fCPU.AddCodeHook($0200, @lowHook.Hit);
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('sorted codehook low hits', 1, lowHook.Hits);
+    AssertEquals('sorted codehook high hits', 1, highHook.Hits);
+    AssertEquals('sorted codehook steps', 2, steps);
+    AssertEquals('sorted codehook PC', $0201, addr);
+  finally
+    fCPU.ClearCodeHooks();
+    highHook.Free;
+    lowHook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestManyCodeHooks;
+var
+  addr: iSize16;
+  steps, i: integer;
+  hooks: array[0..4] of TTestCodeHook;
+begin
+  // Five NOPs exercise sorted insertion and binary-search lookup.
+  fMem.LoadBytes($0200, [$EA, $EA, $EA, $EA, $EA]);
+  for i := 0 to High(hooks) do begin
+    hooks[i] := TTestCodeHook.Create;
+    hooks[i].NewOpcode := $EA;
+    hooks[i].Continue := True;
+  end;
+  hooks[High(hooks)].Continue := False;
+  try
+    for i := High(hooks) downto 0 do begin
+      fCPU.AddCodeHook($0200 + i, @hooks[i].Hit);
+    end;
+    addr := $0200;
+    steps := fCPU.Run(addr, 10);
+    AssertEquals('many codehooks steps', 5, steps);
+    AssertEquals('many codehooks PC', $0204, addr);
+    for i := 0 to High(hooks) do begin
+      AssertEquals('many codehooks hits ' + IntToStr(i), 1, hooks[i].Hits);
+    end;
+  finally
+    fCPU.ClearCodeHooks();
+    for i := 0 to High(hooks) do begin
+      hooks[i].Free;
+    end;
+  end;
+end;
+
+procedure TTestCPU.TestDuplicateCodeHooksBlocked;
+var
+  first: TCodeHook;
+  second: TCodeHook;
+  firstHook, secondHook: TTestCodeHook;
+  addr: iSize16;
+  steps: integer;
+begin
+  // NOP
+  fMem.LoadBytes($0200, [$EA]);
+  firstHook := TTestCodeHook.Create;
+  secondHook := TTestCodeHook.Create;
+  try
+    firstHook.NewOpcode := $EA;
+    firstHook.Continue := True;
+    secondHook.NewOpcode := $EA;
+    secondHook.Continue := True;
+    first := fCPU.AddCodeHook($0200, @firstHook.Hit);
+    second := fCPU.AddCodeHook($0200, @secondHook.Hit);
+    AssertNotNull('first codehook added', first);
+    AssertNull('duplicate codehook blocked', second);
+    addr := $0200;
+    steps := fCPU.Run(addr, 1);
+    AssertEquals('duplicate codehook first hit', 1, firstHook.Hits);
+    AssertEquals('duplicate codehook second ignored', 0, secondHook.Hits);
+    AssertEquals('duplicate codehook steps', 1, steps);
+    AssertEquals('duplicate codehook PC', $0201, addr);
+  finally
+    fCPU.ClearCodeHooks();
+    firstHook.Free;
+    secondHook.Free;
+  end;
 end;
 
 initialization

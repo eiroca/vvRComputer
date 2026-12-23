@@ -421,9 +421,9 @@ end;
 
 procedure TTestDevice.TestMMU64KMemory;
 var
-  mmu: TMMUUnit;
+  mmu: TMMUSimpleUnit;
 begin
-  mmu := TMMUUnit.Create;
+  mmu := TMMUSimpleUnit.Create;
   mmu.FreeOnTerminate := False;
   mmu.Start;
   try

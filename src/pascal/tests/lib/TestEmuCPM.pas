@@ -34,6 +34,7 @@ type
     procedure TestStringTerminalOutput;
     procedure TestStringTerminalCursorAndScreenWidth;
     procedure TestToolkitCPMConsoleCalls;
+    procedure TestToolkitCPMResetHook;
   end;
 
 implementation
@@ -142,6 +143,26 @@ begin
     AssertEquals('CPM string output line', 'Hi', term.screen[1]);
   finally
     // toolkit owns the ITerminal reference; TStringTerminal is freed on release.
+    toolkit.Free;
+  end;
+end;
+
+procedure TTestEmuCPM.TestToolkitCPMResetHook;
+var
+  term: TStringTerminal;
+  toolkit: TToolkitCPM;
+  addr: iSize16;
+begin
+  term := TStringTerminal.Create(nil);
+  toolkit := TToolkitCPM.Create(fCPU, term);
+  try
+    // JMP $0000; the reset hook turns the byte at $0000 into HLT.
+    fMem.LoadBytes($0100, [$C3, $00, $00]);
+    addr := $0100;
+    fCPU.Run(addr, 10);
+    AssertEquals('CPM reset hook stops', Ord(ECPUState.stop), Ord(fCPU.State));
+    AssertEquals('CPM reset hook PC', $0000, addr);
+  finally
     toolkit.Free;
   end;
 end;

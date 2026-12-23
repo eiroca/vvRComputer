@@ -33,51 +33,74 @@ type
     procedure int_BBR(const t: iSize8); inline;
     procedure int_BBS(const t: iSize8); inline;
   protected // Rockwell 65C02 base opcodes
-    procedure op_BBR0_dp_rel8;
-    procedure op_BBR1_dp_rel8;
-    procedure op_BBR2_dp_rel8;
-    procedure op_BBR3_dp_rel8;
-    procedure op_BBR4_dp_rel8;
-    procedure op_BBR5_dp_rel8;
-    procedure op_BBR6_dp_rel8;
-    procedure op_BBR7_dp_rel8;
-    procedure op_BBS0_dp_rel8;
-    procedure op_BBS1_dp_rel8;
-    procedure op_BBS2_dp_rel8;
-    procedure op_BBS3_dp_rel8;
-    procedure op_BBS4_dp_rel8;
-    procedure op_BBS5_dp_rel8;
-    procedure op_BBS6_dp_rel8;
-    procedure op_BBS7_dp_rel8;
-    procedure op_RMB0_dp;
-    procedure op_RMB1_dp;
-    procedure op_RMB2_dp;
-    procedure op_RMB3_dp;
-    procedure op_RMB4_dp;
-    procedure op_RMB5_dp;
-    procedure op_RMB6_dp;
-    procedure op_RMB7_dp;
-    procedure op_SMB0_dp;
-    procedure op_SMB1_dp;
-    procedure op_SMB2_dp;
-    procedure op_SMB3_dp;
-    procedure op_SMB4_dp;
-    procedure op_SMB5_dp;
-    procedure op_SMB6_dp;
-    procedure op_SMB7_dp;
+    procedure op_BBR0_dp_rel8; inline;
+    procedure op_BBR1_dp_rel8; inline;
+    procedure op_BBR2_dp_rel8; inline;
+    procedure op_BBR3_dp_rel8; inline;
+    procedure op_BBR4_dp_rel8; inline;
+    procedure op_BBR5_dp_rel8; inline;
+    procedure op_BBR6_dp_rel8; inline;
+    procedure op_BBR7_dp_rel8; inline;
+    procedure op_BBS0_dp_rel8; inline;
+    procedure op_BBS1_dp_rel8; inline;
+    procedure op_BBS2_dp_rel8; inline;
+    procedure op_BBS3_dp_rel8; inline;
+    procedure op_BBS4_dp_rel8; inline;
+    procedure op_BBS5_dp_rel8; inline;
+    procedure op_BBS6_dp_rel8; inline;
+    procedure op_BBS7_dp_rel8; inline;
+    procedure op_RMB0_dp; inline;
+    procedure op_RMB1_dp; inline;
+    procedure op_RMB2_dp; inline;
+    procedure op_RMB3_dp; inline;
+    procedure op_RMB4_dp; inline;
+    procedure op_RMB5_dp; inline;
+    procedure op_RMB6_dp; inline;
+    procedure op_RMB7_dp; inline;
+    procedure op_SMB0_dp; inline;
+    procedure op_SMB1_dp; inline;
+    procedure op_SMB2_dp; inline;
+    procedure op_SMB3_dp; inline;
+    procedure op_SMB4_dp; inline;
+    procedure op_SMB5_dp; inline;
+    procedure op_SMB6_dp; inline;
+    procedure op_SMB7_dp; inline;
   private
     procedure Init65C02Rockwell();
   public
     constructor Create;
+    function ExecuteOpcode: POpcode; override;
+    function Run(var addr: iSize16; steps: integer = -1): integer; override;
   end;
 
 implementation
 
 constructor TCPU_65C02R.Create;
 begin
-  inherited Create;
+  inherited CreateBase;
   Init65C02Rockwell();
   Reset;
+end;
+
+function TCPU_65C02R.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_65C02R.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_65C02R.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  nextPump: QWord;
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_65C02R.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 procedure TCPU_65C02R.Init65C02Rockwell();
@@ -91,9 +114,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   v := v or t;
-  WriteMem(addr, v);
+  MemWrite(addr, v);
 end;
 
 procedure TCPU_65C02R.int_RMB(const t: iSize8);
@@ -102,9 +125,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   v := v and (not t);
-  WriteMem(addr, v);
+  MemWrite(addr, v);
 end;
 
 procedure TCPU_65C02R.int_BBR(const t: iSize8);
@@ -112,11 +135,11 @@ var
   dp, rel: iSize8;
   v: iSize8;
 begin
-  dp := ReadMem(PC);
+  dp := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  rel := int8(ReadMem(PC));
+  rel := int8(MemRead(PC));
   PC := (PC + 1) and $FFFF;
-  v := ReadMem(dp);
+  v := MemRead(dp);
   if (v and t) = 0 then begin
     PC := (PC + rel) and $FFFF;
   end;
@@ -127,11 +150,11 @@ var
   dp, rel: iSize8;
   v: iSize8;
 begin
-  dp := ReadMem(PC);
+  dp := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  rel := int8(ReadMem(PC));
+  rel := int8(MemRead(PC));
   PC := (PC + 1) and $FFFF;
-  v := ReadMem(dp);
+  v := MemRead(dp);
   if (v and t) <> 0 then begin
     PC := (PC + rel) and $FFFF;
   end;

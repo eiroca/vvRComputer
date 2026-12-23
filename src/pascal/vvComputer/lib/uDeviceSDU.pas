@@ -24,6 +24,7 @@ uses
 
 const
   DU_SDU_Generic: DeviceSubType = 0;
+
   SDUSubTypeName: array[0..0] of string = ('Generic');
 
 type

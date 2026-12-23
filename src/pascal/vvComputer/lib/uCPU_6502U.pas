@@ -31,6 +31,8 @@ type
     procedure Init6502Undoc();
   public
     constructor Create;
+    function ExecuteOpcode: POpcode; override;
+    function Run(var addr: iSize16; steps: integer = -1): integer; override;
   end;
 
 implementation
@@ -40,6 +42,27 @@ begin
   inherited Create;
   Init6502Undoc();
   Reset;
+end;
+
+function TCPU_6502U.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_6502U.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_6502U.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  nextPump: QWord;
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_6502U.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 procedure TCPU_6502U.Init6502Undoc();

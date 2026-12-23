@@ -105,17 +105,19 @@ type
   TMMUUnit = class(TDevice)
   protected
     regs: array[RegisterNum] of RegisterValue;
-    FMemory: TMemory64K;
+    FPageTable: TMemoryPageMap;
+    function GetPageTable: PMemoryPageMap;
   public
     constructor Create;
-    destructor Destroy; override;
     procedure DoTask; override;
+  public
+    property PageTable: PMemoryPageMap read GetPageTable;
   public
     function LoadBIN(const filename: string; addr: integer): boolean;
     function LoadPRG(const filename: string): integer;
   public
-    function readMemory(const address: AddressRange): byte; virtual;
-    procedure writeMemory(const address: AddressRange; const v: byte); virtual;
+    function readMemory(const address: AddressRange): byte; virtual; abstract;
+    procedure writeMemory(const address: AddressRange; const v: byte); virtual; abstract;
     function readMappedMemory(const address: AddressRange): byte; virtual;
     procedure writeMappedMemory(const address: AddressRange; const v: byte); virtual;
     procedure CopyBlock(const srcBank, dstBank: BlockRange); virtual;
@@ -127,6 +129,19 @@ type
     procedure RegisterWrite(const reg: RegisterNum; const p: RegisterValue); virtual;
     function RegisterRead(const reg: RegisterNum): RegisterValue; virtual;
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
+  end;
+
+  { TMMUSimpleUnit }
+
+  TMMUSimpleUnit = class(TMMUUnit)
+  protected
+    FMemory: TMemory64K;
+  public
+    constructor Create;
+    destructor Destroy; override;
+  public
+    function readMemory(const address: AddressRange): byte; override;
+    procedure writeMemory(const address: AddressRange; const v: byte); override;
   end;
 
   { TBankedMMUUnit }
@@ -150,6 +165,8 @@ type
     function getBlock(id: BlockRange; createIsMissing: boolean): TBlock;
     procedure writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte); inline;
     function readMemory(const block: BlockRange; const offset: DataBlockRange): byte; inline;
+    procedure UpdatePagePtr(const page: NumBank);
+    procedure RefreshPageTable;
     procedure CopyBlock(const srcBank, dstBank: BlockRange); override;
     procedure ResetBanks; override;
     procedure SetPage(const page: NumBank; const bank: BlockRange); override;
@@ -283,7 +300,7 @@ end;
 constructor TMMUUnit.Create;
 begin
   inherited Create;
-  FMemory := TMemory64K.Create;
+  FillChar(FPageTable, SizeOf(FPageTable), 0);
   FillByte(regs, SizeOf(regs), 0);
   devDef.regRead := @RegisterRead;
   devDef.regWrite := @RegisterWrite;
@@ -297,12 +314,6 @@ begin
     p2 := 0;
     p3 := 0;
   end;
-end;
-
-destructor TMMUUnit.Destroy;
-begin
-  FreeAndNil(FMemory);
-  inherited Destroy;
 end;
 
 procedure TMMUUnit.DoTask;
@@ -338,14 +349,9 @@ begin
   end;
 end;
 
-function TMMUUnit.readMemory(const address: AddressRange): byte;
+function TMMUUnit.GetPageTable: PMemoryPageMap;
 begin
-  Result := FMemory.ReadMem(address and $FFFF);
-end;
-
-procedure TMMUUnit.writeMemory(const address: AddressRange; const v: byte);
-begin
-  FMemory.WriteMem(address and $FFFF, v);
+  Result := @FPageTable;
 end;
 
 procedure TMMUUnit.Interrupt(const id: InterruptNum);
@@ -414,6 +420,35 @@ begin
   Result := 0;
 end;
 
+{ TMMUSimpleUnit }
+
+constructor TMMUSimpleUnit.Create;
+var
+  i: integer;
+begin
+  inherited Create;
+  FMemory := TMemory64K.Create;
+  for i := 0 to 15 do begin
+    FPageTable[i] := @FMemory.Data[i * 4096];
+  end;
+end;
+
+destructor TMMUSimpleUnit.Destroy;
+begin
+  FreeAndNil(FMemory);
+  inherited Destroy;
+end;
+
+function TMMUSimpleUnit.readMemory(const address: AddressRange): byte;
+begin
+  Result := FMemory.ReadMem(address and $FFFF);
+end;
+
+procedure TMMUSimpleUnit.writeMemory(const address: AddressRange; const v: byte);
+begin
+  FMemory.WriteMem(address and $FFFF, v);
+end;
+
 { TBankedMMUUnit }
 
 constructor TBankedMMUUnit.Create(aHub: TDeviceHub);
@@ -421,6 +456,7 @@ var
   i: integer;
 begin
   inherited Create;
+  FillChar(banks, SizeOf(banks), 0);
   blocks := TAvgLvlTree.Create(@BlockSorter);
   // Create RAM blocks
   for i := 0 to 23 do begin
@@ -434,6 +470,7 @@ begin
     cache[i] := getBlock(i, True);
     banks[i] := i;
   end;
+  RefreshPageTable();
   with devDef.conf do begin
     devID := DU_MMU;
     devSubType := DU_MMU_Banked;
@@ -499,6 +536,7 @@ end;
 function TBankedMMUUnit.createBlock(id: BlockRange; Clear: boolean): TBlock;
 var
   b: TBlock;
+  i: integer;
 begin
   b := TBlock.Create;
   b.id := id;
@@ -507,7 +545,34 @@ begin
     FillByte(b.Data, sizeOf(b.Data), 0);
   end;
   blocks.Add(b);
+  for i := 0 to 15 do begin
+    if banks[i] = id then begin
+      UpdatePagePtr(i);
+    end;
+  end;
   Result := b;
+end;
+
+procedure TBankedMMUUnit.UpdatePagePtr(const page: NumBank);
+var
+  b: TBlock;
+begin
+  b := getBlock(banks[page], False);
+  if b <> nil then begin
+    FPageTable[page] := @b.Data[0];
+  end
+  else begin
+    FPageTable[page] := nil;
+  end;
+end;
+
+procedure TBankedMMUUnit.RefreshPageTable();
+var
+  page: NumBank;
+begin
+  for page := 0 to 15 do begin
+    UpdatePagePtr(page);
+  end;
 end;
 
 function TBankedMMUUnit.getBlock(id: BlockRange; createIsMissing: boolean): TBlock;
@@ -579,22 +644,25 @@ end;
 
 function TBankedMMUUnit.readMappedMemory(const address: AddressRange): byte;
 var
-  page: integer;
-  offset: DataBlockRange;
+  p: pbyte;
 begin
-  page := (address shr 12) and $000F;
-  offset := address and $0FFF;
-  Result := readMemory(banks[page], offset);
+  p := FPageTable[(address shr 12) and $000F];
+  if p <> nil then begin
+    Result := p[address and $0FFF];
+  end
+  else begin
+    Result := 0;
+  end;
 end;
 
 procedure TBankedMMUUnit.writeMappedMemory(const address: AddressRange; const v: byte);
 var
-  page: integer;
-  offset: DataBlockRange;
+  p: pbyte;
 begin
-  page := (address shr 12) and $000F;
-  offset := address and $0FFF;
-  writeMemory(banks[page], offset, v);
+  p := FPageTable[(address shr 12) and $000F];
+  if p <> nil then begin
+    p[address and $0FFF] := v;
+  end;
 end;
 
 procedure TBankedMMUUnit.CopyBlock(const srcBank, dstBank: BlockRange);
@@ -616,12 +684,14 @@ begin
     banks[i] := i;
   end;
   regs[REG_PAGE] := 0;
+  RefreshPageTable();
 end;
 
 procedure TBankedMMUUnit.SetPage(const page: NumBank; const bank: BlockRange);
 begin
   regs[REG_PAGE] := page;
   banks[page] := bank;
+  UpdatePagePtr(page);
 end;
 
 function TBankedMMUUnit.GetPage(const page: NumBank): BlockRange;

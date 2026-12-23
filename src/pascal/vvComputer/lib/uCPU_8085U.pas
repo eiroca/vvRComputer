@@ -12,52 +12,55 @@
 * If not, see <http://www.gnu.org/licenses/>.
 *
 *)
-unit uCPU_65C02W;
+unit uCPU_8085U;
 
 {$mode ObjFPC}{$H+}
 
 interface
 
 uses
-  uCPU, uCPU_6502, uCPU_65C02,
+  uCPU, uCPU_8085,
   Classes, SysUtils;
 
 type
 
-  { TCPU_65C02W }
+  { TCPU_8085U }
 
-  TCPU_65C02W = class(TCPU_65C02)
-  protected // WDC 65C02 base opcodes
-    procedure op_STP;
-    procedure op_WAI;
-  private
-    procedure Init65C02WDC();
+  TCPU_8085U = class(TCPU_8085)
   public
     constructor Create;
+  public
+    function ExecuteOpcode: POpcode; override;
+    function Run(var addr: iSize16; steps: integer = -1): integer; override;
   end;
 
 implementation
 
-constructor TCPU_65C02W.Create;
+constructor TCPU_8085U.Create;
 begin
   inherited Create;
-  Init65C02WDC();
-  Reset;
+  {$include CPUTable_8085U.inc}
 end;
 
-procedure TCPU_65C02W.Init65C02WDC();
+function TCPU_8085U.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
 begin
-  {$include CPUTable_65C02W.inc}
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_8085U.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
 end;
 
-procedure TCPU_65C02W.op_STP;
+function TCPU_8085U.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  nextPump: QWord;
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
 begin
-  state := stop;
-end;
-
-procedure TCPU_65C02W.op_WAI;
-begin
-  state := wait;
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_8085U.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 end.

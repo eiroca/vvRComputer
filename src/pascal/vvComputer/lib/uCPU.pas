@@ -148,6 +148,9 @@ type
 
   TFlags = array of boolean;
 
+  TMemoryPageMap = array[0..15] of pbyte;
+  PMemoryPageMap = ^TMemoryPageMap;
+
   PCPUInfo = ^RCPUInfo;
 
   RCPUInfo = record
@@ -255,6 +258,7 @@ type
   TraceCall = procedure(const trace: RCPUStatus) of object;
 
   BreakPointHook = function(): boolean of object;
+  CodeHookCall = function(var opcode: iSize8): boolean of object;
 
   { TBreakPoint }
 
@@ -264,6 +268,14 @@ type
     constructor Create(aAddr: uint32; aCall: BreakPointHook);
   end;
 
+  { TCodeHook }
+
+  TCodeHook = class
+    addr: uint32;
+    call: CodeHookCall;
+    constructor Create(aAddr: uint32; aCall: CodeHookCall);
+  end;
+
   generic TCPU<RegType, AddrType> = class(IFPObserver)
   private
     procedure FPOObservedChanged(ASender: TObject; Operation: TFPObservedOperation; Data: Pointer);
@@ -271,7 +283,12 @@ type
     // Emulator hooks
     FHaltEvent: HaltCall;
     FTraceEvent: TraceCall;
-    FBreakPoints: TList;
+    FBreakPoints: array of TBreakPoint;
+    FBreakPointBits: array of byte;
+    FHasBreakPoints: boolean;
+    FCodeHooks: array of TCodeHook;
+    FCodeHookBits: array of byte;
+    FHasCodeHooks: boolean;
   protected
     // Emulator data
     OpCodes: array of ROpcode;
@@ -280,6 +297,7 @@ type
   protected
     FState: ECPUState;
     FIRQAllowed: boolean;
+    FActiveIRQs: uint32;
     FInfo: RCPUInfo;
     FStatus: RCPUStatus;
     FLastInstr: RInstuction;
@@ -288,14 +306,25 @@ type
     // CPU status & Regs
     F: array of boolean;
     PC: AddrType;
-    procedure WriteFlag(i: integer; v: boolean);
-    function GetFlag(i: integer): boolean;
+    procedure WriteFlag(i: integer; v: boolean); inline;
+    function GetFlag(i: integer): boolean; inline;
   public
     constructor Create;
   protected
     function CheckIRQs(): boolean; virtual;
     procedure DoIRQ(int: integer); virtual;
     procedure DoFirstIRQ();
+    procedure ClearIRQ(int: integer);
+    function FindBreakPoint(const addr: AddrType): TBreakPoint; inline;
+    function HandleBreakPoint(const addr: AddrType): boolean; inline;
+    function HasBreakPoints: boolean; inline;
+    function HasBreakPointAt(const addr: AddrType): boolean; inline;
+    function FindCodeHook(const addr: AddrType): TCodeHook; inline;
+    function HandleCodeHook(const addr: AddrType; var opcode: iSize8): boolean; inline;
+    function HasCodeHooks: boolean; inline;
+    function HasCodeHookAt(const addr: AddrType): boolean; inline;
+    function TraceEnabled: boolean; inline;
+    procedure PumpMessages(const stepCount: integer; var nextPump: QWord); inline;
   protected // Abstract
     procedure UpdateCPUInfo; virtual; abstract;
     procedure UpdateCPUStatus(fillExtra: boolean = True); virtual; abstract;
@@ -320,12 +349,13 @@ type
     procedure Reset(); virtual;
     procedure SoftReset(); virtual;
     function Run(var addr: AddrType; steps: integer = -1): integer; virtual;
-    procedure Step();
+    function RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil): integer; virtual;
     function Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer;
   public // Debug /Hooks
     procedure ClearBreakPoints();
     function AddBreakPoint(const addr: AddrType; call: BreakPointHook): TBreakPoint;
-    function ReplaceOpCode(const opcode: integer; call: OpCodeCall): OpcodeCall;
+    procedure ClearCodeHooks();
+    function AddCodeHook(const addr: AddrType; call: CodeHookCall): TCodeHook;
   public
     property Opers: int64 read FOpers;
     property Cycles: int64 read FCycles;
@@ -345,7 +375,10 @@ type
     // Emulator hooks
     FReadMem: Read8Memory16Call;
     FWriteMem: Write8Memory16Call;
+    FMemPages: PMemoryPageMap;
   protected
+    function MemRead(const address: iSize16): iSize8; inline;
+    procedure MemWrite(const address: iSize16; const val: iSize8); inline;
     function imm8(): iSize8; inline;
     function imm16(): iSize16; inline;
     procedure imm_PC(); inline;
@@ -354,6 +387,7 @@ type
   public
     property ReadMem: Read8Memory16Call read FReadMem write FReadMem;
     property WriteMem: Write8Memory16Call read FWriteMem write FWriteMem;
+    property MemPages: PMemoryPageMap read FMemPages write FMemPages;
   public
     function ExecuteOpcode: POpcode; override;
     procedure DecodeInst(var addr: iSize16; var inst: RInstuction; incAddr: boolean = True); override;
@@ -409,6 +443,14 @@ end;
 { TBreakPoint }
 
 constructor TBreakPoint.Create(aAddr: uint32; aCall: BreakPointHook);
+begin
+  addr := aAddr;
+  call := aCall;
+end;
+
+{ TCodeHook }
+
+constructor TCodeHook.Create(aAddr: uint32; aCall: CodeHookCall);
 begin
   addr := aAddr;
   call := aCall;
@@ -567,14 +609,7 @@ end;
 
 procedure TCPU.FPOObservedChanged(ASender: TObject; Operation: TFPObservedOperation; Data: Pointer);
 begin
-  case Operation of
-    ooFree: begin
-      TBreakPoint(Data).Free;
-    end;
-    ooDeleteItem: begin
-      TBreakPoint(Data).Free;
-    end;
-  end;
+  // Breakpoints and code hooks are owned directly by TCPU.
 end;
 
 procedure TCPU.WriteFlag(i: integer; v: boolean);
@@ -591,8 +626,13 @@ constructor TCPU.Create;
 var
   i: integer;
 begin
-  FBreakPoints := TList.Create;
-  FBreakPoints.FPOAttachObserver(Self);
+  FBreakPoints := nil;
+  FBreakPointBits := nil;
+  FHasBreakPoints := False;
+  FCodeHooks := nil;
+  FCodeHookBits := nil;
+  FHasCodeHooks := False;
+  FActiveIRQs := 0;
   UpdateCPUInfo();
   with FInfo do begin
     setLength(FStatus.regs, FInfo.numRegs);
@@ -614,8 +654,167 @@ begin
   with FInfo do begin
     if (int >= 0) and (int < numIRQs) then begin
       FIRQs[int].active := active;
+      if active then begin
+        FActiveIRQs := FActiveIRQs or (uint32(1) shl int);
+      end
+      else begin
+        FActiveIRQs := FActiveIRQs and not (uint32(1) shl int);
+      end;
     end;
   end;
+end;
+
+procedure TCPU.ClearIRQ(int: integer);
+begin
+  if (int >= 0) and (int < FInfo.numIRQs) then begin
+    FIRQs[int].active := False;
+    FActiveIRQs := FActiveIRQs and not (uint32(1) shl int);
+  end;
+end;
+
+procedure TCPU.PumpMessages(const stepCount: integer; var nextPump: QWord);
+begin
+  {$ifndef NO_LCL}
+  if ((stepCount and $FFF) = 0) and (GetTickCount64 >= nextPump) then begin
+    Application.ProcessMessages;
+    nextPump := GetTickCount64 + 20;
+  end;
+  {$endif}
+end;
+
+function TCPU.FindBreakPoint(const addr: AddrType): TBreakPoint;
+var
+  lo, hi, mid, Count: integer;
+  a: uint32;
+begin
+  Result := nil;
+  a := uint32(addr);
+  Count := Length(FBreakPoints);
+  if Count < 4 then begin
+    if (Count > 0) and (FBreakPoints[0].addr = a) then begin
+      Result := FBreakPoints[0];
+    end
+    else if (Count > 1) and (FBreakPoints[1].addr = a) then begin
+      Result := FBreakPoints[1];
+    end
+    else if (Count > 2) and (FBreakPoints[2].addr = a) then begin
+      Result := FBreakPoints[2];
+    end;
+    Exit;
+  end;
+  lo := 0;
+  hi := Count;
+  while lo < hi do begin
+    mid := (lo + hi) shr 1;
+    if FBreakPoints[mid].addr < a then begin
+      lo := mid + 1;
+    end
+    else begin
+      hi := mid;
+    end;
+  end;
+  if (lo < Count) and (FBreakPoints[lo].addr = a) then begin
+    Result := FBreakPoints[lo];
+  end;
+end;
+
+function TCPU.HandleBreakPoint(const addr: AddrType): boolean;
+var
+  BP: TBreakPoint;
+begin
+  Result := False;
+  BP := FindBreakPoint(addr);
+  if (BP <> nil) then begin
+    Result := BP.call();
+  end;
+end;
+
+function TCPU.HasBreakPoints: boolean;
+begin
+  Result := FHasBreakPoints;
+end;
+
+function TCPU.HasBreakPointAt(const addr: AddrType): boolean;
+var
+  a: uint32;
+begin
+  if FHasBreakPoints then begin
+    a := uint32(addr) and $FFFF;
+    Result := (FBreakPointBits[a shr 3] and (1 shl (a and 7))) <> 0;
+  end
+  else begin
+    Result := False;
+  end;
+end;
+
+function TCPU.FindCodeHook(const addr: AddrType): TCodeHook;
+var
+  lo, hi, mid, Count: integer;
+  a: uint32;
+begin
+  Result := nil;
+  a := uint32(addr);
+  Count := Length(FCodeHooks);
+  if Count < 4 then begin
+    if (Count > 0) and (FCodeHooks[0].addr = a) then begin
+      Result := FCodeHooks[0];
+    end
+    else if (Count > 1) and (FCodeHooks[1].addr = a) then begin
+      Result := FCodeHooks[1];
+    end
+    else if (Count > 2) and (FCodeHooks[2].addr = a) then begin
+      Result := FCodeHooks[2];
+    end;
+    Exit;
+  end;
+  lo := 0;
+  hi := Count;
+  while lo < hi do begin
+    mid := (lo + hi) shr 1;
+    if FCodeHooks[mid].addr < a then begin
+      lo := mid + 1;
+    end
+    else begin
+      hi := mid;
+    end;
+  end;
+  if (lo < Count) and (FCodeHooks[lo].addr = a) then begin
+    Result := FCodeHooks[lo];
+  end;
+end;
+
+function TCPU.HandleCodeHook(const addr: AddrType; var opcode: iSize8): boolean;
+var
+  Hook: TCodeHook;
+begin
+  Result := True;
+  Hook := FindCodeHook(addr);
+  if (Hook <> nil) then begin
+    Result := Hook.call(opcode);
+  end;
+end;
+
+function TCPU.HasCodeHooks: boolean;
+begin
+  Result := FHasCodeHooks;
+end;
+
+function TCPU.HasCodeHookAt(const addr: AddrType): boolean;
+var
+  a: uint32;
+begin
+  if FHasCodeHooks then begin
+    a := uint32(addr) and $FFFF;
+    Result := (FCodeHookBits[a shr 3] and (1 shl (a and 7))) <> 0;
+  end
+  else begin
+    Result := False;
+  end;
+end;
+
+function TCPU.TraceEnabled: boolean;
+begin
+  Result := Assigned(FTraceEvent);
 end;
 
 procedure TCPU.Reset();
@@ -627,15 +826,22 @@ function TCPU.CheckIRQs(): boolean;
 var
   NMI: boolean;
   i: integer;
+  mask: uint32;
 begin
   Result := False;
+  mask := FActiveIRQs;
+  if mask = 0 then begin
+    Exit;
+  end;
   with FInfo do begin
     for i := 0 to numIRQs - 1 do begin
-      with FIRQs[i] do begin
-        if FIRQs[i].active then begin
-          NMI := IRQsNMI[i];
-          if (NMI) or ((masked = False) and FIRQAllowed) then begin
-            Result := True;
+      if (mask and (uint32(1) shl i)) <> 0 then begin
+        with FIRQs[i] do begin
+          if active then begin
+            NMI := IRQsNMI[i];
+            if (NMI) or ((masked = False) and FIRQAllowed) then begin
+              Result := True;
+            end;
           end;
         end;
       end;
@@ -648,7 +854,7 @@ begin
   if (state = wait) then begin
     state := active;
   end;
-  FIRQs[int].active := False;
+  ClearIRQ(int);
 end;
 
 procedure TCPU.DoFirstIRQ();
@@ -669,72 +875,179 @@ end;
 
 function TCPU.Run(var addr: AddrType; steps: integer = -1): integer;
 var
-  i: integer;
-  BP: TBreakPoint;
+  nextPump: QWord;
+  batch, remaining: integer;
+  running: boolean;
 begin
   state := active;
   Result := 0;
   PC := addr;
-  while (state <> stop) and ((steps < 0) or (Result < steps)) do begin
-    if (Result mod 4096) = 0 then begin
-      {$ifndef NO_LCL}
-      Application.ProcessMessages;
-      {$endif}
-    end;
-    Result := (Result + 1) and $8FFFFFFF;
-    if FBreakPoints.Count > 0 then begin
-      BP := nil;
-      for i := 0 to FBreakPoints.Count - 1 do begin
-        if TBreakPoint(FBreakPoints[i]).addr = PC then begin
-          BP := TBreakPoint(FBreakPoints[i]);
-          exit;
-        end;
+  {$ifndef NO_LCL}
+  nextPump := GetTickCount64 + 20;
+  {$else}
+  nextPump := 0;
+  {$endif}
+  running := True;
+  while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
+    batch := 4096;
+    if steps > 0 then begin
+      remaining := steps - Result;
+      if remaining < batch then begin
+        batch := remaining;
       end;
-      if (BP <> nil) then begin
-        if BP.call() then begin
+    end;
+    repeat
+      Result := (Result + 1) and $8FFFFFFF;
+      if HasBreakPointAt(PC) then begin
+        if HandleBreakPoint(PC) then begin
+          running := False;
           break;
         end;
       end;
-    end;
-    Step();
+      if FActiveIRQs <> 0 then begin
+        if CheckIRQs() then begin
+          DoFirstIRQ();
+        end;
+      end;
+      if state = active then begin
+        if ExecuteOpcode() = nil then begin
+          running := False;
+          break;
+        end;
+      end;
+      Dec(batch);
+    until (state = stop) or (batch = 0);
+    {$ifndef NO_LCL}
+    PumpMessages(Result, nextPump);
+    {$endif}
   end;
   addr := PC;
 end;
 
-procedure TCPU.Step();
+function TCPU.RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil): integer;
 var
-  opcode: POpcode;
-  inst: RInstuction;
+  nextPump: QWord;
+  stepOpcode: POpcode;
+  stepInst: RInstuction;
+  stepTraceOn: boolean;
+  batch, remaining: integer;
+  running: boolean;
 begin
-  opcode := nil;
-  if Assigned(FTraceEvent) then begin
-    inst.addr := 0;
-    UpdateCPUStatus();
-    DecodeInst(PC, inst, False);
+  state := active;
+  Result := 0;
+  PC := addr;
+  {$ifndef NO_LCL}
+  nextPump := GetTickCount64 + 20;
+  {$else}
+  nextPump := 0;
+  {$endif}
+  running := True;
+  while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
+    batch := 4096;
+    if steps > 0 then begin
+      remaining := steps - Result;
+      if remaining < batch then begin
+        batch := remaining;
+      end;
+    end;
+    repeat
+      Result := (Result + 1) and $8FFFFFFF;
+      if HasBreakPointAt(PC) then begin
+        if HandleBreakPoint(PC) then begin
+          running := False;
+          break;
+        end;
+      end;
+      stepOpcode := nil;
+      stepTraceOn := Assigned(traceCall) or TraceEnabled;
+      if stepTraceOn then begin
+        stepInst.addr := 0;
+        UpdateCPUStatus();
+        DecodeInst(PC, stepInst, False);
+      end;
+      if FActiveIRQs <> 0 then begin
+        if CheckIRQs() = True then begin
+          DoFirstIRQ();
+        end;
+      end;
+      if state = active then begin
+        // No IRQs execute a opcode
+        stepOpcode := ExecuteOpcode();
+        if stepOpcode = nil then begin
+          running := False;
+          break;
+        end;
+      end;
+      if stepTraceOn then begin
+        if (stepOpcode <> nil) then begin
+          FLastInstr := stepInst;
+          FStatus.instr := @FLastInstr;
+        end
+        else begin
+          FStatus.instr := nil;
+        end;
+        if Assigned(traceCall) then begin
+          traceCall(FStatus);
+        end
+        else begin
+          OnTrace(FStatus);
+        end;
+      end;
+      Dec(batch);
+    until (state = stop) or (batch = 0);
+    {$ifndef NO_LCL}
+    PumpMessages(Result, nextPump);
+    {$endif}
   end;
-  if CheckIRQs() = True then begin
-    DoFirstIRQ();
-  end;
-  if state = active then begin
-    // No IRQs execute a opcode
-    opcode := ExecuteOpcode();
-  end;
-  if Assigned(FTraceEvent) then begin
-    if (opcode <> nil) then begin
-      FLastInstr := inst;
-      FStatus.instr := @FLastInstr;
+  addr := PC;
+end;
+
+function TCPU_ClassA.MemRead(const address: iSize16): iSize8;
+var
+  p: pbyte;
+begin
+  if FMemPages <> nil then begin
+    p := FMemPages^[(address shr 12) and $F];
+    if p <> nil then begin
+      Result := p[address and $0FFF];
     end
     else begin
-      FStatus.instr := nil;
+      Result := 0;
     end;
-    OnTrace(FStatus);
+  end
+  else begin
+    Result := FReadMem(address);
+  end;
+end;
+
+procedure TCPU_ClassA.MemWrite(const address: iSize16; const val: iSize8);
+var
+  p: pbyte;
+begin
+  if FMemPages <> nil then begin
+    p := FMemPages^[(address shr 12) and $F];
+    if p <> nil then begin
+      p[address and $0FFF] := val;
+    end;
+  end
+  else begin
+    FWriteMem(address, val);
   end;
 end;
 
 function TCPU_ClassA.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
 begin
-  Result := @OpCodes[ReadMem(PC)];
+  opcode := MemRead(PC);
+  if HasCodeHookAt(PC) then begin
+    if not HandleCodeHook(PC, opcode) then begin
+      Result := nil;
+      Exit;
+    end;
+  end;
   PC := (PC + 1) and $FFFF;
+  Result := @OpCodes[opcode];
   Result^.code();
   Inc(FOpers);
   Inc(FCycles, Result^.cycle);
@@ -770,20 +1083,97 @@ begin
 end;
 
 procedure TCPU.ClearBreakPoints();
+var
+  i: integer;
 begin
-  FBreakPoints.Clear();
+  for i := 0 to High(FBreakPoints) do begin
+    FBreakPoints[i].Free;
+  end;
+  SetLength(FBreakPoints, 0);
+  SetLength(FBreakPointBits, 0);
+  FHasBreakPoints := False;
 end;
 
 function TCPU.AddBreakPoint(const addr: AddrType; call: BreakPointHook): TBreakPoint;
+var
+  lo, hi, mid, i, Count: integer;
+  a: uint32;
 begin
+  if FindBreakPoint(addr) <> nil then begin
+    Result := nil;
+    Exit;
+  end;
   Result := TBreakPoint.Create(addr, call);
-  FBreakPoints.Add(Result);
+  a := uint32(addr);
+  Count := Length(FBreakPoints);
+  lo := 0;
+  hi := Count;
+  while lo < hi do begin
+    mid := (lo + hi) shr 1;
+    if FBreakPoints[mid].addr <= a then begin
+      lo := mid + 1;
+    end
+    else begin
+      hi := mid;
+    end;
+  end;
+  SetLength(FBreakPoints, Count + 1);
+  for i := Count downto lo + 1 do begin
+    FBreakPoints[i] := FBreakPoints[i - 1];
+  end;
+  FBreakPoints[lo] := Result;
+  if Length(FBreakPointBits) = 0 then begin
+    SetLength(FBreakPointBits, 8192);
+  end;
+  FBreakPointBits[a shr 3] := FBreakPointBits[a shr 3] or (1 shl (a and 7));
+  FHasBreakPoints := True;
 end;
 
-function TCPU.ReplaceOpCode(const opcode: integer; call: OpCodeCall): OpcodeCall;
+procedure TCPU.ClearCodeHooks();
+var
+  i: integer;
 begin
-  Result := Opcodes[opcode].code;
-  opcodes[opcode].code := call;
+  for i := 0 to High(FCodeHooks) do begin
+    FCodeHooks[i].Free;
+  end;
+  SetLength(FCodeHooks, 0);
+  SetLength(FCodeHookBits, 0);
+  FHasCodeHooks := False;
+end;
+
+function TCPU.AddCodeHook(const addr: AddrType; call: CodeHookCall): TCodeHook;
+var
+  lo, hi, mid, i, Count: integer;
+  a: uint32;
+begin
+  if FindCodeHook(addr) <> nil then begin
+    Result := nil;
+    Exit;
+  end;
+  Result := TCodeHook.Create(addr, call);
+  a := uint32(addr);
+  Count := Length(FCodeHooks);
+  lo := 0;
+  hi := Count;
+  while lo < hi do begin
+    mid := (lo + hi) shr 1;
+    if FCodeHooks[mid].addr <= a then begin
+      lo := mid + 1;
+    end
+    else begin
+      hi := mid;
+    end;
+  end;
+  SetLength(FCodeHooks, Count + 1);
+  for i := Count downto lo + 1 do begin
+    FCodeHooks[i] := FCodeHooks[i - 1];
+  end;
+  FCodeHooks[lo] := Result;
+  if Length(FCodeHookBits) = 0 then begin
+    SetLength(FCodeHookBits, 8192);
+  end;
+  FCodeHookBits[a shr 3] := FCodeHookBits[a shr 3] or (1 shl (a and 7));
+  FHasCodeHooks := True;
 end;
 
 procedure TCPU.SoftReset();
@@ -800,17 +1190,17 @@ var
   opcode: iSize8;
 begin
   prm := 0;
-  opcode := ReadMem(addr);
+  opcode := MemRead(addr);
   inst.addr := addr;
   inst.opcode := opcode;
   inst.def := @OpCodes[opcode];
   len := inst.def^.len;
   if (len = 2) then begin
-    prm := ReadMem(addr + 1);
+    prm := MemRead(addr + 1);
   end
   else if (len = 3) then begin
-    b1 := ReadMem(addr + 1 + endian_offset[Info.littleEndian, 0]);
-    b2 := ReadMem(addr + 1 + endian_offset[Info.littleEndian, 1]);
+    b1 := MemRead(addr + 1 + endian_offset[Info.littleEndian, 0]);
+    b2 := MemRead(addr + 1 + endian_offset[Info.littleEndian, 1]);
     prm := b2 shl 8 + b1;
   end;
   if (incAddr) then begin
@@ -823,7 +1213,7 @@ function TCPU_ClassA.imm8(): iSize8;
 var
   b1: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := b1;
 end;
@@ -832,9 +1222,9 @@ function TCPU_ClassA.imm16(): iSize16;
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := b1 + b2 shl 8;
 end;
@@ -843,9 +1233,9 @@ procedure TCPU_ClassA.imm_PC();
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := b1 + b2 shl 8;
 end;
 
@@ -853,7 +1243,7 @@ function TCPU_ClassA.rel8(): iSize8;
 var
   b1: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := int8(b1);
 end;
@@ -862,9 +1252,9 @@ function TCPU_ClassA.rel16(): iSize16;
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := int16(b1 + b2 shl 8);
 end;

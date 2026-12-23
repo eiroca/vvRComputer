@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_6502, uCPU_6502U, uCPU_65C02W, uCPU_65C02R, uMisc, uDeviceMMU, uSupport;
+  uCPU, uCPU_6502, uCPU_6502U, uCPU_65C02, uCPU_65C02R, uMisc, uDeviceMMU, uSupport;
 
 type
   TTestCPU6502 = class(TTestCase)
@@ -81,7 +81,7 @@ begin
   case mode of
     B6502: fCPU := TCPU_6502.Create;
     U6502: fCPU := TCPU_6502U.Create;
-    W65C02: fCPU := TCPU_65C02W.Create;
+    W65C02: fCPU := TCPU_65C02.Create;
     R65C02: fCPU := TCPU_65C02R.Create;
   end;
   fCPU.ReadMem := @fMem.ReadMem;
@@ -90,12 +90,10 @@ end;
 
 procedure TTestCPU6502.RunAt(const addr: word; const steps: integer);
 var
-  i: integer;
+  curAddr: iSize16;
 begin
-  fCPU.rPC := addr;
-  for i := 1 to steps do begin
-    fCPU.Step();
-  end;
+  curAddr := addr;
+  fCPU.Run(curAddr, steps);
 end;
 
 procedure TTestCPU6502.ClobberStack;
@@ -401,11 +399,13 @@ begin
 end;
 
 procedure TTestCPU6502.TestTraceInstructionPointerStable;
+var
+  addr: iSize16;
 begin
   fMem.LoadBytes($0200, [$EA]); // NOP
   fCPU.OnTrace := @fTrace.Handle;
-  fCPU.rPC := $0200;
-  fCPU.Step();
+  addr := $0200;
+  fCPU.RunDebug(addr, 1);
   AssertEquals('trace callback count', 1, fTrace.Count);
   AssertNotNull('trace instr pointer', fTrace.Last.instr);
   ClobberStack();

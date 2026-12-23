@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_8080, uCPU_8085, uMisc, uDeviceMMU, uSupport;
+  uCPU, uCPU_8080, uCPU_8080U, uCPU_8085, uCPU_8085U, uMisc, uDeviceMMU, uSupport;
 
 type
   TTestCPU808x = class(TTestCase)
@@ -48,6 +48,9 @@ type
     procedure Test8085VFlagIncDec;
     procedure Test8085VFlagArithmetic;
     procedure Test8085RotatesAndCma;
+    procedure TestRunWithPageTable;
+    procedure Test8080IllegalVariants;
+    procedure Test8085IllegalVariants;
   end;
 
 implementation
@@ -95,12 +98,10 @@ end;
 
 procedure TTestCPU808x.RunAt(const addr: word; const steps: integer);
 var
-  i: integer;
+  curAddr: iSize16;
 begin
-  fCPU.rPC := addr;
-  for i := 1 to steps do begin
-    fCPU.Step();
-  end;
+  curAddr := addr;
+  fCPU.Run(curAddr, steps);
 end;
 
 function TTestCPU808x.Flag(const i: integer): boolean;
@@ -302,15 +303,13 @@ begin
   // Masked by IRQAllowed=False: NOP executes, IRQ stays pending.
   fCPU.IRQAllowed := False;
   fCPU.IRQ[1] := True;
-  fCPU.rPC := $0100;
-  fCPU.Step();
+  RunAt($0100, 1);
   AssertEquals('masked PC', $0101, fCPU.rPC);
   AssertTrue('IRQ still active', fCPU.Status.irqs[1].active);
 
   // Enable interrupts: next step services IRQ and executes vector HLT.
   fCPU.IRQAllowed := True;
-  fCPU.rPC := $0100;
-  fCPU.Step();
+  RunAt($0100, 1);
   AssertEquals('IRQ vector PC', $0008, fCPU.rPC);
   AssertEquals('IRQ state stops', Ord(ECPUState.stop), Ord(fCPU.State));
   AssertEquals('IRQ stack SP', $FFFE, fCPU.rSP);
@@ -488,6 +487,105 @@ begin
   AssertFalse('CMA preserves AC', Flag(Flag_A));
   AssertFalse('CMA preserves V', Flag(Flag_V));
   AssertFalse('CMA preserves K', Flag(Flag_K));
+end;
+
+procedure TTestCPU808x.TestRunWithPageTable;
+var
+  pages: TMemoryPageMap;
+  i: integer;
+  addr: iSize16;
+  steps: integer;
+begin
+  for i := 0 to 15 do begin
+    pages[i] := @fMem.Data[i * BlockSize];
+  end;
+  fCPU.MemPages := @pages;
+  // MVI A,$42; STA $2000; HLT
+  fMem.LoadBytes($0100, [$3E, $42, $32, $00, $20, $76]);
+  addr := $0100;
+  steps := fCPU.Run(addr, 100);
+  AssertEquals('page table run steps', 3, steps);
+  AssertEquals('page table A', $42, fCPU.rA);
+  AssertEquals('page table stored memory', $42, fMem.GetByte($2000));
+  AssertEquals('page table HLT PC', $0105, addr);
+  fCPU.MemPages := nil;
+end;
+
+procedure TTestCPU808x.Test8080IllegalVariants;
+const
+  IllegalOps: array[0..11] of iSize8 = ($08, $10, $18, $20, $28, $30, $38, $CB, $D9, $DD, $ED, $FD);
+  Names: array[0..11] of string = ('NOP', 'NOP', 'NOP', 'NOP', 'NOP', 'NOP', 'NOP', 'JMP', 'RET', 'CALL', 'CALL', 'CALL');
+var
+  addr: iSize16;
+  inst: RInstuction;
+  cpuU: TCPU_8080U;
+  i: integer;
+begin
+  cpuU := TCPU_8080U.Create;
+  try
+    cpuU.ReadMem := @fMem.ReadMem;
+    cpuU.WriteMem := @fMem.WriteMem;
+    cpuU.ReadIO := @fMem.ReadIO;
+    cpuU.WriteIO := @fMem.WriteIO;
+    cpuU.OnHalt := @fHalt.Handle;
+    cpuU.Reset;
+    for i := 0 to High(IllegalOps) do begin
+      fMem.SetByte($0100, IllegalOps[i]);
+      addr := $0100;
+      fCPU.DecodeInst(addr, inst, False);
+      AssertEquals(Format('8080 $%.2x', [IllegalOps[i]]), 'NOT_SUP', inst.def^.inst);
+      addr := $0100;
+      cpuU.DecodeInst(addr, inst, False);
+      AssertEquals(Format('8080U $%.2x', [IllegalOps[i]]), Names[i], inst.def^.inst);
+    end;
+    fMem.LoadBytes($0200, [$CB, $34, $12]);
+    addr := $0200;
+    AssertEquals('8080U $CB run', 1, cpuU.Run(addr, 1));
+    AssertEquals('8080U $CB target', $1234, addr);
+    addr := $0200;
+    AssertEquals('8080 $CB run', 1, fCPU.Run(addr, 1));
+    AssertEquals('8080 $CB target', $1234, addr);
+  finally
+    cpuU.Free;
+  end;
+end;
+
+procedure TTestCPU808x.Test8085IllegalVariants;
+const
+  IllegalOps: array[0..11] of iSize8 = ($08, $10, $18, $20, $28, $30, $38, $CB, $D9, $DD, $ED, $FD);
+  Names: array[0..11] of string = ('DSUB', 'ARHL', 'RDEL', 'RIM', 'LDHI', 'SIM', 'LDSI', 'RSTV', 'SHLX', 'JNK', 'LHLX', 'JK');
+var
+  addr: iSize16;
+  inst: RInstuction;
+  cpuU: TCPU_8085U;
+  i: integer;
+begin
+  Use8085;
+  cpuU := TCPU_8085U.Create;
+  try
+    cpuU.ReadMem := @fMem.ReadMem;
+    cpuU.WriteMem := @fMem.WriteMem;
+    cpuU.ReadIO := @fMem.ReadIO;
+    cpuU.WriteIO := @fMem.WriteIO;
+    cpuU.OnHalt := @fHalt.Handle;
+    cpuU.Reset;
+    for i := 0 to High(IllegalOps) do begin
+      fMem.SetByte($0100, IllegalOps[i]);
+      addr := $0100;
+      fCPU.DecodeInst(addr, inst, False);
+      AssertEquals(Format('8085 $%.2x', [IllegalOps[i]]), 'NOT_SUP', inst.def^.inst);
+      addr := $0100;
+      cpuU.DecodeInst(addr, inst, False);
+      AssertEquals(Format('8085U $%.2x', [IllegalOps[i]]), Names[i], inst.def^.inst);
+    end;
+    fMem.LoadBytes($0200, [$CB]);
+    addr := $0200;
+    AssertEquals('8085U $CB run', 1, cpuU.Run(addr, 1));
+    addr := $0200;
+    AssertEquals('8085 $CB run', 1, fCPU.Run(addr, 1));
+  finally
+    cpuU.Free;
+  end;
 end;
 
 initialization

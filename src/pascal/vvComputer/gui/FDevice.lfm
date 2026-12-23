@@ -37,7 +37,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object mOutput: TMemo
         Left = 0
@@ -55,7 +55,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet4: TTabSheet
       Caption = 'Tools'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object mTools: TMemo
         Left = 0
@@ -264,7 +264,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet3: TTabSheet
       Caption = 'Device'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object dgDevices: TDrawGrid
         Left = 0
@@ -355,7 +355,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet2: TTabSheet
       Caption = 'CPU'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object Panel1: TPanel
         Left = 957

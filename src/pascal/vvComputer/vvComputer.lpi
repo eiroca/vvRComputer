@@ -66,7 +66,15 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="lib/uCPU_8080U.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="lib/uCPU_8085.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/uCPU_8085U.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
@@ -75,14 +83,6 @@
       </Unit>
       <Unit>
         <Filename Value="lib/uCPU_6502U.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uCPU_65C02.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uCPU_65C02W.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
@@ -143,6 +143,14 @@
         <Filename Value="ext/uLCLUtils.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
+      <Unit>
+        <Filename Value="lib/uDAI.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="uCPU_65C02.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
@@ -151,10 +159,15 @@
       <Filename Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/$NameOnly($(ProjFile))"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="$(ProjOutDir)"/>
-      <OtherUnitFiles Value="lib;toolkit;gui;ext"/>
+      <IncludeFiles Value="lib;$(ProjOutDir)"/>
+      <OtherUnitFiles Value=".;lib;toolkit;gui;ext"/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
+    <CodeGeneration>
+      <Optimizations>
+        <OptimizationLevel Value="3"/>
+      </Optimizations>
+    </CodeGeneration>
     <Linking>
       <Debugging>
         <DebugInfoType Value="dsDwarf3"/>
@@ -165,6 +178,9 @@
         </Win32>
       </Options>
     </Linking>
+    <Other>
+      <CustomOptions Value="-Si"/>
+    </Other>
   </CompilerOptions>
   <Debugging>
     <Exceptions>

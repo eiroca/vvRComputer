@@ -158,6 +158,10 @@ begin
   AssertEquals('8080 model', Ord(cpu8080), Ord(model));
   AssertTrue('8085', TryParseCPUModel('Intel8085', model));
   AssertEquals('8085 model', Ord(cpu8085), Ord(model));
+  AssertTrue('8080U', TryParseCPUModel('8080U', model));
+  AssertEquals('8080U model', Ord(cpu8080U), Ord(model));
+  AssertTrue('8085U', TryParseCPUModel('8085U', model));
+  AssertEquals('8085U model', Ord(cpu8085U), Ord(model));
   AssertTrue('6502', TryParseCPUModel('6502', model));
   AssertEquals('6502 model', Ord(cpu6502), Ord(model));
   AssertTrue('6502U', TryParseCPUModel('U6502', model));

@@ -16,6 +16,8 @@ program cpmemu;
 
 {$mode objfpc}{$H+}
 
+{$DEFINE NO_LCL}
+
 uses
   {$ifdef unix}
   cthreads,
@@ -119,6 +121,7 @@ type
   begin
     Result := True;
   end;
+
   procedure LoadTestProgram(const mem: TMemory64K);
   begin
     // Same program as TestEmuCPM.TestToolkitCPMConsoleCalls:
@@ -237,12 +240,13 @@ begin
       end;
     end;
     if verbosity > 0 then begin
-      cpu.OnTrace := @logger.HandleTrace;
+      Writeln('Running in debug mode');
+      cpu.RunDebug(addr, -1, @logger.HandleTrace);
+    end
+    else begin
+      cpu.Run(addr, -1);
     end;
-    cpu.AddBreakPoint($0000, @logger.breakpoint);
-    cpu.Run(addr, -1);
   finally
-    cpu.OnTrace := nil;
     FreeAndNil(logger);
     FreeAndNil(toolkit);
     FreeAndNil(cpu);

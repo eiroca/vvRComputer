@@ -43,13 +43,18 @@
       <OtherUnitFiles Value="../vvComputer/lib;../vvComputer/toolkit;."/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
+    <CodeGeneration>
+      <Optimizations>
+        <OptimizationLevel Value="3"/>
+      </Optimizations>
+    </CodeGeneration>
     <Linking>
       <Debugging>
         <DebugInfoType Value="dsDwarf3"/>
       </Debugging>
     </Linking>
     <Other>
-      <CustomOptions Value="-dNO_LCL"/>
+      <CustomOptions Value="-Si -dNO_LCL"/>
     </Other>
   </CompilerOptions>
   <Debugging>

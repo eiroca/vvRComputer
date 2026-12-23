@@ -3,7 +3,7 @@
 ## Simulator of computer
 
 CPU supported:
- - 8080 / 8085
+ - 8080 / 8080U / 8085 / 8085U
  - 6502 / 65C02 (Rockwell and WDC variants)
 
 Video Card supported:
@@ -34,7 +34,7 @@ Supported keys:
 
 - `Name`: name shown in the menu (defaults to the section name)
 - `MMU`: memory management unit type (`Generic` / `Banked`)
-- `CPU`: `8080`, `8085`, `6502`, `6502U`, `R65C02`, `W65C02`
+- `CPU`: `8080`, `8080U`, `8085`, `8085U`, `6502`, `6502U`, `R65C02`, `W65C02`
 - `VDU`: video device type (`Generic` or `None`)
 - `SDU` / `SPU`: sound device type (`Generic` or `None`)
 - `CPM`: enable CP/M BDOS console interception where supported

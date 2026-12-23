@@ -94,165 +94,167 @@ type
     procedure FlagsFromByte(const aByte: iSize8);
     function FlagsToByte: iSize8;
   protected
-    procedure op_Hang;
+    procedure op_Hang; inline;
   protected // 6502 base opcodes
-    procedure op_ADC_abs;
-    procedure op_ADC_abs_idX;
-    procedure op_ADC_abs_idY;
-    procedure op_ADC_dp;
-    procedure op_ADC_dp_idX;
-    procedure op_ADC_dp_idX_ind;
-    procedure op_ADC_dp_ind_idY;
-    procedure op_ADC_imm;
-    procedure op_AND_abs;
-    procedure op_AND_abs_idX;
-    procedure op_AND_abs_idY;
-    procedure op_AND_dp;
-    procedure op_AND_dp_idX;
-    procedure op_AND_dp_idX_ind;
-    procedure op_AND_dp_ind_idY;
-    procedure op_AND_imm;
-    procedure op_ASL_A;
-    procedure op_ASL_abs;
-    procedure op_ASL_abs_idX;
-    procedure op_ASL_dp;
-    procedure op_ASL_dp_idX;
-    procedure op_BIT_abs;
-    procedure op_BIT_dp;
-    procedure op_BCC_rel8;
-    procedure op_BCS_rel8;
-    procedure op_BEQ_rel8;
-    procedure op_BMI_rel8;
-    procedure op_BNE_rel8;
-    procedure op_BPL_rel8;
-    procedure op_BVC_rel8;
-    procedure op_BVS_rel8;
-    procedure op_BRK;
-    procedure op_CLC;
-    procedure op_CLD;
-    procedure op_CLI;
-    procedure op_CLV;
-    procedure op_CMP_abs;
-    procedure op_CMP_abs_idX;
-    procedure op_CMP_abs_idY;
-    procedure op_CMP_dp;
-    procedure op_CMP_dp_idX;
-    procedure op_CMP_dp_idX_ind;
-    procedure op_CMP_dp_ind_idY;
-    procedure op_CMP_imm;
-    procedure op_CPX_abs;
-    procedure op_CPX_dp;
-    procedure op_CPX_imm;
-    procedure op_CPY_abs;
-    procedure op_CPY_dp;
-    procedure op_CPY_imm;
-    procedure op_DEC_abs;
-    procedure op_DEC_abs_idX;
-    procedure op_DEC_dp;
-    procedure op_DEC_dp_idX;
-    procedure op_DEX;
-    procedure op_DEY;
-    procedure op_EOR_abs;
-    procedure op_EOR_abs_idX;
-    procedure op_EOR_abs_idY;
-    procedure op_EOR_dp;
-    procedure op_EOR_dp_idX;
-    procedure op_EOR_dp_idX_ind;
-    procedure op_EOR_dp_ind_idY;
-    procedure op_EOR_imm;
-    procedure op_INC_abs;
-    procedure op_INC_abs_idX;
-    procedure op_INC_dp;
-    procedure op_INC_dp_idX;
-    procedure op_INX;
-    procedure op_INY;
-    procedure op_JMP_abs;
-    procedure op_JMP_abs_ind_w;
-    procedure op_JSR_abs;
-    procedure op_LDA_abs;
-    procedure op_LDA_abs_idX;
-    procedure op_LDA_abs_idY;
-    procedure op_LDA_dp;
-    procedure op_LDA_dp_idX;
-    procedure op_LDA_dp_idX_ind;
-    procedure op_LDA_dp_ind_idY;
-    procedure op_LDA_imm;
-    procedure op_LDX_abs;
-    procedure op_LDX_abs_idY;
-    procedure op_LDX_dp;
-    procedure op_LDX_dp_idY;
-    procedure op_LDX_imm;
-    procedure op_LDY_abs;
-    procedure op_LDY_abs_idX;
-    procedure op_LDY_dp;
-    procedure op_LDY_dp_idX;
-    procedure op_LDY_imm;
-    procedure op_LSR_abs;
-    procedure op_LSR_abs_idX;
-    procedure op_LSR_dp;
-    procedure op_LSR;
-    procedure op_NOP;
-    procedure op_NOP_imm;
-    procedure op_ORA_abs;
-    procedure op_ORA_abs_idX;
-    procedure op_ORA_abs_idY;
-    procedure op_ORA_dp;
-    procedure op_ORA_dp_idX;
-    procedure op_ORA_dp_idX_ind;
-    procedure op_ORA_dp_ind_idY;
-    procedure op_ORA_imm;
-    procedure op_PHA;
-    procedure op_PHP;
-    procedure op_PLA;
-    procedure op_PLP;
-    procedure op_ROL_A;
-    procedure op_ROL_abs;
-    procedure op_ROL_abs_idX;
-    procedure op_ROL_dp;
-    procedure op_ROL_dp_idX;
-    procedure op_ROR_A;
-    procedure op_ROR_abs;
-    procedure op_ROR_abs_idX;
-    procedure op_ROR_dp;
-    procedure op_ROR_dp_idX;
-    procedure op_RTI;
-    procedure op_RTS;
-    procedure op_SBC_abs;
-    procedure op_SBC_abs_idX;
-    procedure op_SBC_abs_idY;
-    procedure op_SBC_dp;
-    procedure op_SBC_dp_idX;
-    procedure op_SBC_dp_idX_ind;
-    procedure op_SBC_dp_ind_idY;
-    procedure op_SBC_imm;
-    procedure op_SEC;
-    procedure op_SED;
-    procedure op_SEI;
-    procedure op_STA_abs;
-    procedure op_STA_abs_idX;
-    procedure op_STA_abs_idY;
-    procedure op_STA_dp;
-    procedure op_STA_dp_idX;
-    procedure op_STA_dp_idX_ind;
-    procedure op_STA_dp_ind_idY;
-    procedure op_STX_abs;
-    procedure op_STX_dp;
-    procedure op_STX_dp_idY;
-    procedure op_STY_abs;
-    procedure op_STY_dp;
-    procedure op_STY_dp_idX;
-    procedure op_TAX;
-    procedure op_TAY;
-    procedure op_TSX;
-    procedure op_TXA;
-    procedure op_TXS;
-    procedure op_TYA;
+    procedure op_ADC_abs; inline;
+    procedure op_ADC_abs_idX; inline;
+    procedure op_ADC_abs_idY; inline;
+    procedure op_ADC_dp; inline;
+    procedure op_ADC_dp_idX; inline;
+    procedure op_ADC_dp_idX_ind; inline;
+    procedure op_ADC_dp_ind_idY; inline;
+    procedure op_ADC_imm; inline;
+    procedure op_AND_abs; inline;
+    procedure op_AND_abs_idX; inline;
+    procedure op_AND_abs_idY; inline;
+    procedure op_AND_dp; inline;
+    procedure op_AND_dp_idX; inline;
+    procedure op_AND_dp_idX_ind; inline;
+    procedure op_AND_dp_ind_idY; inline;
+    procedure op_AND_imm; inline;
+    procedure op_ASL_A; inline;
+    procedure op_ASL_abs; inline;
+    procedure op_ASL_abs_idX; inline;
+    procedure op_ASL_dp; inline;
+    procedure op_ASL_dp_idX; inline;
+    procedure op_BIT_abs; inline;
+    procedure op_BIT_dp; inline;
+    procedure op_BCC_rel8; inline;
+    procedure op_BCS_rel8; inline;
+    procedure op_BEQ_rel8; inline;
+    procedure op_BMI_rel8; inline;
+    procedure op_BNE_rel8; inline;
+    procedure op_BPL_rel8; inline;
+    procedure op_BVC_rel8; inline;
+    procedure op_BVS_rel8; inline;
+    procedure op_BRK; inline;
+    procedure op_CLC; inline;
+    procedure op_CLD; inline;
+    procedure op_CLI; inline;
+    procedure op_CLV; inline;
+    procedure op_CMP_abs; inline;
+    procedure op_CMP_abs_idX; inline;
+    procedure op_CMP_abs_idY; inline;
+    procedure op_CMP_dp; inline;
+    procedure op_CMP_dp_idX; inline;
+    procedure op_CMP_dp_idX_ind; inline;
+    procedure op_CMP_dp_ind_idY; inline;
+    procedure op_CMP_imm; inline;
+    procedure op_CPX_abs; inline;
+    procedure op_CPX_dp; inline;
+    procedure op_CPX_imm; inline;
+    procedure op_CPY_abs; inline;
+    procedure op_CPY_dp; inline;
+    procedure op_CPY_imm; inline;
+    procedure op_DEC_abs; inline;
+    procedure op_DEC_abs_idX; inline;
+    procedure op_DEC_dp; inline;
+    procedure op_DEC_dp_idX; inline;
+    procedure op_DEX; inline;
+    procedure op_DEY; inline;
+    procedure op_EOR_abs; inline;
+    procedure op_EOR_abs_idX; inline;
+    procedure op_EOR_abs_idY; inline;
+    procedure op_EOR_dp; inline;
+    procedure op_EOR_dp_idX; inline;
+    procedure op_EOR_dp_idX_ind; inline;
+    procedure op_EOR_dp_ind_idY; inline;
+    procedure op_EOR_imm; inline;
+    procedure op_INC_abs; inline;
+    procedure op_INC_abs_idX; inline;
+    procedure op_INC_dp; inline;
+    procedure op_INC_dp_idX; inline;
+    procedure op_INX; inline;
+    procedure op_INY; inline;
+    procedure op_JMP_abs; inline;
+    procedure op_JMP_abs_ind_w; inline;
+    procedure op_JSR_abs; inline;
+    procedure op_LDA_abs; inline;
+    procedure op_LDA_abs_idX; inline;
+    procedure op_LDA_abs_idY; inline;
+    procedure op_LDA_dp; inline;
+    procedure op_LDA_dp_idX; inline;
+    procedure op_LDA_dp_idX_ind; inline;
+    procedure op_LDA_dp_ind_idY; inline;
+    procedure op_LDA_imm; inline;
+    procedure op_LDX_abs; inline;
+    procedure op_LDX_abs_idY; inline;
+    procedure op_LDX_dp; inline;
+    procedure op_LDX_dp_idY; inline;
+    procedure op_LDX_imm; inline;
+    procedure op_LDY_abs; inline;
+    procedure op_LDY_abs_idX; inline;
+    procedure op_LDY_dp; inline;
+    procedure op_LDY_dp_idX; inline;
+    procedure op_LDY_imm; inline;
+    procedure op_LSR_abs; inline;
+    procedure op_LSR_abs_idX; inline;
+    procedure op_LSR_dp; inline;
+    procedure op_LSR; inline;
+    procedure op_NOP; inline;
+    procedure op_NOP_imm; inline;
+    procedure op_ORA_abs; inline;
+    procedure op_ORA_abs_idX; inline;
+    procedure op_ORA_abs_idY; inline;
+    procedure op_ORA_dp; inline;
+    procedure op_ORA_dp_idX; inline;
+    procedure op_ORA_dp_idX_ind; inline;
+    procedure op_ORA_dp_ind_idY; inline;
+    procedure op_ORA_imm; inline;
+    procedure op_PHA; inline;
+    procedure op_PHP; inline;
+    procedure op_PLA; inline;
+    procedure op_PLP; inline;
+    procedure op_ROL_A; inline;
+    procedure op_ROL_abs; inline;
+    procedure op_ROL_abs_idX; inline;
+    procedure op_ROL_dp; inline;
+    procedure op_ROL_dp_idX; inline;
+    procedure op_ROR_A; inline;
+    procedure op_ROR_abs; inline;
+    procedure op_ROR_abs_idX; inline;
+    procedure op_ROR_dp; inline;
+    procedure op_ROR_dp_idX; inline;
+    procedure op_RTI; inline;
+    procedure op_RTS; inline;
+    procedure op_SBC_abs; inline;
+    procedure op_SBC_abs_idX; inline;
+    procedure op_SBC_abs_idY; inline;
+    procedure op_SBC_dp; inline;
+    procedure op_SBC_dp_idX; inline;
+    procedure op_SBC_dp_idX_ind; inline;
+    procedure op_SBC_dp_ind_idY; inline;
+    procedure op_SBC_imm; inline;
+    procedure op_SEC; inline;
+    procedure op_SED; inline;
+    procedure op_SEI; inline;
+    procedure op_STA_abs; inline;
+    procedure op_STA_abs_idX; inline;
+    procedure op_STA_abs_idY; inline;
+    procedure op_STA_dp; inline;
+    procedure op_STA_dp_idX; inline;
+    procedure op_STA_dp_idX_ind; inline;
+    procedure op_STA_dp_ind_idY; inline;
+    procedure op_STX_abs; inline;
+    procedure op_STX_dp; inline;
+    procedure op_STX_dp_idY; inline;
+    procedure op_STY_abs; inline;
+    procedure op_STY_dp; inline;
+    procedure op_STY_dp_idX; inline;
+    procedure op_TAX; inline;
+    procedure op_TAY; inline;
+    procedure op_TSX; inline;
+    procedure op_TXA; inline;
+    procedure op_TXS; inline;
+    procedure op_TYA; inline;
   private
     procedure InitJAM();
     procedure Init6502();
   public
     constructor Create;
   public
+    function ExecuteOpcode: POpcode; override;
+    function Run(var addr: iSize16; steps: integer = -1): integer; override;
     procedure Reset(); override;
   protected
     procedure UpdateCPUInfo(); override;
@@ -274,6 +276,27 @@ begin
   InitJAM();
   Init6502();
   Reset;
+end;
+
+function TCPU_6502.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_6502.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_6502.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  nextPump: QWord;
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_6502.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 procedure TCPU_6502.InitJAM();
@@ -337,10 +360,10 @@ begin
       flags[i] := F[i];
     end;
     if (fillExtra) then begin
-      extras[0] := ReadMem(PC);
-      extras[1] := ReadMem((PC + 1) and $FFFF);
-      extras[2] := ReadMem((PC + 2) and $FFFF);
-      extras[3] := ReadMem(SP_Base + S) + ReadMem(SP_Base + ((S + 1) and $FF)) shl 8;
+      extras[0] := MemRead(PC);
+      extras[1] := MemRead((PC + 1) and $FFFF);
+      extras[2] := MemRead((PC + 2) and $FFFF);
+      extras[3] := MemRead(SP_Base + S) + MemRead(SP_Base + ((S + 1) and $FF)) shl 8;
     end;
   end;
 end;
@@ -405,14 +428,14 @@ end;
 
 procedure TCPU_6502.push(v: iSize8);
 begin
-  WriteMem(SP_Base + S, v and $FF);
+  MemWrite(SP_Base + S, v and $FF);
   S := (S - 1) and $FF;
 end;
 
 function TCPU_6502.pull(): iSize8;
 begin
   S := (S + 1) and $FF;
-  Result := ReadMem(SP_Base + S);
+  Result := MemRead(SP_Base + S);
 end;
 
 procedure TCPU_6502.DoIRQ(int: integer);
@@ -422,7 +445,7 @@ begin
   if (state = wait) then begin
     state := active;
   end;
-  FIRQs[int].active := False;
+  ClearIRQ(int);
   push_PC();
   push(FlagsToByte());
   case (int) of
@@ -436,7 +459,7 @@ begin
       vec := IRQVector;
     end;
   end;
-  PC := ReadMem(vec) + ReadMem(vec + 1) shl 8;
+  PC := MemRead(vec) + MemRead(vec + 1) shl 8;
 end;
 
 procedure TCPU_6502.UpdateNZ(const r: iSize8);
@@ -463,9 +486,9 @@ function TCPU_6502.addr_abs(): iSize16;
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := b1 + b2 shl 8;
 end;
@@ -475,7 +498,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_abs_ind_c(): iSize16;
@@ -483,13 +506,13 @@ var
   b1, b2: iSize8;
   add1, add2: iSize16;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   add1 := b2 shl 8 + b1;
   add2 := (add1 + 1) and $FFFF;
-  Result := ReadMem(add1) + ReadMem(add2) shl 8;
+  Result := MemRead(add1) + MemRead(add2) shl 8;
 end;
 
 function TCPU_6502.data_abs_ind_c(): iSize16;
@@ -497,7 +520,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_ind_c();
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_abs_ind_w(): iSize16;
@@ -505,14 +528,14 @@ var
   b1, b2: iSize8;
   addr, add1, add2: iSize16;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   addr := b2 shl 8;
   add1 := addr + b1;
   add2 := addr + ((b1 + 1) and $FF);
-  Result := ReadMem(add1) + ReadMem(add2) shl 8;
+  Result := MemRead(add1) + MemRead(add2) shl 8;
 end;
 
 function TCPU_6502.data_abs_ind_w(): iSize16;
@@ -520,16 +543,16 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_ind_w();
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_abs_idx(const idx: iSize8): iSize16;
 var
   b1, b2: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
-  b2 := ReadMem(PC);
+  b2 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := (b1 + b2 shl 8 + idx) and $FFFF;
 end;
@@ -539,14 +562,14 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(idx);
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_dp(): iSize16;
 var
   b1: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := DP_Base + b1;
 end;
@@ -556,7 +579,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_dp_ind_idx_w(const idx: iSize8): iSize16;
@@ -564,11 +587,11 @@ var
   b1: iSize8;
   add1, add2: iSize16;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   add1 := DP_Base + b1;
   add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
-  Result := (ReadMem(add1) + ReadMem(add2) shl 8 + idx) and $FFFF;
+  Result := (MemRead(add1) + MemRead(add2) shl 8 + idx) and $FFFF;
 end;
 
 function TCPU_6502.data_dp_ind_idx_w(const idx: iSize8): iSize8;
@@ -576,14 +599,14 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_ind_idx_w(idx);
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_dp_idx_w(const idx: iSize8): iSize16;
 var
   b1: iSize8;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   Result := DP_Base + (b1 + idx) and $FF;
 end;
@@ -593,7 +616,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(idx);
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 function TCPU_6502.addr_dp_idx_ind_w(const idx: iSize8): iSize16;
@@ -601,11 +624,11 @@ var
   b1: iSize8;
   add1, add2: iSize16;
 begin
-  b1 := ReadMem(PC);
+  b1 := MemRead(PC);
   PC := (PC + 1) and $FFFF;
   add1 := DP_Base + (b1 + idx) and $FF;
   add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
-  Result := ReadMem(add1) + ReadMem(add2) shl 8;
+  Result := MemRead(add1) + MemRead(add2) shl 8;
 end;
 
 function TCPU_6502.data_dp_idx_ind_w(const idx: iSize8): iSize8;
@@ -613,7 +636,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_ind_w(idx);
-  Result := ReadMem(addr);
+  Result := MemRead(addr);
 end;
 
 procedure TCPU_6502.int_ADC(const v: iSize8);
@@ -860,9 +883,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v shl 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZC(t);
 end;
 
@@ -872,9 +895,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v shl 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZC(t);
 end;
 
@@ -884,9 +907,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v shl 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZC(t);
 end;
 
@@ -896,9 +919,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v shl 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZC(t);
 end;
 
@@ -1015,7 +1038,7 @@ begin
   F[Flag_B] := True;
   push(FlagsToByte());
   F[Flag_I] := True;
-  Pc := (ReadMem(IRQVector + 1) shl 8) + ReadMem(IRQVector);
+  Pc := (MemRead(IRQVector + 1) shl 8) + MemRead(IRQVector);
 end;
 
 procedure TCPU_6502.op_CLC;
@@ -1170,9 +1193,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v - 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1182,9 +1205,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v - 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1194,9 +1217,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v - 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1206,9 +1229,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v - 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1308,9 +1331,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v + 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1320,9 +1343,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v + 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1332,9 +1355,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v + 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1344,9 +1367,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := v + 1;
-  WriteMem(addr, t and $FF);
+  MemWrite(addr, t and $FF);
   UpdateNZ(t);
 end;
 
@@ -1502,9 +1525,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_LSR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_LSR_abs_idX;
@@ -1513,9 +1536,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_LSR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_LSR_dp;
@@ -1524,9 +1547,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_LSR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_LSR;
@@ -1643,9 +1666,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROL(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROL_abs_idX;
@@ -1654,9 +1677,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROL(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROL_dp;
@@ -1665,9 +1688,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROL(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROL_dp_idX;
@@ -1676,9 +1699,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROL(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROL_A;
@@ -1692,9 +1715,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROR_abs_idX;
@@ -1703,9 +1726,9 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROR_dp;
@@ -1714,9 +1737,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROR_dp_idX;
@@ -1725,9 +1748,9 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  v := ReadMem(addr);
+  v := MemRead(addr);
   t := int_ROR(v);
-  WriteMem(addr, t);
+  MemWrite(addr, t);
 end;
 
 procedure TCPU_6502.op_ROR_A;
@@ -1831,7 +1854,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STA_abs_idY;
@@ -1839,7 +1862,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(Y);
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STA_abs_idX;
@@ -1847,7 +1870,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs_idx(X);
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STA_dp;
@@ -1855,7 +1878,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STA_dp_idX;
@@ -1863,7 +1886,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STA_dp_idX_ind;
@@ -1871,7 +1894,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_ind_w(X);
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STA_dp_ind_idY;
@@ -1879,7 +1902,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_ind_idx_w(Y);
-  WriteMem(addr, A);
+  MemWrite(addr, A);
 end;
 
 procedure TCPU_6502.op_STX_abs;
@@ -1887,7 +1910,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  WriteMem(addr, X);
+  MemWrite(addr, X);
 end;
 
 procedure TCPU_6502.op_STX_dp;
@@ -1895,7 +1918,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  WriteMem(addr, X);
+  MemWrite(addr, X);
 end;
 
 procedure TCPU_6502.op_STX_dp_idY;
@@ -1903,7 +1926,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(Y);
-  WriteMem(addr, X);
+  MemWrite(addr, X);
 end;
 
 procedure TCPU_6502.op_STY_abs;
@@ -1911,7 +1934,7 @@ var
   addr: iSize16;
 begin
   addr := addr_abs();
-  WriteMem(addr, Y);
+  MemWrite(addr, Y);
 end;
 
 procedure TCPU_6502.op_STY_dp;
@@ -1919,7 +1942,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp();
-  WriteMem(addr, Y);
+  MemWrite(addr, Y);
 end;
 
 procedure TCPU_6502.op_STY_dp_idX;
@@ -1927,7 +1950,7 @@ var
   addr: iSize16;
 begin
   addr := addr_dp_idx_w(X);
-  WriteMem(addr, Y);
+  MemWrite(addr, Y);
 end;
 
 procedure TCPU_6502.op_TAX;

@@ -80,8 +80,9 @@ type
   private
     charDelim: iSize8;
     cpu: TCPU_8080;
-    oCallOpcode: OpcodeCall;
     term: ITerminal;
+    function HookReset(var opcode: iSize8): boolean;
+    function HookBDOS(var opcode: iSize8): boolean;
     procedure CallInterceptor();
   public //BDOS calls
     procedure C_WRITE(var message: BDOSMessage); message $02;
@@ -94,7 +95,10 @@ type
 implementation
 
 const
+  RESET_ADDR = $0000;
   BDOS_ADDR = $0005;
+  OPCODE_HLT = $76;
+  OPCODE_RET = $C9;
 
   { TStringTerminal }
 
@@ -257,9 +261,10 @@ end;
 constructor TToolkitCPM.Create(aCPU: TCPU_8080; aTerm: ITerminal);
 begin
   cpu := aCPU;
-  oCallOpcode := aCPU.ReplaceOpCode($CD, @CallInterceptor);
   term := aTerm;
   charDelim := Ord('$');
+  aCPU.AddCodeHook(RESET_ADDR, @HookReset);
+  aCPU.AddCodeHook(BDOS_ADDR, @HookBDOS);
 end;
 
 destructor TToolkitCPM.Destroy;
@@ -267,19 +272,27 @@ begin
   inherited Destroy;
 end;
 
+function TToolkitCPM.HookReset(var opcode: iSize8): boolean;
+begin
+  opcode := OPCODE_HLT;
+  Result := True;
+end;
+
+function TToolkitCPM.HookBDOS(var opcode: iSize8): boolean;
+begin
+  opcode := OPCODE_RET;
+  CallInterceptor();
+  Result := True;
+end;
+
 procedure TToolkitCPM.CallInterceptor();
 var
   msg: BDOSMessage;
 begin
-  oCallOpcode();
-  case cpu.rPC of
-    BDOS_ADDR: begin
-      msg.ID := cpu.rC;
-      msg.DE := cpu.rDE;
-      msg.done := False;
-      Dispatch(msg);
-    end;
-  end;
+  msg.ID := cpu.rC;
+  msg.DE := cpu.rDE;
+  msg.done := False;
+  Dispatch(msg);
 end;
 
 procedure TToolkitCPM.C_WRITE(var message: BDOSMessage);
@@ -289,7 +302,6 @@ var
 begin
   E := message.DE and $00FF;
   term.WriteChar(E);
-  cpu.rPC := cpu.StackPull();
 end;
 
 procedure TToolkitCPM.C_WRITESTR(var message: BDOSMessage);
@@ -310,7 +322,6 @@ begin
     term.WriteChar(c);
     Inc(cnt);
   until (cnt > $FFFF);
-  cpu.rPC := cpu.StackPull();
 end;
 
 end.

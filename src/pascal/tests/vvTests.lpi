@@ -79,7 +79,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir)"/>
-      <OtherUnitFiles Value="../vvComputer/lib;../vvComputer/toolkit;.;lib"/>
+      <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/toolkit;.;lib"/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

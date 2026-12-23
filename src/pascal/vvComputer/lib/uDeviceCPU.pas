@@ -19,8 +19,8 @@ unit uDeviceCPU;
 interface
 
 uses
-  uDevice, uDeviceMMU, uCPU, uCPU_8080, uCPU_8085, uCPU_6502, uCPU_6502U,
-  uCPU_65C02W, uCPU_65C02R, uEmuCPM, uMisc,
+  uDevice, uDeviceMMU, uCPU, uCPU_8080, uCPU_8080U, uCPU_8085, uCPU_8085U, uCPU_6502, uCPU_6502U,
+  uCPU_65C02, uCPU_65C02R, uEmuCPM, uMisc,
   LMessages, LCLIntf, LCLType, LCLProc, Forms,
   Classes, SysUtils;
 
@@ -32,14 +32,18 @@ const
   DU_CPU_6502U: DeviceSubType = 4;
   DU_CPU_65C02R: DeviceSubType = 5;
   DU_CPU_65C02W: DeviceSubType = 6;
+  DU_CPU_8080U: DeviceSubType = 7;
+  DU_CPU_8085U: DeviceSubType = 8;
 
-  CPUSubTypeName: array[0..6] of string = ('Generic', '8080', '8085', '6502', '6502U', '65C02R', '65C02W');
+  CPUSubTypeName: array[0..8] of string = ('Generic', '8080', '8085', '6502', '6502U', '65C02R', '65C02W', '8080U', '8085U');
 
 type
 
   { TProcessorUnitBase }
 
   TProcessorUnitBase = class(TDevice)
+  private
+    FTraceOn: boolean;
   public
     function GetCPUInfo: RCPUInfo; virtual; abstract;
     function GetCPUStatus: RCPUStatus; virtual; abstract;
@@ -57,9 +61,11 @@ type
   protected
     procedure Reset; virtual;
   public
+    procedure logTrace(Msg: string);
     procedure Trace(const traceOn: boolean); virtual;
     function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; virtual;
     function AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint; virtual; abstract;
+    function AddCodeHook(const addr: integer; call: CodeHookCall): TCodeHook; virtual; abstract;
   public
     property Info: RCPUInfo read GetCPUInfo;
     property CPUStatus: RCPUStatus read GetCPUStatus;
@@ -68,7 +74,7 @@ type
     property Cycles: int64 read GetCPUCycles;
   end;
 
-  TCPUModel = (cpu8080, cpu8085, cpu6502, cpu6502U, cpu65C02WDC, cpu65C02Rockwell);
+  TCPUModel = (cpu8080, cpu8085, cpu6502, cpu6502U, cpu65C02WDC, cpu65C02Rockwell, cpu8080U, cpu8085U);
 
 const
   CPUModelName: array[TCPUModel] of string = (
@@ -77,7 +83,9 @@ const
     '6502',
     '6502 (undocumented)',
     '65C02',
-    '65C02 (Rockwell)'
+    '65C02 (Rockwell)',
+    '8080 (undocumented)',
+    '8085 (undocumented)'
     );
 
 type
@@ -105,17 +113,19 @@ type
     procedure SoftResetCPU; override;
     procedure ResetCPU; override;
     function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; override;
-    procedure Trace(const traceOn: boolean); override;
   public
     procedure WriteMemoryCall(const address: iSize16; const val: iSize8);
   protected
-    procedure logTrace(Msg: string);
     procedure Reset; override;
     procedure CopyBlock(const srcBank, dstBank: BlockRange);
     procedure RegisterWrite(const reg: RegisterNum; const p: RegisterValue); virtual;
     function RegisterRead(const reg: RegisterNum): RegisterValue; virtual;
   protected
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
+  public
+    procedure TraceCPU(const aTrace: RCPUStatus); virtual;
+    function AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint; override;
+    function AddCodeHook(const addr: integer; call: CodeHookCall): TCodeHook; override;
   end;
 
   { T8080ProcessorUnit }
@@ -126,10 +136,7 @@ type
     function ReadIOCall(const address: byte): byte;
     procedure WriteIOCall(const address: byte; const val: byte);
     procedure HaltCall;
-    procedure TraceCPU(const aTrace: RCPUStatus);
-    procedure Trace(const traceOn: boolean); override;
     function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; override;
-    function AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint; override;
   protected
     procedure Reset; override;
   end;
@@ -141,14 +148,26 @@ type
     constructor Create(aHub: TDeviceHub; aMMU: TMMUUnit);
   end;
 
+  { T8085UProcessorUnit }
+
+  T8085UProcessorUnit = class(T8085ProcessorUnit)
+  public
+    constructor Create(aHub: TDeviceHub; aMMU: TMMUUnit);
+  end;
+
+  { T8080UProcessorUnit }
+
+  T8080UProcessorUnit = class(T8080ProcessorUnit)
+  public
+    constructor Create(aHub: TDeviceHub; aMMU: TMMUUnit);
+  end;
+
   { T6502ProcessorUnit }
 
   T6502ProcessorUnit = class(specialize TProcessorUnit<TCPU_6502>)
   public
     constructor Create(aHub: TDeviceHub; aMMU: TMMUUnit; mode: E6502Family);
     procedure HaltCall;
-    procedure TraceCPU(const aTrace: RCPUStatus);
-    procedure Trace(const traceOn: boolean); override;
   protected
     procedure Reset; override;
   end;
@@ -166,9 +185,22 @@ begin
 
 end;
 
+procedure TProcessorUnitBase.logTrace(Msg: string);
+var
+  PMessage: pchar;
+begin
+  if MessageHandler = 0 then begin
+    Exit;
+  end;
+  PMessage := StrAlloc(Length(Msg) + 1);
+  StrCopy(PMessage, PChar(Msg));
+  PostMessage(MessageHandler, WM_CPU_TRACE, WParam(PMessage), 0);
+  DbgOutThreadLog(Msg + chr(13));
+end;
+
 procedure TProcessorUnitBase.Trace(const traceOn: boolean);
 begin
-
+  FTraceon := traceOn;
 end;
 
 function TProcessorUnitBase.CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM;
@@ -189,6 +221,9 @@ begin
     ReadIO := @ReadIOCall;
     WriteIO := @WriteIOCall;
     OnHalt := @HaltCall;
+    if FMMU <> nil then begin
+      MemPages := FMMU.PageTable;
+    end;
   end;
   Trace(False);
 end;
@@ -209,32 +244,9 @@ begin
   halt := True;
 end;
 
-procedure T8080ProcessorUnit.TraceCPU(const aTrace: RCPUStatus);
-var
-  s: string;
-begin
-  s := CreateTrace(cpu.Info, aTrace, nil);
-  logTrace(s);
-end;
-
-procedure T8080ProcessorUnit.Trace(const traceOn: boolean);
-begin
-  if (traceOn) then begin
-    cpu.OnTrace := @TraceCPU;
-  end
-  else begin
-    cpu.OnTrace := nil;
-  end;
-end;
-
 function T8080ProcessorUnit.CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM;
 begin
   Result := TToolkitCPM.Create(TCPU_8080(cpu), aTerm);
-end;
-
-function T8080ProcessorUnit.AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint;
-begin
-  Result := cpu.AddBreakPoint(addr, call);
 end;
 
 procedure T8080ProcessorUnit.Reset;
@@ -257,6 +269,51 @@ begin
     ReadIO := @ReadIOCall;
     WriteIO := @WriteIOCall;
     OnHalt := @HaltCall;
+    if FMMU <> nil then begin
+      MemPages := FMMU.PageTable;
+    end;
+  end;
+  Trace(False);
+end;
+
+{ T8085UProcessorUnit }
+
+constructor T8085UProcessorUnit.Create(aHub: TDeviceHub; aMMU: TMMUUnit);
+begin
+  inherited Create(aHub, aMMU);
+  cpu.Free;
+  devDef.conf.devSubType := DU_CPU_8085U;
+  cpu := TCPU_8085U.Create;
+  with TCPU_8085U(cpu) do begin
+    ReadMem := @ReadMemoryCall;
+    WriteMem := @WriteMemoryCall;
+    ReadIO := @ReadIOCall;
+    WriteIO := @WriteIOCall;
+    OnHalt := @HaltCall;
+    if FMMU <> nil then begin
+      MemPages := FMMU.PageTable;
+    end;
+  end;
+  Trace(False);
+end;
+
+{ T8080UProcessorUnit }
+
+constructor T8080UProcessorUnit.Create(aHub: TDeviceHub; aMMU: TMMUUnit);
+begin
+  inherited Create(aHub, aMMU);
+  cpu.Free;
+  devDef.conf.devSubType := DU_CPU_8080U;
+  cpu := TCPU_8080U.Create;
+  with TCPU_8080U(cpu) do begin
+    ReadMem := @ReadMemoryCall;
+    WriteMem := @WriteMemoryCall;
+    ReadIO := @ReadIOCall;
+    WriteIO := @WriteIOCall;
+    OnHalt := @HaltCall;
+    if FMMU <> nil then begin
+      MemPages := FMMU.PageTable;
+    end;
   end;
   Trace(False);
 end;
@@ -281,13 +338,16 @@ begin
     end;
     W65C02: begin
       devDef.conf.devSubType := DU_CPU_65C02W;
-      cpu := TCPU_65C02W.Create;
+      cpu := TCPU_65C02.Create;
     end;
   end;
   with TCPU_6502(cpu) do begin
     ReadMem := @ReadMemoryCall;
     WriteMem := @WriteMemoryCall;
     OnHalt := @HaltCall;
+    if FMMU <> nil then begin
+      MemPages := FMMU.PageTable;
+    end;
   end;
   Trace(False);
 end;
@@ -295,24 +355,6 @@ end;
 procedure T6502ProcessorUnit.HaltCall;
 begin
   halt := True;
-end;
-
-procedure T6502ProcessorUnit.TraceCPU(const aTrace: RCPUStatus);
-var
-  s: string;
-begin
-  s := CreateTrace(cpu.Info, aTrace, nil);
-  logTrace(s);
-end;
-
-procedure T6502ProcessorUnit.Trace(const traceOn: boolean);
-begin
-  if (traceOn) then begin
-    cpu.OnTrace := @TraceCPU;
-  end
-  else begin
-    cpu.OnTrace := nil;
-  end;
 end;
 
 procedure T6502ProcessorUnit.Reset;
@@ -382,7 +424,12 @@ end;
 
 function TProcessorUnit.RunCPU(var addr: iSize16; steps: integer): integer;
 begin
-  Result := cpu.Run(addr, steps);
+  if FTraceOn then begin
+    Result := cpu.RunDebug(addr, steps, @TraceCPU);
+  end
+  else begin
+    Result := cpu.Run(addr, steps);
+  end;
 end;
 
 procedure TProcessorUnit.SoftResetCPU;
@@ -398,24 +445,6 @@ end;
 function TProcessorUnit.DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer): integer;
 begin
   Result := cpu.Disassemble(addr, endAddr, instList, memMap, steps);
-end;
-
-procedure TProcessorUnit.Trace(const traceOn: boolean);
-begin
-
-end;
-
-procedure TProcessorUnit.logTrace(Msg: string);
-var
-  PMessage: pchar;
-begin
-  if MessageHandler = 0 then begin
-    Exit;
-  end;
-  PMessage := StrAlloc(Length(Msg) + 1);
-  StrCopy(PMessage, PChar(Msg));
-  PostMessage(MessageHandler, WM_CPU_TRACE, WParam(PMessage), 0);
-  DbgOutThreadLog(Msg + chr(13));
 end;
 
 function TProcessorUnit.ReadMemoryCall(const address: iSize16): iSize8;
@@ -462,11 +491,28 @@ begin
   end;
 end;
 
-
 function TProcessorUnit.SignalReset(const p1, p2: SignalValue): SignalValue;
 begin
   Reset;
   Result := 0;
+end;
+
+procedure TProcessorUnit.TraceCPU(const aTrace: RCPUStatus);
+var
+  s: string;
+begin
+  s := CreateTrace(cpu.Info, aTrace, nil);
+  logTrace(s);
+end;
+
+function TProcessorUnit.AddBreakPoint(const addr: integer; call: BreakPointHook): TBreakPoint;
+begin
+  Result := cpu.AddBreakPoint(addr, call);
+end;
+
+function TProcessorUnit.AddCodeHook(const addr: integer; call: CodeHookCall): TCodeHook;
+begin
+  Result := cpu.AddCodeHook(addr, call);
 end;
 
 function CreateProcessorUnit(aHub: TDeviceHub; aMMU: TMMUUnit; const aModel: TCPUModel): TProcessorUnitBase;
@@ -477,6 +523,12 @@ begin
     end;
     cpu8085: begin
       Result := T8085ProcessorUnit.Create(aHub, aMMU);
+    end;
+    cpu8085U: begin
+      Result := T8085UProcessorUnit.Create(aHub, aMMU);
+    end;
+    cpu8080U: begin
+      Result := T8080UProcessorUnit.Create(aHub, aMMU);
     end;
     cpu6502: begin
       Result := T6502ProcessorUnit.Create(aHub, aMMU, B6502);
@@ -489,6 +541,9 @@ begin
     end;
     cpu65C02WDC: begin
       Result := T6502ProcessorUnit.Create(aHub, aMMU, W65C02);
+    end;
+    else begin
+      Result := nil;
     end;
   end;
 end;
@@ -507,6 +562,14 @@ begin
   end
   else if (s = '8085') or (s = 'intel8085') or (s = 't8085') or (s = 'cpu8085') then begin
     aModel := cpu8085;
+    Result := True;
+  end
+  else if (s = '8080u') or (s = 'u8080') or (s = 'cpu8080u') or (s = 't8080u') or (s = '8080undoc') or (s = '8080undocumented') then begin
+    aModel := cpu8080U;
+    Result := True;
+  end
+  else if (s = '8085u') or (s = 'u8085') or (s = 'cpu8085u') or (s = 't8085u') or (s = '8085undoc') or (s = '8085undocumented') then begin
+    aModel := cpu8085U;
     Result := True;
   end
   else if (s = '6502') or (s = 'b6502') or (s = 't6502') or (s = 'cpu6502') or (s = 'mos6502') then begin

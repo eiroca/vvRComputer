@@ -405,7 +405,7 @@ begin
     addr := -3;
   end;
   if (addr >= 0) then begin
-    iAdrStart.Text:= IntToHex(addr, 4);
+    iAdrStart.Text := IntToHex(addr, 4);
     tStart := Now;
     trace := cbTrace.Checked;
     CPU.Trace(trace);
