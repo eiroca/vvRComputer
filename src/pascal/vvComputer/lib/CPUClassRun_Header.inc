@@ -15,10 +15,8 @@
   state := active;
   Result := 0;
   PC := addr;
-  {$ifndef NO_LCL}
+  {$ifdef USE_LCL}
   nextPump := GetTickCount64 + 20;
-  {$else}
-  nextPump := 0;
   {$endif}
   running := True;
   while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
@@ -37,13 +35,13 @@
           break;
         end;
       end;
-      if FActiveIRQs <> 0 then begin
+      if FActiveIRQs.status <> 0 then begin
         if CheckIRQs() then begin
           DoFirstIRQ();
         end;
       end;
       if state = active then begin
-        opcode := MemRead(PC);
+        opcode := ReadMemFast(PC);
         if HasCodeHookAt(PC) then begin
           if not HandleCodeHook(PC, opcode) then begin
             running := False;

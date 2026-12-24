@@ -15,6 +15,7 @@
 unit uCPU_8080;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -28,30 +29,25 @@ type
 
 const
   Flag_C = 0;
-  Flag_V = 1; // 8085 only
+  Flag_V = 1;  // 8085 only
   Flag_U1 = 1; // 8085 only
   Flag_P = 2;
   Flag_U2 = 3;
   Flag_A = 4;
-  Flag_K = 5; // 8085 only
+  Flag_K = 5;  // 8085 only
   Flag_U3 = 5; // 8085 only
   Flag_Z = 6;
   Flag_S = 7;
 
 type
 
+  E80xxFamily = (I8080, U8080, I8085, U8085);
+
   { TCPU_8080 }
 
   TCPU_8080 = class(TCPU_ClassA)
   protected
-    procedure internal_call(const c: integer); inline;
-    procedure push_PC(); inline;
-    procedure pull_PC(); inline;
-    procedure push(v: iSize8); inline;
-    function pull(): iSize8; inline;
   protected
-    function addr_abs(): iSize16; inline;
-    function data_abs(): iSize8; inline;
   protected
     procedure UpdateZPS(const t: iSize8); inline;
     procedure UpdateFlag_INC(const t: iSize8); inline;
@@ -97,11 +93,6 @@ type
   protected
     procedure FlagsFromByte(const aByte: iSize8);
     function FlagsToByte: iSize8;
-  protected
-    procedure op_NotSup; inline;
-    procedure op_IlgJmp; inline;
-    procedure op_IlgCall; inline;
-    procedure op_IlgRet; inline;
   protected
     procedure op_ACI; inline;
     procedure op_ADC_A; inline;
@@ -341,14 +332,17 @@ type
     procedure op_XRA_M; inline;
     procedure op_XRI; inline;
     procedure op_XTHL; inline;
+  protected
+    procedure op_NotSup; inline;
+    procedure op_IlgJmp; inline;
+    procedure op_IlgCall; inline;
+    procedure op_IlgRet; inline;
   public
     constructor Create;
   public
     function ExecuteOpcode: POpcode; override;
     function Run(var addr: iSize16; steps: integer = -1): integer; override;
     procedure Reset(); override;
-    procedure StackPush(w: iSize16);
-    function StackPull: iSize16;
   protected
     procedure UpdateCPUInfo(); override;
     procedure UpdateCPUStatus(fillExtra: boolean = True); override;
@@ -362,27 +356,6 @@ begin
   inherited Create;
   SetLength(OpCodes, 256);
   {$include CPUTable_8080.inc}
-end;
-
-function TCPU_8080.ExecuteOpcode: POpcode;
-var
-  opcode: iSize8;
-begin
-  {$include CPUClassExecuteOpcode_Header.inc}
-  {$include CPUDispatch_8080.inc}
-  {$include CPUClassExecuteOpcode_Footer.inc}
-end;
-
-function TCPU_8080.Run(var addr: iSize16; steps: integer = -1): integer;
-var
-  nextPump: QWord;
-  opcode: iSize8;
-  batch, remaining: integer;
-  running: boolean;
-begin
-  {$include CPUClassRun_Header.inc}
-  {$include CPUDispatch_8080.inc}
-  {$include CPUClassRun_Footer.inc}
 end;
 
 procedure TCPU_8080.Reset();
@@ -403,25 +376,6 @@ begin
   FCycles := 0;
 end;
 
-procedure TCPU_8080.StackPush(w: iSize16);
-begin
-  SP := (SP - 1) and $FFFF;
-  MemWrite(SP, (w shr 8) and $FF);
-  SP := (SP - 1) and $FFFF;
-  MemWrite(SP, w and $FF);
-end;
-
-function TCPU_8080.StackPull: iSize16;
-var
-  b1, b2: iSize8;
-begin
-  b1 := MemRead(SP);
-  SP := (SP + 1) and $FFFF;
-  b2 := MemRead(SP);
-  SP := (SP + 1) and $FFFF;
-  Result := b1 + b2 shl 8;
-end;
-
 procedure TCPU_8080.UpdateCPUStatus(fillExtra: boolean = True);
 var
   i: integer;
@@ -440,13 +394,13 @@ begin
       flags[i] := F[i];
     end;
     if (fillExtra) then begin
-      extras[0] := MemRead(PC);
-      extras[1] := MemRead((PC + 1) and $FFFF);
-      extras[2] := MemRead((PC + 2) and $FFFF);
-      extras[3] := MemRead(B shl 8 + C);
-      extras[4] := MemRead(D shl 8 + E);
-      extras[5] := MemRead(H shl 8 + L);
-      extras[6] := MemRead(SP) + MemRead((SP + 1) and $FFFF) shl 8;
+      extras[0] := ReadMemFast(PC);
+      extras[1] := ReadMemFast((PC + 1) and $FFFF);
+      extras[2] := ReadMemFast((PC + 2) and $FFFF);
+      extras[3] := ReadMemFast(B shl 8 + C);
+      extras[4] := ReadMemFast(D shl 8 + E);
+      extras[5] := ReadMemFast(H shl 8 + L);
+      extras[6] := ReadMemFast(SP) + ReadMemFast((SP + 1) and $FFFF) shl 8;
     end;
   end;
 end;
@@ -494,63 +448,13 @@ begin
   end;
 end;
 
-procedure TCPU_8080.push_PC();
-begin
-  SP := (SP - 1) and $FFFF;
-  MemWrite(SP, PC shr 8);
-  SP := (SP - 1) and $FFFF;
-  MemWrite(SP, PC and $FF);
-end;
-
-procedure TCPU_8080.pull_PC();
-var
-  b1, b2: iSize8;
-begin
-  b1 := MemRead(SP);
-  SP := (SP + 1) and $FFFF;
-  b2 := MemRead(SP);
-  SP := (SP + 1) and $FFFF;
-  PC := b1 + b2 shl 8;
-end;
-
-procedure TCPU_8080.push(v: iSize8);
-begin
-  SP := (SP - 1) and $FFFF;
-  MemWrite(SP, v);
-end;
-
-function TCPU_8080.pull(): iSize8;
-begin
-  Result := MemRead(SP);
-  SP := (SP + 1) and $FFFF;
-end;
-
-function TCPU_8080.addr_abs(): iSize16;
-var
-  b1, b2: iSize8;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  b2 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  Result := b1 + b2 shl 8;
-end;
-
-function TCPU_8080.data_abs(): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs();
-  Result := MemRead(addr);
-end;
-
 procedure TCPU_8080.DoIRQ(int: integer);
 begin
   if (state = wait) then begin
     state := active;
   end;
   ClearIRQ(int);
-  push_PC();
+  {$include stack_pushPC.inc}
   case (int) of
     0: begin
       PC := $0000;
@@ -582,24 +486,14 @@ begin
   end;
 end;
 
-procedure TCPU_8080.internal_call(const c: integer);
-var
-  addr: iSize16;
-begin
-  addr := addr_abs();
-  push_PC();
-  PC := addr;
-  Inc(FCycles, c);
-end;
-
-procedure TCPU_8080.UpdateZPS(const t: iSize8);
+procedure TCPU_8080.UpdateZPS(const t: iSize8); inline;
 begin
   F[Flag_Z] := (t = $00);
   F[Flag_P] := parity_bit[t];
   F[Flag_S] := (t and $80) <> 0;
 end;
 
-procedure TCPU_8080.UpdateFlag_INC(const t: iSize8);
+procedure TCPU_8080.UpdateFlag_INC(const t: iSize8); inline;
 begin
   F[Flag_Z] := (t = $00);
   F[Flag_P] := parity_bit[t];
@@ -607,7 +501,7 @@ begin
   F[Flag_A] := (t and $0F) = $00;
 end;
 
-procedure TCPU_8080.UpdateFlag_DCR(const t: iSize8);
+procedure TCPU_8080.UpdateFlag_DCR(const t: iSize8); inline;
 begin
   F[Flag_Z] := (t = $00);
   F[Flag_P] := parity_bit[t];
@@ -615,7 +509,7 @@ begin
   F[Flag_A] := (t and $0F) <> $0F;
 end;
 
-procedure TCPU_8080.UpdateFlag_OR(const v1: iSize8);
+procedure TCPU_8080.UpdateFlag_OR(const v1: iSize8); inline;
 begin
   F[Flag_Z] := (v1 = $00);
   F[Flag_P] := parity_bit[v1];
@@ -624,7 +518,7 @@ begin
   F[Flag_C] := False;
 end;
 
-procedure TCPU_8080.UpdateFlag_AND(const v1, v2, v3: iSize8);
+procedure TCPU_8080.UpdateFlag_AND(const v1, v2, v3: iSize8); inline;
 begin
   F[Flag_C] := False;
   F[Flag_A] := ((v2 or v3) and $08) <> 0;
@@ -633,7 +527,7 @@ begin
   F[Flag_S] := (v1 and $80) <> 0;
 end;
 
-procedure TCPU_8080.UpdateFlag_SUB(var v1: iSize8; const v2, v3: iSize8);
+procedure TCPU_8080.UpdateFlag_SUB(var v1: iSize8; const v2, v3: iSize8); inline;
 begin
   F[Flag_C] := (v1 < 0);
   v1 := v1 and $FF;
@@ -643,7 +537,7 @@ begin
   F[Flag_S] := (v1 and $80) <> 0;
 end;
 
-procedure TCPU_8080.UpdateFlag_ADD(var v1: iSize8; const v2, v3: iSize8);
+procedure TCPU_8080.UpdateFlag_ADD(var v1: iSize8; const v2, v3: iSize8); inline;
 begin
   F[Flag_C] := (v1 > $FF);
   v1 := v1 and $FF;
@@ -686,32 +580,12 @@ begin
   Result := H shl 8 + L;
 end;
 
-procedure TCPU_8080.op_NotSup;
-begin
-  op_NOP;
-end;
-
-procedure TCPU_8080.op_IlgJmp;
-begin
-  op_JMP;
-end;
-
-procedure TCPU_8080.op_IlgCall;
-begin
-  op_CALL;
-end;
-
-procedure TCPU_8080.op_IlgRet;
-begin
-  op_RET;
-end;
-
-procedure TCPU_8080.op_NOP;
+procedure TCPU_8080.op_NOP; inline;
 begin
   // No Operation
 end;
 
-procedure TCPU_8080.op_HLT;
+procedure TCPU_8080.op_HLT; inline;
 begin
   PC := (PC - 1) and $FFFF;
   state := stop;
@@ -720,349 +594,407 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_IN;
+procedure TCPU_8080.op_IN; inline;
 var
-  MV: uint8;
+  Data: uint8;
 begin
-  MV := imm8();
+  {$include data_imm8.inc}
   if Assigned(ReadIO) then begin
-    A := ReadIO(MV);
+    A := ReadIO(Data);
   end;
 end;
 
-procedure TCPU_8080.op_OUT;
+procedure TCPU_8080.op_OUT; inline;
 var
-  MV: uint8;
+  Data: uint8;
 begin
-  MV := imm8();
+  {$include data_imm8.inc}
   if Assigned(WriteIO) then begin
-    WriteIO(MV, A);
+    WriteIO(Data, A);
   end;
 end;
 
-procedure TCPU_8080.op_CMC;
+procedure TCPU_8080.op_CMC; inline;
 begin
   F[Flag_C] := not F[Flag_C];
 end;
 
-procedure TCPU_8080.op_STC;
+procedure TCPU_8080.op_STC; inline;
 begin
   F[Flag_C] := True;
 end;
 
-procedure TCPU_8080.op_DI;
+procedure TCPU_8080.op_DI; inline;
 begin
   FIRQAllowed := False;
 end;
 
-procedure TCPU_8080.op_EI;
+procedure TCPU_8080.op_EI; inline;
 begin
   FIRQAllowed := True;
 end;
 
-procedure TCPU_8080.op_JMP;
+procedure TCPU_8080.op_JMP; inline;
+var
+  addr: iSize16;
 begin
-  imm_PC();
+  {$include PC_imm16.inc}
 end;
 
-procedure TCPU_8080.op_CALL;
+procedure TCPU_8080.op_CALL; inline;
 var
   addr: uint16;
 begin
-  addr := addr_abs();
-  push_PC();
+  {$include addr_imm16.inc}
+  {$include stack_pushPC.inc}
   PC := addr;
 end;
 
-procedure TCPU_8080.op_RET;
+procedure TCPU_8080.op_RET; inline;
 begin
-  pull_PC();
+  {$include stack_pullPC.inc}
 end;
 
-procedure TCPU_8080.op_RST_0;
+procedure TCPU_8080.op_RST_0; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0000;
 end;
 
-procedure TCPU_8080.op_RST_1;
+procedure TCPU_8080.op_RST_1; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0008;
 end;
 
-procedure TCPU_8080.op_RST_2;
+procedure TCPU_8080.op_RST_2; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0010;
 end;
 
-procedure TCPU_8080.op_RST_3;
+procedure TCPU_8080.op_RST_3; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0018;
 end;
 
-procedure TCPU_8080.op_RST_4;
+procedure TCPU_8080.op_RST_4; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0020;
 end;
 
-procedure TCPU_8080.op_RST_5;
+procedure TCPU_8080.op_RST_5; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0028;
 end;
 
-procedure TCPU_8080.op_RST_6;
+procedure TCPU_8080.op_RST_6; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0030;
 end;
 
-procedure TCPU_8080.op_RST_7;
+procedure TCPU_8080.op_RST_7; inline;
 begin
-  push_PC();
+  {$include stack_pushPC.inc}
   PC := $0038;
 end;
 
-procedure TCPU_8080.op_JC;
-begin
-  if (F[Flag_C]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JNC;
-begin
-  if (not F[Flag_C]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JZ;
-begin
-  if (F[Flag_Z]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JNZ;
-begin
-  if (not F[Flag_Z]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JM;
-begin
-  if (F[Flag_S]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JP;
-begin
-  if (not F[Flag_S]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JPE;
-begin
-  if (F[Flag_P]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_JPO;
-begin
-  if (not F[Flag_P]) then begin
-    imm_PC();
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CZ;
-begin
-  if (F[Flag_Z]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CNZ;
-begin
-  if (not F[Flag_Z]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CC;
-begin
-  if (F[Flag_C]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CNC;
-begin
-  if (not F[Flag_C]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CPE;
-begin
-  if (F[Flag_P]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CPO;
-begin
-  if (not F[Flag_P]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CM;
-begin
-  if (F[Flag_S]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_CP;
-begin
-  if (not F[Flag_S]) then begin
-    internal_call(2);
-  end
-  else begin
-    PC := (PC + 2) and $FFFF;
-  end;
-end;
-
-procedure TCPU_8080.op_RM;
-begin
-  if (F[Flag_S]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RPE;
-begin
-  if (F[Flag_P]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RC;
-begin
-  if (F[Flag_C]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RNC;
-begin
-  if (not F[Flag_C]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RZ;
-begin
-  if (F[Flag_Z]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RNZ;
-begin
-  if (not F[Flag_Z]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RPO;
-begin
-  if (not F[Flag_P]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_RP;
-begin
-  if (not F[Flag_S]) then begin
-    pull_PC();
-    Inc(FCycles, 2);
-  end;
-end;
-
-procedure TCPU_8080.op_ACI;
+procedure TCPU_8080.op_JC; inline;
 var
-  t, v, cy: iSize8;
+  addr: iSize16;
 begin
-  v := imm8();
+  if (F[Flag_C]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JNC; inline;
+var
+  addr: iSize16;
+begin
+  if (not F[Flag_C]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JZ; inline;
+var
+  addr: iSize16;
+begin
+  if (F[Flag_Z]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JNZ; inline;
+var
+  addr: iSize16;
+begin
+  if (not F[Flag_Z]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JM; inline;
+var
+  addr: iSize16;
+begin
+  if (F[Flag_S]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JP; inline;
+var
+  addr: iSize16;
+begin
+  if (not F[Flag_S]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JPE; inline;
+var
+  addr: iSize16;
+begin
+  if (F[Flag_P]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_JPO; inline;
+var
+  addr: iSize16;
+begin
+  if (not F[Flag_P]) then begin
+    {$include PC_imm16.inc}
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CZ; inline;
+var
+  Data: iSize16;
+begin
+  if (F[Flag_Z]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CNZ; inline;
+var
+  Data: iSize16;
+begin
+  if (not F[Flag_Z]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CC; inline;
+var
+  Data: iSize16;
+begin
+  if (F[Flag_C]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CNC; inline;
+var
+  Data: iSize16;
+begin
+  if (not F[Flag_C]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CPE; inline;
+var
+  Data: iSize16;
+begin
+  if (F[Flag_P]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CPO; inline;
+var
+  Data: iSize16;
+begin
+  if (not F[Flag_P]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CM; inline;
+var
+  Data: iSize16;
+begin
+  if (F[Flag_S]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_CP; inline;
+var
+  Data: iSize16;
+begin
+  if (not F[Flag_S]) then begin
+    {$include data_imm16.inc}
+    {$include stack_pushPC.inc}
+    PC := Data;
+    Inc(FCycles, 2);
+  end
+  else begin
+    PC := (PC + 2) and $FFFF;
+  end;
+end;
+
+procedure TCPU_8080.op_RM; inline;
+begin
+  if (F[Flag_S]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RPE; inline;
+begin
+  if (F[Flag_P]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RC; inline;
+begin
+  if (F[Flag_C]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RNC; inline;
+begin
+  if (not F[Flag_C]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RZ; inline;
+begin
+  if (F[Flag_Z]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RNZ; inline;
+begin
+  if (not F[Flag_Z]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RPO; inline;
+begin
+  if (not F[Flag_P]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_RP; inline;
+begin
+  if (not F[Flag_S]) then begin
+    {$include stack_pullPC.inc}
+    Inc(FCycles, 2);
+  end;
+end;
+
+procedure TCPU_8080.op_ACI; inline;
+var
+  Data, t, cy: iSize8;
+begin
+  {$include data_imm8.inc}
   cy := bool_bit[F[Flag_C]];
-  t := A + v + cy;
-  UpdateFlag_ADD(t, A, v);
+  t := A + Data + cy;
+  UpdateFlag_ADD(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_A;
+procedure TCPU_8080.op_ADC_A; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1073,7 +1005,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_B;
+procedure TCPU_8080.op_ADC_B; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1084,7 +1016,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_C;
+procedure TCPU_8080.op_ADC_C; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1095,7 +1027,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_D;
+procedure TCPU_8080.op_ADC_D; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1106,7 +1038,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_E;
+procedure TCPU_8080.op_ADC_E; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1117,7 +1049,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_H;
+procedure TCPU_8080.op_ADC_H; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1128,7 +1060,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_L;
+procedure TCPU_8080.op_ADC_L; inline;
 var
   t: iSize8;
   cy: iSize8;
@@ -1139,31 +1071,29 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADC_M;
+procedure TCPU_8080.op_ADC_M; inline;
 var
-  HL: iSize16;
-  t, v, cy: iSize8;
+  t, Data, cy: iSize8;
 begin
+  {$include data_(HL).inc}
   cy := bool_bit[F[Flag_C]];
-  HL := H shl 8 + L;
-  v := MemRead(HL);
-  t := A + v + cy;
-  UpdateFlag_ADD(t, A, v);
+  t := A + Data + cy;
+  UpdateFlag_ADD(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_ADI;
+procedure TCPU_8080.op_ADI; inline;
 var
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
   // Add immediate to A
-  v := imm8();
-  t := A + v;
-  UpdateFlag_ADD(t, A, v);
+  {$include data_imm8.inc}
+  t := A + Data;
+  UpdateFlag_ADD(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_A;
+procedure TCPU_8080.op_ADD_A; inline;
 var
   t: iSize8;
 begin
@@ -1173,7 +1103,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_B;
+procedure TCPU_8080.op_ADD_B; inline;
 var
   t: iSize8;
 begin
@@ -1183,7 +1113,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_C;
+procedure TCPU_8080.op_ADD_C; inline;
 var
   t: iSize8;
 begin
@@ -1193,7 +1123,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_D;
+procedure TCPU_8080.op_ADD_D; inline;
 var
   t: iSize8;
 begin
@@ -1203,7 +1133,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_E;
+procedure TCPU_8080.op_ADD_E; inline;
 var
   t: iSize8;
 begin
@@ -1213,7 +1143,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_H;
+procedure TCPU_8080.op_ADD_H; inline;
 var
   t: iSize8;
 begin
@@ -1223,7 +1153,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_L;
+procedure TCPU_8080.op_ADD_L; inline;
 var
   t: iSize8;
 begin
@@ -1233,20 +1163,18 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_ADD_M;
+procedure TCPU_8080.op_ADD_M; inline;
 var
-  HL: iSize16;
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
   // Add (HL) to A
-  HL := H shl 8 + L;
-  v := MemRead(HL);
-  t := A + v;
-  UpdateFlag_ADD(t, A, v);
+  {$include data_(HL)}
+  t := A + Data;
+  UpdateFlag_ADD(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_DAD_B;
+procedure TCPU_8080.op_DAD_B; inline;
 var
   BC: iSize16;
   HL: iSize16;
@@ -1260,7 +1188,7 @@ begin
   L := HL and $FF;
 end;
 
-procedure TCPU_8080.op_DAD_D;
+procedure TCPU_8080.op_DAD_D; inline;
 var
   DE: iSize16;
   HL: iSize16;
@@ -1274,7 +1202,7 @@ begin
   L := HL and $FF;
 end;
 
-procedure TCPU_8080.op_DAD_H;
+procedure TCPU_8080.op_DAD_H; inline;
 var
   HL: iSize16;
 begin
@@ -1286,7 +1214,7 @@ begin
   L := HL and $FF;
 end;
 
-procedure TCPU_8080.op_DAD_SP;
+procedure TCPU_8080.op_DAD_SP; inline;
 var
   HL: iSize16;
 begin
@@ -1298,68 +1226,68 @@ begin
   L := HL and $FF;
 end;
 
-procedure TCPU_8080.op_INR_A;
+procedure TCPU_8080.op_INR_A; inline;
 begin
   // Increments A
   A := (A + 1) and $FF;
   UpdateFlag_INC(A);
 end;
 
-procedure TCPU_8080.op_INR_B;
+procedure TCPU_8080.op_INR_B; inline;
 begin
   // Increments B
   B := (B + 1) and $FF;
   UpdateFlag_INC(B);
 end;
 
-procedure TCPU_8080.op_INR_C;
+procedure TCPU_8080.op_INR_C; inline;
 begin
   // Increments C
   C := (C + 1) and $FF;
   UpdateFlag_INC(C);
 end;
 
-procedure TCPU_8080.op_INR_D;
+procedure TCPU_8080.op_INR_D; inline;
 begin
   // Increments D
   D := (D + 1) and $FF;
   UpdateFlag_INC(D);
 end;
 
-procedure TCPU_8080.op_INR_E;
+procedure TCPU_8080.op_INR_E; inline;
 begin
   // Increments E
   E := (E + 1) and $FF;
   UpdateFlag_INC(E);
 end;
 
-procedure TCPU_8080.op_INR_H;
+procedure TCPU_8080.op_INR_H; inline;
 begin
   // Increments H
   H := (H + 1) and $FF;
   UpdateFlag_INC(H);
 end;
 
-procedure TCPU_8080.op_INR_L;
+procedure TCPU_8080.op_INR_L; inline;
 begin
   // Increments L
   L := (L + 1) and $FF;
   UpdateFlag_INC(L);
 end;
 
-procedure TCPU_8080.op_INR_M;
+procedure TCPU_8080.op_INR_M; inline;
 var
   HL: iSize16;
   t: iSize8;
 begin
   // Increment Memory
   HL := H shl 8 + L;
-  t := (MemRead(HL) + 1) and $FF;
-  MemWrite(HL, t);
+  t := (ReadMemFast(HL) + 1) and $FF;
+  WriteMemFast(HL, t);
   UpdateFlag_INC(t);
 end;
 
-procedure TCPU_8080.op_INX_B;
+procedure TCPU_8080.op_INX_B; inline;
 begin
   // Increments BC
   Inc(C);
@@ -1369,7 +1297,7 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_INX_D;
+procedure TCPU_8080.op_INX_D; inline;
 begin
   // Increments DE
   Inc(E);
@@ -1379,7 +1307,7 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_INX_H;
+procedure TCPU_8080.op_INX_H; inline;
 begin
   // Increments HL
   Inc(L);
@@ -1389,23 +1317,23 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_INX_SP;
+procedure TCPU_8080.op_INX_SP; inline;
 begin
   // Increments SP
   SP := ((SP + 1) and $FFFF);
 end;
 
-procedure TCPU_8080.op_SUI;
+procedure TCPU_8080.op_SUI; inline;
 var
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
-  v := imm8();
-  t := A - v;
-  UpdateFlag_SUB(t, A, v);
+  {$include data_imm8.inc}
+  t := A - Data;
+  UpdateFlag_SUB(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_A;
+procedure TCPU_8080.op_SUB_A; inline;
 var
   t: iSize8;
 begin
@@ -1414,7 +1342,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_B;
+procedure TCPU_8080.op_SUB_B; inline;
 var
   t: iSize8;
 begin
@@ -1423,7 +1351,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_C;
+procedure TCPU_8080.op_SUB_C; inline;
 var
   t: iSize8;
 begin
@@ -1432,7 +1360,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_D;
+procedure TCPU_8080.op_SUB_D; inline;
 var
   t: iSize8;
 begin
@@ -1441,7 +1369,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_E;
+procedure TCPU_8080.op_SUB_E; inline;
 var
   t: iSize8;
 begin
@@ -1450,7 +1378,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_H;
+procedure TCPU_8080.op_SUB_H; inline;
 var
   t: iSize8;
 begin
@@ -1459,7 +1387,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_L;
+procedure TCPU_8080.op_SUB_L; inline;
 var
   t: iSize8;
 begin
@@ -1468,30 +1396,28 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SUB_M;
+procedure TCPU_8080.op_SUB_M; inline;
 var
-  HL: iSize16;
-  v, t: iSize8;
+  Data, t: iSize8;
 begin
-  HL := H shl 8 + L;
-  v := MemRead(HL);
-  t := A - v;
-  UpdateFlag_SUB(t, A, v);
+  {$include data_(HL)}
+  t := A - Data;
+  UpdateFlag_SUB(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_SBI;
+procedure TCPU_8080.op_SBI; inline;
 var
-  t, v, cy: iSize8;
+  t, Data, cy: iSize8;
 begin
-  v := imm8();
+  {$include data_imm8.inc}
   cy := bool_bit[F[Flag_C]];
-  t := A - v - cy;
-  UpdateFlag_SUB(t, A, v);
+  t := A - Data - cy;
+  UpdateFlag_SUB(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_A;
+procedure TCPU_8080.op_SBB_A; inline;
 var
   t, cy: iSize8;
 begin
@@ -1501,7 +1427,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_B;
+procedure TCPU_8080.op_SBB_B; inline;
 var
   t, cy: iSize8;
 begin
@@ -1511,7 +1437,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_C;
+procedure TCPU_8080.op_SBB_C; inline;
 var
   t, cy: iSize8;
 begin
@@ -1521,7 +1447,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_D;
+procedure TCPU_8080.op_SBB_D; inline;
 var
   t, cy: iSize8;
 begin
@@ -1531,7 +1457,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_E;
+procedure TCPU_8080.op_SBB_E; inline;
 var
   t, cy: iSize8;
 begin
@@ -1541,7 +1467,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_H;
+procedure TCPU_8080.op_SBB_H; inline;
 var
   t, cy: iSize8;
 begin
@@ -1551,7 +1477,7 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_L;
+procedure TCPU_8080.op_SBB_L; inline;
 var
   t, cy: iSize8;
 begin
@@ -1561,81 +1487,79 @@ begin
   A := t;
 end;
 
-procedure TCPU_8080.op_SBB_M;
+procedure TCPU_8080.op_SBB_M; inline;
 var
-  HL: iSize16;
-  t, v, cy: iSize8;
+  t, Data, cy: iSize8;
 begin
   cy := bool_bit[F[Flag_C]];
-  HL := H shl 8 + L;
-  v := MemRead(HL);
-  t := A - v - CY;
-  UpdateFlag_SUB(t, A, v);
+  {$include data_(HL)}
+  t := A - Data - CY;
+  UpdateFlag_SUB(t, A, Data);
   A := t;
 end;
 
-procedure TCPU_8080.op_DCR_A;
+procedure TCPU_8080.op_DCR_A; inline;
 begin
   // Decrement A
   A := (A - 1) and $FF;
   UpdateFlag_DCR(A);
 end;
 
-procedure TCPU_8080.op_DCR_B;
+procedure TCPU_8080.op_DCR_B; inline;
 begin
   // Decrement B
   B := (B - 1) and $FF;
   UpdateFlag_DCR(B);
 end;
 
-procedure TCPU_8080.op_DCR_C;
+procedure TCPU_8080.op_DCR_C; inline;
 begin
   // Decrement C
   C := (C - 1) and $FF;
   UpdateFlag_DCR(C);
 end;
 
-procedure TCPU_8080.op_DCR_D;
+procedure TCPU_8080.op_DCR_D; inline;
 begin
   // Decrement D
   D := (D - 1) and $FF;
   UpdateFlag_DCR(D);
 end;
 
-procedure TCPU_8080.op_DCR_E;
+procedure TCPU_8080.op_DCR_E; inline;
 begin
   // Decrement E
   E := (E - 1) and $FF;
   UpdateFlag_DCR(E);
 end;
 
-procedure TCPU_8080.op_DCR_H;
+procedure TCPU_8080.op_DCR_H; inline;
 begin
   // Decrement H
   H := (H - 1) and $FF;
   UpdateFlag_DCR(H);
 end;
 
-procedure TCPU_8080.op_DCR_L;
+procedure TCPU_8080.op_DCR_L; inline;
 begin
   // Decrement L
   L := (L - 1) and $FF;
   UpdateFlag_DCR(L);
 end;
 
-procedure TCPU_8080.op_DCR_M;
+procedure TCPU_8080.op_DCR_M; inline;
 var
   HL: iSize16;
   t: iSize8;
 begin
   // Decrement Memmory
   HL := H shl 8 + L;
-  t := (MemRead(HL) - 1) and $FF;
-  MemWrite(HL, t);
+  t := (ReadMemFast(HL) - 1) and $FF;
+  WriteMemFast(HL, t);
   UpdateFlag_DCR(t);
 end;
 
-procedure TCPU_8080.op_DCX_B;
+procedure TCPU_8080.op_DCX_B; inline;
 begin
   // Decrement BC
   if (C = 0) then begin
@@ -1647,7 +1571,7 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_DCX_D;
+procedure TCPU_8080.op_DCX_D; inline;
 begin
   // Decrement DE
   if (E = 0) then begin
@@ -1659,7 +1583,7 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_DCX_H;
+procedure TCPU_8080.op_DCX_H; inline;
 begin
   // Decrement HL
   if (L = 0) then begin
@@ -1671,29 +1595,29 @@ begin
   end;
 end;
 
-procedure TCPU_8080.op_DCX_SP;
+procedure TCPU_8080.op_DCX_SP; inline;
 begin
   // Decrement SP
   SP := ((SP - 1) and $FFFF);
 end;
 
-procedure TCPU_8080.op_ANI;
+procedure TCPU_8080.op_ANI; inline;
 var
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
-  v := imm8();
+  {$include data_imm8.inc}
   t := A;
-  A := A and v;
-  UpdateFlag_AND(A, t, v);
+  A := A and Data;
+  UpdateFlag_AND(A, t, Data);
 end;
 
-procedure TCPU_8080.op_ANA_A;
+procedure TCPU_8080.op_ANA_A; inline;
 begin
   // A = A and A
   UpdateFlag_AND(A, A, A);
 end;
 
-procedure TCPU_8080.op_ANA_B;
+procedure TCPU_8080.op_ANA_B; inline;
 var
   t: iSize8;
 begin
@@ -1702,7 +1626,7 @@ begin
   UpdateFlag_AND(A, t, B);
 end;
 
-procedure TCPU_8080.op_ANA_C;
+procedure TCPU_8080.op_ANA_C; inline;
 var
   t: iSize8;
 begin
@@ -1711,7 +1635,7 @@ begin
   UpdateFlag_AND(A, t, C);
 end;
 
-procedure TCPU_8080.op_ANA_D;
+procedure TCPU_8080.op_ANA_D; inline;
 var
   t: iSize8;
 begin
@@ -1720,7 +1644,7 @@ begin
   UpdateFlag_AND(A, t, D);
 end;
 
-procedure TCPU_8080.op_ANA_E;
+procedure TCPU_8080.op_ANA_E; inline;
 var
   t: iSize8;
 begin
@@ -1729,7 +1653,7 @@ begin
   UpdateFlag_AND(A, t, E);
 end;
 
-procedure TCPU_8080.op_ANA_H;
+procedure TCPU_8080.op_ANA_H; inline;
 var
   t: iSize8;
 begin
@@ -1738,7 +1662,7 @@ begin
   UpdateFlag_AND(A, t, H);
 end;
 
-procedure TCPU_8080.op_ANA_L;
+procedure TCPU_8080.op_ANA_L; inline;
 var
   t: iSize8;
 begin
@@ -1747,139 +1671,137 @@ begin
   UpdateFlag_AND(A, t, L);
 end;
 
-procedure TCPU_8080.op_ANA_M;
+procedure TCPU_8080.op_ANA_M; inline;
 var
-  HL: iSize16;
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
-  HL := H shl 8 + L;
+  {$include data_(HL)}
   t := A;
-  v := MemRead(HL);
-  A := A and v;
-  UpdateFlag_AND(A, t, v);
+  A := A and Data;
+  UpdateFlag_AND(A, t, Data);
 end;
 
-procedure TCPU_8080.op_ORA_A;
+procedure TCPU_8080.op_ORA_A; inline;
 begin
   // A = A | A
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_B;
+procedure TCPU_8080.op_ORA_B; inline;
 begin
   A := A or B;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_C;
+procedure TCPU_8080.op_ORA_C; inline;
 begin
   A := A or C;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_D;
+procedure TCPU_8080.op_ORA_D; inline;
 begin
   A := A or D;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_E;
+procedure TCPU_8080.op_ORA_E; inline;
 begin
   A := A or E;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_H;
+procedure TCPU_8080.op_ORA_H; inline;
 begin
   A := A or H;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_L;
+procedure TCPU_8080.op_ORA_L; inline;
 begin
   A := A or L;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORA_M;
+procedure TCPU_8080.op_ORA_M; inline;
 var
-  HL: iSize16;
+  Data: iSize16;
 begin
-  HL := H shl 8 + L;
-  A := A or MemRead(HL);
+  {$include data_(HL).inc}
+  A := A or Data;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_ORI;
+procedure TCPU_8080.op_ORI; inline;
 var
-  v: iSize8;
+  Data: iSize8;
 begin
-  v := imm8();
-  A := A or v;
+  {$include data_imm8.inc}
+  A := A or Data;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_A;
+procedure TCPU_8080.op_XRA_A; inline;
 begin
   A := 0;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_B;
+procedure TCPU_8080.op_XRA_B; inline;
 begin
   A := A xor B;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_C;
+procedure TCPU_8080.op_XRA_C; inline;
 begin
   A := A xor C;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_D;
+procedure TCPU_8080.op_XRA_D; inline;
 begin
   A := A xor D;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_E;
+procedure TCPU_8080.op_XRA_E; inline;
 begin
   A := A xor E;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_H;
+procedure TCPU_8080.op_XRA_H; inline;
 begin
   A := A xor H;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_L;
+procedure TCPU_8080.op_XRA_L; inline;
 begin
   A := A xor L;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRA_M;
+procedure TCPU_8080.op_XRA_M; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  A := A xor MemRead(HL);
+  {$include data_(HL).inc}
+  A := A xor Data;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_XRI;
+procedure TCPU_8080.op_XRI; inline;
 var
-  v: iSize8;
+  Data: iSize8;
 begin
-  v := imm8();
-  A := A xor v;
+  {$include data_imm8.inc}
+  A := A xor Data;
   UpdateFlag_OR(A);
 end;
 
-procedure TCPU_8080.op_CMP_A;
+procedure TCPU_8080.op_CMP_A; inline;
 var
   t: iSize8;
 begin
@@ -1887,7 +1809,7 @@ begin
   UpdateFlag_SUB(t, A, A);
 end;
 
-procedure TCPU_8080.op_CMP_B;
+procedure TCPU_8080.op_CMP_B; inline;
 var
   t: iSize8;
 begin
@@ -1895,7 +1817,7 @@ begin
   UpdateFlag_SUB(t, A, B);
 end;
 
-procedure TCPU_8080.op_CMP_C;
+procedure TCPU_8080.op_CMP_C; inline;
 var
   t: iSize8;
 begin
@@ -1903,7 +1825,7 @@ begin
   UpdateFlag_SUB(t, A, C);
 end;
 
-procedure TCPU_8080.op_CMP_D;
+procedure TCPU_8080.op_CMP_D; inline;
 var
   t: iSize8;
 begin
@@ -1911,7 +1833,7 @@ begin
   UpdateFlag_SUB(t, A, D);
 end;
 
-procedure TCPU_8080.op_CMP_E;
+procedure TCPU_8080.op_CMP_E; inline;
 var
   t: iSize8;
 begin
@@ -1919,7 +1841,7 @@ begin
   UpdateFlag_SUB(t, A, E);
 end;
 
-procedure TCPU_8080.op_CMP_H;
+procedure TCPU_8080.op_CMP_H; inline;
 var
   t: iSize8;
 begin
@@ -1927,7 +1849,7 @@ begin
   UpdateFlag_SUB(t, A, H);
 end;
 
-procedure TCPU_8080.op_CMP_L;
+procedure TCPU_8080.op_CMP_L; inline;
 var
   t: iSize8;
 begin
@@ -1935,462 +1857,497 @@ begin
   UpdateFlag_SUB(t, A, L);
 end;
 
-procedure TCPU_8080.op_CMP_M;
+procedure TCPU_8080.op_CMP_M; inline;
 var
-  HL: iSize16;
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  v := MemRead(HL);
-  t := A - v;
-  UpdateFlag_SUB(t, A, v);
+  {$include data_(HL).inc}
+  t := A - Data;
+  UpdateFlag_SUB(t, A, Data);
 end;
 
-procedure TCPU_8080.op_CPI;
+procedure TCPU_8080.op_CPI; inline;
 var
-  t, v: iSize8;
+  t, Data: iSize8;
 begin
-  v := imm8();
-  t := A - v;
-  UpdateFlag_SUB(t, A, v);
+  {$include data_imm8.inc}
+  t := A - Data;
+  UpdateFlag_SUB(t, A, Data);
 end;
 
-procedure TCPU_8080.op_MOV;
+procedure TCPU_8080.op_MOV; inline;
 begin
 end;
 
-procedure TCPU_8080.op_MOV_AB;
+procedure TCPU_8080.op_MOV_AB; inline;
 begin
   A := B;
 end;
 
-procedure TCPU_8080.op_MOV_AC;
+procedure TCPU_8080.op_MOV_AC; inline;
 begin
   A := C;
 end;
 
-procedure TCPU_8080.op_MOV_AD;
+procedure TCPU_8080.op_MOV_AD; inline;
 begin
   A := D;
 end;
 
-procedure TCPU_8080.op_MOV_AE;
+procedure TCPU_8080.op_MOV_AE; inline;
 begin
   A := E;
 end;
 
-procedure TCPU_8080.op_MOV_AH;
+procedure TCPU_8080.op_MOV_AH; inline;
 begin
   A := H;
 end;
 
-procedure TCPU_8080.op_MOV_AL;
+procedure TCPU_8080.op_MOV_AL; inline;
 begin
   A := L;
 end;
 
-procedure TCPU_8080.op_MOV_AM;
+procedure TCPU_8080.op_MOV_AM; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  A := MemRead(HL);
+  {$include data_(HL).inc}
+  A := Data;
 end;
 
-procedure TCPU_8080.op_MOV_BA;
+procedure TCPU_8080.op_MOV_BA; inline;
 begin
   B := A;
 end;
 
-procedure TCPU_8080.op_MOV_BC;
+procedure TCPU_8080.op_MOV_BC; inline;
 begin
   B := C;
 end;
 
-procedure TCPU_8080.op_MOV_BD;
+procedure TCPU_8080.op_MOV_BD; inline;
 begin
   B := D;
 end;
 
-procedure TCPU_8080.op_MOV_BE;
+procedure TCPU_8080.op_MOV_BE; inline;
 begin
   B := E;
 end;
 
-procedure TCPU_8080.op_MOV_BH;
+procedure TCPU_8080.op_MOV_BH; inline;
 begin
   B := H;
 end;
 
-procedure TCPU_8080.op_MOV_BL;
+procedure TCPU_8080.op_MOV_BL; inline;
 begin
   B := L;
 end;
 
-procedure TCPU_8080.op_MOV_BM;
+procedure TCPU_8080.op_MOV_BM; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  B := MemRead(HL);
+  {$include data_(HL).inc}
+  B := Data;
 end;
 
-procedure TCPU_8080.op_MOV_CA;
+procedure TCPU_8080.op_MOV_CA; inline;
 begin
   C := A;
 end;
 
-procedure TCPU_8080.op_MOV_CB;
+procedure TCPU_8080.op_MOV_CB; inline;
 begin
   C := B;
 end;
 
-procedure TCPU_8080.op_MOV_CD;
+procedure TCPU_8080.op_MOV_CD; inline;
 begin
   C := D;
 end;
 
-procedure TCPU_8080.op_MOV_CE;
+procedure TCPU_8080.op_MOV_CE; inline;
 begin
   C := E;
 end;
 
-procedure TCPU_8080.op_MOV_CH;
+procedure TCPU_8080.op_MOV_CH; inline;
 begin
   C := H;
 end;
 
-procedure TCPU_8080.op_MOV_CL;
+procedure TCPU_8080.op_MOV_CL; inline;
 begin
   C := L;
 end;
 
-procedure TCPU_8080.op_MOV_CM;
+procedure TCPU_8080.op_MOV_CM; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  C := MemRead(HL);
+  {$include data_(HL).inc}
+  C := Data;
 end;
 
-procedure TCPU_8080.op_MOV_DA;
+procedure TCPU_8080.op_MOV_DA; inline;
 begin
   D := A;
 end;
 
-procedure TCPU_8080.op_MOV_DB;
+procedure TCPU_8080.op_MOV_DB; inline;
 begin
   D := B;
 end;
 
-procedure TCPU_8080.op_MOV_DC;
+procedure TCPU_8080.op_MOV_DC; inline;
 begin
   D := C;
 end;
 
-procedure TCPU_8080.op_MOV_DE;
+procedure TCPU_8080.op_MOV_DE; inline;
 begin
   D := E;
 end;
 
-procedure TCPU_8080.op_MOV_DH;
+procedure TCPU_8080.op_MOV_DH; inline;
 begin
   D := H;
 end;
 
-procedure TCPU_8080.op_MOV_DL;
+procedure TCPU_8080.op_MOV_DL; inline;
 begin
   D := L;
 end;
 
-procedure TCPU_8080.op_MOV_DM;
+procedure TCPU_8080.op_MOV_DM; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  D := MemRead(HL);
+  {$include data_(HL).inc}
+  D := Data;
 end;
 
-procedure TCPU_8080.op_MOV_EA;
+procedure TCPU_8080.op_MOV_EA; inline;
 begin
   E := A;
 end;
 
-procedure TCPU_8080.op_MOV_EB;
+procedure TCPU_8080.op_MOV_EB; inline;
 begin
   E := B;
 end;
 
-procedure TCPU_8080.op_MOV_EC;
+procedure TCPU_8080.op_MOV_EC; inline;
 begin
   E := C;
 end;
 
-procedure TCPU_8080.op_MOV_ED;
+procedure TCPU_8080.op_MOV_ED; inline;
 begin
   E := D;
 end;
 
-procedure TCPU_8080.op_MOV_EH;
+procedure TCPU_8080.op_MOV_EH; inline;
 begin
   E := H;
 end;
 
-procedure TCPU_8080.op_MOV_EL;
+procedure TCPU_8080.op_MOV_EL; inline;
 begin
   E := L;
 end;
 
-procedure TCPU_8080.op_MOV_EM;
+procedure TCPU_8080.op_MOV_EM; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  E := MemRead(HL);
+  {$include data_(HL).inc}
+  E := Data;
 end;
 
-procedure TCPU_8080.op_MOV_HA;
+procedure TCPU_8080.op_MOV_HA; inline;
 begin
   H := A;
 end;
 
-procedure TCPU_8080.op_MOV_HB;
+procedure TCPU_8080.op_MOV_HB; inline;
 begin
   H := B;
 end;
 
-procedure TCPU_8080.op_MOV_HC;
+procedure TCPU_8080.op_MOV_HC; inline;
 begin
   H := C;
 end;
 
-procedure TCPU_8080.op_MOV_HD;
+procedure TCPU_8080.op_MOV_HD; inline;
 begin
   H := D;
 end;
 
-procedure TCPU_8080.op_MOV_HE;
+procedure TCPU_8080.op_MOV_HE; inline;
 begin
   H := E;
 end;
 
-procedure TCPU_8080.op_MOV_HL;
+procedure TCPU_8080.op_MOV_HL; inline;
 begin
   H := L;
 end;
 
-procedure TCPU_8080.op_MOV_HM;
+procedure TCPU_8080.op_MOV_HM; inline;
 var
-  HL: iSize16;
+  Data: iSize8;
 begin
-  HL := H shl 8 + L;
-  H := MemRead(HL);
+  {$include data_(HL).inc}
+  H := Data;
 end;
 
-procedure TCPU_8080.op_MOV_LA;
+procedure TCPU_8080.op_MOV_LA; inline;
 begin
   L := A;
 end;
 
-procedure TCPU_8080.op_MOV_LB;
+procedure TCPU_8080.op_MOV_LB; inline;
 begin
   L := B;
 end;
 
-procedure TCPU_8080.op_MOV_LC;
+procedure TCPU_8080.op_MOV_LC; inline;
 begin
   L := C;
 end;
 
-procedure TCPU_8080.op_MOV_LD;
+procedure TCPU_8080.op_MOV_LD; inline;
 begin
   L := D;
 end;
 
-procedure TCPU_8080.op_MOV_LE;
+procedure TCPU_8080.op_MOV_LE; inline;
 begin
   L := E;
 end;
 
-procedure TCPU_8080.op_MOV_LH;
+procedure TCPU_8080.op_MOV_LH; inline;
 begin
   L := H;
 end;
 
-procedure TCPU_8080.op_MOV_LM;
+procedure TCPU_8080.op_MOV_LM; inline;
+var
+  Data: iSize8;
+begin
+  {$include data_(HL).inc}
+  L := Data;
+end;
+
+procedure TCPU_8080.op_MOV_MA; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  L := MemRead(HL);
+  WriteMemFast(HL, A);
 end;
 
-procedure TCPU_8080.op_MOV_MA;
+procedure TCPU_8080.op_MOV_MB; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  MemWrite(HL, A);
+  WriteMemFast(HL, B);
 end;
 
-procedure TCPU_8080.op_MOV_MB;
+procedure TCPU_8080.op_MOV_MC; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  MemWrite(HL, B);
+  WriteMemFast(HL, C);
 end;
 
-procedure TCPU_8080.op_MOV_MC;
+procedure TCPU_8080.op_MOV_MD; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  MemWrite(HL, C);
+  WriteMemFast(HL, D);
 end;
 
-procedure TCPU_8080.op_MOV_MD;
+procedure TCPU_8080.op_MOV_ME; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  MemWrite(HL, D);
+  WriteMemFast(HL, E);
 end;
 
-procedure TCPU_8080.op_MOV_ME;
+procedure TCPU_8080.op_MOV_MH; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  MemWrite(HL, E);
+  WriteMemFast(HL, H);
 end;
 
-procedure TCPU_8080.op_MOV_MH;
+procedure TCPU_8080.op_MOV_ML; inline;
 var
   HL: iSize16;
 begin
   HL := H shl 8 + L;
-  MemWrite(HL, H);
+  WriteMemFast(HL, L);
 end;
 
-procedure TCPU_8080.op_MOV_ML;
+procedure TCPU_8080.op_MVI_A; inline;
 var
-  HL: iSize16;
-begin
-  HL := H shl 8 + L;
-  MemWrite(HL, L);
-end;
-
-procedure TCPU_8080.op_MVI_A;
+  Data: iSize8;
 begin
   // Load A with an immediate
-  A := imm8();
+  {$include data_imm8.inc}
+  A := Data;
 end;
 
-procedure TCPU_8080.op_MVI_B;
+procedure TCPU_8080.op_MVI_B; inline;
+var
+  Data: iSize8;
 begin
   // Load B with an immediate
-  B := imm8();
+  {$include data_imm8.inc}
+  B := Data;
 end;
 
-procedure TCPU_8080.op_MVI_C;
+procedure TCPU_8080.op_MVI_C; inline;
+var
+  Data: iSize8;
 begin
   // Load C with an immediate
-  C := imm8();
+  {$include data_imm8.inc}
+  C := Data;
 end;
 
-procedure TCPU_8080.op_MVI_D;
+procedure TCPU_8080.op_MVI_D; inline;
+var
+  Data: iSize8;
 begin
   // Load D with an immediate
-  D := imm8();
+  {$include data_imm8.inc}
+  D := Data;
 end;
 
-procedure TCPU_8080.op_MVI_E;
+procedure TCPU_8080.op_MVI_E; inline;
+var
+  Data: iSize8;
 begin
   // Load E with an immediate
-  E := imm8();
+  {$include data_imm8.inc}
+  E := Data;
 end;
 
-procedure TCPU_8080.op_MVI_H;
+procedure TCPU_8080.op_MVI_H; inline;
+var
+  Data: iSize8;
 begin
   // Load H with an immediate
-  H := imm8();
+  {$include data_imm8.inc}
+  H := Data;
 end;
 
-procedure TCPU_8080.op_MVI_L;
+procedure TCPU_8080.op_MVI_L; inline;
+var
+  Data: iSize8;
 begin
   // Load L with an immediate
-  L := imm8();
+  {$include data_imm8.inc}
+  L := Data;
 end;
 
-procedure TCPU_8080.op_MVI_Mi;
+procedure TCPU_8080.op_MVI_Mi; inline;
 var
   HL: iSize16;
-  b1: iSize8;
+  Data: iSize8;
 begin
   // Write byte to memory pointed by HL
+  {$include data_imm8.inc}
   HL := H shl 8 + L;
-  b1 := imm8();
-  MemWrite(HL, b1);
+  WriteMemFast(HL, Data);
 end;
 
-procedure TCPU_8080.op_POP_PSW;
+procedure TCPU_8080.op_POP_PSW; inline;
 begin
-  FlagsFromByte(pull());
-  A := pull();
+  FlagsFromByte(ReadMemFast(SP));
+  SP := (SP + 1) and $FFFF;
+  A := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_POP_B;
+procedure TCPU_8080.op_POP_B; inline;
 begin
-  C := pull();
-  B := pull();
+  C := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
+  B := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_POP_D;
+procedure TCPU_8080.op_POP_D; inline;
 begin
-  E := pull();
-  D := pull();
+  E := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
+  D := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_POP_H;
+procedure TCPU_8080.op_POP_H; inline;
 begin
-  L := pull();
-  H := pull();
+  L := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
+  H := ReadMemFast(SP);
+  SP := (SP + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_PUSH_PSW;
+procedure TCPU_8080.op_PUSH_PSW; inline;
 begin
   F[Flag_U1] := True;
   F[Flag_U2] := False;
   F[Flag_U3] := False;
-  push(A);
-  push(FlagsToByte());
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, A);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, FlagsToByte());
 end;
 
-procedure TCPU_8080.op_PUSH_B;
+procedure TCPU_8080.op_PUSH_B; inline;
 begin
-  push(B);
-  push(C);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, B);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, C);
 end;
 
-procedure TCPU_8080.op_PUSH_D;
+procedure TCPU_8080.op_PUSH_D; inline;
 begin
-  push(D);
-  push(E);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, D);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, E);
 end;
 
-procedure TCPU_8080.op_PUSH_H;
+procedure TCPU_8080.op_PUSH_H; inline;
 begin
-  push(H);
-  push(L);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, H);
+  SP := (SP - 1) and $FFFF;
+  WriteMemFast(SP, L);
 end;
 
-procedure TCPU_8080.op_CMA;
+procedure TCPU_8080.op_CMA; inline;
 begin
   A := (not A) and $FF;
 end;
 
-procedure TCPU_8080.op_DAA;
+procedure TCPU_8080.op_DAA; inline;
 var
   cy: boolean;
   t, correction: iSize8;
@@ -2414,7 +2371,7 @@ begin
   F[Flag_C] := cy;
 end;
 
-procedure TCPU_8080.op_RAL;
+procedure TCPU_8080.op_RAL; inline;
 var
   b0: iSize8;
 begin
@@ -2424,7 +2381,7 @@ begin
   A := ((A shl 1) and $FF) or b0;
 end;
 
-procedure TCPU_8080.op_RAR;
+procedure TCPU_8080.op_RAR; inline;
 var
   b0: iSize8;
   b7: iSize8;
@@ -2436,7 +2393,7 @@ begin
   F[Flag_C] := b0 <> 0;
 end;
 
-procedure TCPU_8080.op_RLC;
+procedure TCPU_8080.op_RLC; inline;
 var
   b0: iSize8;
 begin
@@ -2446,7 +2403,7 @@ begin
   F[Flag_C] := b0 <> 0;
 end;
 
-procedure TCPU_8080.op_RRC;
+procedure TCPU_8080.op_RRC; inline;
 var
   b0: iSize8;
 begin
@@ -2456,105 +2413,117 @@ begin
   F[Flag_C] := b0 <> 0;
 end;
 
-procedure TCPU_8080.op_LXI_B;
+procedure TCPU_8080.op_LXI_B; inline;
 begin
   // Load BC with a 16 bit immediate
-  C := imm8();
-  B := imm8();
+  C := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
+  B := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_LXI_D;
+procedure TCPU_8080.op_LXI_D; inline;
 begin
   // Load DE with a 16 bit immediate
-  E := imm8();
-  D := imm8();
+  E := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
+  D := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_LXI_H;
+procedure TCPU_8080.op_LXI_H; inline;
 begin
   // Load HL with a 16 bit immediate
-  L := imm8();
-  H := imm8();
+  L := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
+  H := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_LXI_SP;
+procedure TCPU_8080.op_LXI_SP; inline;
 begin
   // Load SP with a 16 bit immediate
-  SP := imm16();
+  SP := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
+  SP := SP + ReadMemFast(PC) shl 8;
+  PC := (PC + 1) and $FFFF;
 end;
 
-procedure TCPU_8080.op_LDA;
+procedure TCPU_8080.op_LDA; inline;
+var
+  addr: iSize16;
 begin
   // Load A from memory
-  A := data_abs();
+  {$include addr_imm16.inc}
+  A := ReadMemFast(addr);
 end;
 
-procedure TCPU_8080.op_LDAX_B;
+procedure TCPU_8080.op_LDAX_B; inline;
 var
   BC: iSize16;
 begin
   // Load A with memory pointed by BC
   BC := B shl 8 + C;
-  A := MemRead(BC);
+  A := ReadMemFast(BC);
 end;
 
-procedure TCPU_8080.op_LDAX_D;
+procedure TCPU_8080.op_LDAX_D; inline;
 var
   DE: iSize16;
 begin
   // Load A with memory pointed by DE
   DE := D shl 8 + E;
-  A := MemRead(DE);
+  A := ReadMemFast(DE);
 end;
 
-procedure TCPU_8080.op_LHLD;
+procedure TCPU_8080.op_LHLD; inline;
 var
-  MA: iSize16;
+  addr: iSize16;
 begin
   // Load HL from immediate address
-  MA := addr_abs();
-  L := MemRead(MA);
-  H := MemRead((MA + 1) and $FFFF);
+  {$include addr_imm16.inc}
+  L := ReadMemFast(addr);
+  H := ReadMemFast((addr + 1) and $FFFF);
 end;
 
-procedure TCPU_8080.op_STA;
+procedure TCPU_8080.op_STA; inline;
 var
-  MA: iSize16;
+  addr: iSize16;
 begin
   // Store A in memory
-  MA := addr_abs();
-  MemWrite(MA, A);
+  {$include addr_imm16.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_8080.op_STAX_B;
+procedure TCPU_8080.op_STAX_B; inline;
 var
   BC: iSize16;
 begin
   // Store A in memory pointed by BC
   BC := B shl 8 + C;
-  MemWrite(BC, A);
+  WriteMemFast(BC, A);
 end;
 
-procedure TCPU_8080.op_STAX_D;
+procedure TCPU_8080.op_STAX_D; inline;
 var
   DE: iSize16;
 begin
   // Store A in memory pointed by DE
   DE := D shl 8 + E;
-  MemWrite(DE, A);
+  WriteMemFast(DE, A);
 end;
 
-procedure TCPU_8080.op_SHLD;
+procedure TCPU_8080.op_SHLD; inline;
 var
-  MA: iSize16;
+  addr: iSize16;
 begin
   // Write HL in memory
-  MA := addr_abs();
-  MemWrite(MA, L);
-  MemWrite((MA + 1) and $FFFF, H);
+  {$include addr_imm16.inc}
+  WriteMemFast(addr, L);
+  WriteMemFast((addr + 1) and $FFFF, H);
 end;
 
-procedure TCPU_8080.op_XCHG;
+procedure TCPU_8080.op_XCHG; inline;
 var
   t: iSize8;
 begin
@@ -2566,29 +2535,72 @@ begin
   E := t;
 end;
 
-procedure TCPU_8080.op_SPHL;
+procedure TCPU_8080.op_SPHL; inline;
 begin
   SP := H shl 8 + L;
 end;
 
-procedure TCPU_8080.op_PCHL;
+procedure TCPU_8080.op_PCHL; inline;
 begin
   PC := H shl 8 + L;
 end;
 
-procedure TCPU_8080.op_XTHL;
+procedure TCPU_8080.op_XTHL; inline;
 var
   b1: iSize8;
   b2: iSize8;
 begin
-  b1 := MemRead(SP);
+  b1 := ReadMemFast(SP);
   SP := (SP + 1) and $FFFF;
-  b2 := MemRead(SP);
-  MemWrite(SP, H);
+  b2 := ReadMemFast(SP);
+  WriteMemFast(SP, H);
   SP := (SP - 1) and $FFFF;
-  MemWrite(SP, L);
+  WriteMemFast(SP, L);
   L := b1;
   H := b2;
+end;
+
+procedure TCPU_8080.op_NotSup; inline;
+begin
+  // No Operation
+end;
+
+procedure TCPU_8080.op_IlgJmp; inline;
+begin
+  op_JMP;
+end;
+
+procedure TCPU_8080.op_IlgCall; inline;
+begin
+  op_CALL;
+end;
+
+procedure TCPU_8080.op_IlgRet; inline;
+begin
+  op_RET;
+end;
+
+function TCPU_8080.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_8080.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_8080.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  {$ifdef USE_LCL}
+  nextPump: QWord;
+  {$endif}
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_8080.inc}
+  {$include CPUClassRun_Footer.inc}
 end;
 
 end.

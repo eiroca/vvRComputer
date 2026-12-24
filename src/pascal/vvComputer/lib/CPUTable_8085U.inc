@@ -12,15 +12,15 @@
 * If not, see <http://www.gnu.org/licenses/>.
 *
 *)
- with OpCodes[$08] do begin code:= @op_DSUB; inst:= 'DSUB'; fmt:= 'DSUB'; group:= Egroup.arith; mode:= Emode.reg; len:= 1; cycle:= 3; end;
- with OpCodes[$10] do begin code:= @op_ARHL; inst:= 'ARHL'; fmt:= 'ARHL'; group:= Egroup.logic; mode:= Emode.reg; len:= 1; cycle:= 2; end;
- with OpCodes[$18] do begin code:= @op_RDEL; inst:= 'RDEL'; fmt:= 'RDEL'; group:= Egroup.logic; mode:= Emode.reg; len:= 1; cycle:= 3; end;
- with OpCodes[$20] do begin code:= @op_RIM; inst:= 'RIM'; fmt:= 'RIM'; group:= Egroup.control; mode:= Emode.imp; len:= 1; cycle:= 3; end;
- with OpCodes[$28] do begin code:= @op_LDHI; inst:= 'LDHI'; fmt:= 'LDHI'+#9+'$%.2x'; group:= Egroup.data; mode:= Emode.imm; len:= 2; cycle:= 3; end;
- with OpCodes[$30] do begin code:= @op_SIM; inst:= 'SIM'; fmt:= 'SIM'; group:= Egroup.control; mode:= Emode.imp; len:= 1; cycle:= 1; end;
- with OpCodes[$38] do begin code:= @op_LDSI; inst:= 'LDSI'; fmt:= 'LDSI'+#9+'$%.2x'; group:= Egroup.data; mode:= Emode.imm; len:= 2; cycle:= 3; end;
- with OpCodes[$CB] do begin code:= @op_RSTV; inst:= 'RSTV'; fmt:= 'RSTV'; group:= Egroup.branch; mode:= Emode.abs; len:= 1; cycle:= 1; end;
- with OpCodes[$D9] do begin code:= @op_SHLX; inst:= 'SHLX'; fmt:= 'SHLX'; group:= Egroup.data; mode:= Emode.ind_reg; len:= 1; cycle:= 3; end;
- with OpCodes[$DD] do begin code:= @op_JNK; inst:= 'JNK'; fmt:= 'JNK'+#9+'$%.4x'; group:= Egroup.branch; mode:= Emode.abs; len:= 3; cycle:= 2; end;
- with OpCodes[$ED] do begin code:= @op_LHLX; inst:= 'LHLX'; fmt:= 'LHLX'; group:= Egroup.data; mode:= Emode.ind_reg; len:= 1; cycle:= 3; end;
- with OpCodes[$FD] do begin code:= @op_JK; inst:= 'JK'; fmt:= 'JK'+#9+'$%.4x'; group:= Egroup.branch; mode:= Emode.abs; len:= 3; cycle:= 2; end;
+with OpCodes[$08] do begin code:= @op_DSUB; inst:= 'DSUB'; fmt:= 'DSUB'; group:= Egroup.arith; mode:= Emode.reg; len:= 1; cycle:= 3; end;
+with OpCodes[$10] do begin code:= @op_ARHL; inst:= 'ARHL'; fmt:= 'ARHL'; group:= Egroup.logic; mode:= Emode.reg; len:= 1; cycle:= 2; end;
+with OpCodes[$18] do begin code:= @op_RDEL; inst:= 'RDEL'; fmt:= 'RDEL'; group:= Egroup.logic; mode:= Emode.reg; len:= 1; cycle:= 3; end;
+with OpCodes[$20] do begin code:= @op_RIM; inst:= 'RIM'; fmt:= 'RIM'; group:= Egroup.control; mode:= Emode.imp; len:= 1; cycle:= 3; end;
+with OpCodes[$28] do begin code:= @op_LDHI; inst:= 'LDHI'; fmt:= 'LDHI'+#9+'$%.2x'; group:= Egroup.data; mode:= Emode.imm; len:= 2; cycle:= 3; end;
+with OpCodes[$30] do begin code:= @op_SIM; inst:= 'SIM'; fmt:= 'SIM'; group:= Egroup.control; mode:= Emode.imp; len:= 1; cycle:= 1; end;
+with OpCodes[$38] do begin code:= @op_LDSI; inst:= 'LDSI'; fmt:= 'LDSI'+#9+'$%.2x'; group:= Egroup.data; mode:= Emode.imm; len:= 2; cycle:= 3; end;
+with OpCodes[$CB] do begin code:= @op_RSTV; inst:= 'RSTV'; fmt:= 'RSTV'; group:= Egroup.branch; mode:= Emode.abs; len:= 1; cycle:= 1; end;
+with OpCodes[$D9] do begin code:= @op_SHLX; inst:= 'SHLX'; fmt:= 'SHLX'; group:= Egroup.data; mode:= Emode.ind_reg; len:= 1; cycle:= 3; end;
+with OpCodes[$DD] do begin code:= @op_JNK; inst:= 'JNK'; fmt:= 'JNK'+#9+'$%.4x'; group:= Egroup.branch; mode:= Emode.abs; len:= 3; cycle:= 2; end;
+with OpCodes[$ED] do begin code:= @op_LHLX; inst:= 'LHLX'; fmt:= 'LHLX'; group:= Egroup.data; mode:= Emode.ind_reg; len:= 1; cycle:= 3; end;
+with OpCodes[$FD] do begin code:= @op_JK; inst:= 'JK'; fmt:= 'JK'+#9+'$%.4x'; group:= Egroup.branch; mode:= Emode.abs; len:= 3; cycle:= 2; end;

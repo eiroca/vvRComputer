@@ -15,6 +15,7 @@
 unit uCPU_6502;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -38,7 +39,7 @@ const
 
 type
 
-  E6502Family = (B6502, U6502, W65C02, R65C02);
+  E65xxFamily = (B6502, U6502, W65C02, R65C02);
 
   { TCPU_6502 }
 
@@ -59,31 +60,10 @@ type
   private
     // Emulator hooks
   protected
-    function addr_abs(): iSize16; inline;
-    function data_abs(): iSize8; inline;
-    function addr_abs_ind_c(): iSize16; inline;
-    function data_abs_ind_c(): iSize16; inline;
-    function addr_abs_ind_w(): iSize16; inline;
-    function data_abs_ind_w(): iSize16; inline;
-    function addr_abs_idx(const idx: iSize8): iSize16; inline;
-    function data_abs_idx(const idx: iSize8): iSize8; inline;
-    function addr_dp(): iSize16; inline;
-    function data_dp(): iSize8; inline;
-    function addr_dp_ind_idx_w(const idx: iSize8): iSize16; inline;
-    function data_dp_ind_idx_w(const idx: iSize8): iSize8; inline;
-    function addr_dp_idx_w(const idx: iSize8): iSize16; inline;
-    function data_dp_idx_w(const idx: iSize8): iSize8; inline;
-    function addr_dp_idx_ind_w(const idx: iSize8): iSize16; inline;
-    function data_dp_idx_ind_w(const idx: iSize8): iSize8; inline;
-  protected
     procedure UpdateNZ(const r: iSize8); inline;
     procedure UpdateNZC(const r: iSize8); inline;
     procedure UpdateNZV(const v, r: iSize8); inline;
   protected
-    procedure push_PC(); inline;
-    procedure pull_PC(); inline;
-    procedure push(v: iSize8); inline;
-    function pull(): iSize8; inline;
   protected
     procedure int_ADC(const v: iSize8); inline;
     procedure int_SBC(const v: iSize8); inline;
@@ -278,27 +258,6 @@ begin
   Reset;
 end;
 
-function TCPU_6502.ExecuteOpcode: POpcode;
-var
-  opcode: iSize8;
-begin
-  {$include CPUClassExecuteOpcode_Header.inc}
-  {$include CPUDispatch_6502.inc}
-  {$include CPUClassExecuteOpcode_Footer.inc}
-end;
-
-function TCPU_6502.Run(var addr: iSize16; steps: integer = -1): integer;
-var
-  nextPump: QWord;
-  opcode: iSize8;
-  batch, remaining: integer;
-  running: boolean;
-begin
-  {$include CPUClassRun_Header.inc}
-  {$include CPUDispatch_6502.inc}
-  {$include CPUClassRun_Footer.inc}
-end;
-
 procedure TCPU_6502.InitJAM();
 var
   i: integer;
@@ -360,10 +319,10 @@ begin
       flags[i] := F[i];
     end;
     if (fillExtra) then begin
-      extras[0] := MemRead(PC);
-      extras[1] := MemRead((PC + 1) and $FFFF);
-      extras[2] := MemRead((PC + 2) and $FFFF);
-      extras[3] := MemRead(SP_Base + S) + MemRead(SP_Base + ((S + 1) and $FF)) shl 8;
+      extras[0] := ReadMemFast(PC);
+      extras[1] := ReadMemFast((PC + 1) and $FFFF);
+      extras[2] := ReadMemFast((PC + 2) and $FFFF);
+      extras[3] := ReadMemFast(SP_Base + S) + ReadMemFast(SP_Base + ((S + 1) and $FF)) shl 8;
     end;
   end;
 end;
@@ -411,33 +370,6 @@ begin
   end;
 end;
 
-procedure TCPU_6502.push_PC();
-begin
-  push(PC shr 8);
-  push(PC and $FF);
-end;
-
-procedure TCPU_6502.pull_PC();
-var
-  b1, b2: iSize8;
-begin
-  b1 := pull();
-  b2 := pull();
-  PC := b1 + b2 shl 8;
-end;
-
-procedure TCPU_6502.push(v: iSize8);
-begin
-  MemWrite(SP_Base + S, v and $FF);
-  S := (S - 1) and $FF;
-end;
-
-function TCPU_6502.pull(): iSize8;
-begin
-  S := (S + 1) and $FF;
-  Result := MemRead(SP_Base + S);
-end;
-
 procedure TCPU_6502.DoIRQ(int: integer);
 var
   vec: iSize16;
@@ -446,8 +378,12 @@ begin
     state := active;
   end;
   ClearIRQ(int);
-  push_PC();
-  push(FlagsToByte());
+  WriteMemFast(SP_Base + S, (PC shr 8) and $FF);
+  S := (S - 1) and $FF;
+  WriteMemFast(SP_Base + S, (PC and $FF) and $FF);
+  S := (S - 1) and $FF;
+  WriteMemFast(SP_Base + S, FlagsToByte() and $FF);
+  S := (S - 1) and $FF;
   case (int) of
     0: begin
       vec := ResetVector;
@@ -458,188 +394,34 @@ begin
     2: begin
       vec := IRQVector;
     end;
+    else begin
+      vec := ResetVector;
+    end;
   end;
-  PC := MemRead(vec) + MemRead(vec + 1) shl 8;
+  PC := ReadMemFast(vec) + ReadMemFast(vec + 1) shl 8;
 end;
 
-procedure TCPU_6502.UpdateNZ(const r: iSize8);
+procedure TCPU_6502.UpdateNZ(const r: iSize8); inline;
 begin
   F[Flag_Z] := (r and $FF) = 0;
   F[Flag_N] := (r and $80) <> 0;
 end;
 
-procedure TCPU_6502.UpdateNZC(const r: iSize8);
+procedure TCPU_6502.UpdateNZC(const r: iSize8); inline;
 begin
   F[Flag_Z] := (r and $FF) = 0;
   F[Flag_N] := (r and $80) <> 0;
   F[Flag_C] := (r and $100) <> 0;
 end;
 
-procedure TCPU_6502.UpdateNZV(const v, r: iSize8);
+procedure TCPU_6502.UpdateNZV(const v, r: iSize8); inline;
 begin
   F[Flag_Z] := (r and $FF) = 0;
   F[Flag_N] := (v and $80) <> 0;
   F[Flag_V] := (v and $40) <> 0;
 end;
 
-function TCPU_6502.addr_abs(): iSize16;
-var
-  b1, b2: iSize8;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  b2 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  Result := b1 + b2 shl 8;
-end;
-
-function TCPU_6502.data_abs(): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs();
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_abs_ind_c(): iSize16;
-var
-  b1, b2: iSize8;
-  add1, add2: iSize16;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  b2 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  add1 := b2 shl 8 + b1;
-  add2 := (add1 + 1) and $FFFF;
-  Result := MemRead(add1) + MemRead(add2) shl 8;
-end;
-
-function TCPU_6502.data_abs_ind_c(): iSize16;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs_ind_c();
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_abs_ind_w(): iSize16;
-var
-  b1, b2: iSize8;
-  addr, add1, add2: iSize16;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  b2 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  addr := b2 shl 8;
-  add1 := addr + b1;
-  add2 := addr + ((b1 + 1) and $FF);
-  Result := MemRead(add1) + MemRead(add2) shl 8;
-end;
-
-function TCPU_6502.data_abs_ind_w(): iSize16;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs_ind_w();
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_abs_idx(const idx: iSize8): iSize16;
-var
-  b1, b2: iSize8;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  b2 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  Result := (b1 + b2 shl 8 + idx) and $FFFF;
-end;
-
-function TCPU_6502.data_abs_idx(const idx: iSize8): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_abs_idx(idx);
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_dp(): iSize16;
-var
-  b1: iSize8;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  Result := DP_Base + b1;
-end;
-
-function TCPU_6502.data_dp(): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp();
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_dp_ind_idx_w(const idx: iSize8): iSize16;
-var
-  b1: iSize8;
-  add1, add2: iSize16;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  add1 := DP_Base + b1;
-  add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
-  Result := (MemRead(add1) + MemRead(add2) shl 8 + idx) and $FFFF;
-end;
-
-function TCPU_6502.data_dp_ind_idx_w(const idx: iSize8): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp_ind_idx_w(idx);
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_dp_idx_w(const idx: iSize8): iSize16;
-var
-  b1: iSize8;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  Result := DP_Base + (b1 + idx) and $FF;
-end;
-
-function TCPU_6502.data_dp_idx_w(const idx: iSize8): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp_idx_w(idx);
-  Result := MemRead(addr);
-end;
-
-function TCPU_6502.addr_dp_idx_ind_w(const idx: iSize8): iSize16;
-var
-  b1: iSize8;
-  add1, add2: iSize16;
-begin
-  b1 := MemRead(PC);
-  PC := (PC + 1) and $FFFF;
-  add1 := DP_Base + (b1 + idx) and $FF;
-  add2 := (add1 and $FF00) + ((add1 + 1) and $FF);
-  Result := MemRead(add1) + MemRead(add2) shl 8;
-end;
-
-function TCPU_6502.data_dp_idx_ind_w(const idx: iSize8): iSize8;
-var
-  addr: iSize16;
-begin
-  addr := addr_dp_idx_ind_w(idx);
-  Result := MemRead(addr);
-end;
-
-procedure TCPU_6502.int_ADC(const v: iSize8);
+procedure TCPU_6502.int_ADC(const v: iSize8); inline;
 var
   t, c: iSize8;
 begin
@@ -667,11 +449,11 @@ begin
   end;
 end;
 
-procedure TCPU_6502.int_SBC(const v: iSize8);
+procedure TCPU_6502.int_SBC(const v: iSize8); inline;
 var
   t, c: iSize8;
 begin
-  c := negbool_bit[F[Flag_C]];
+  c := bool_not[F[Flag_C]];
   t := A - v - c;
   F[Flag_N] := (t and $80) <> 0;
   F[Flag_Z] := (t and $FF) = 0;
@@ -688,7 +470,7 @@ begin
   A := t and $FF;
 end;
 
-function TCPU_6502.int_LSR(const v: iSize8): iSize8;
+function TCPU_6502.int_LSR(const v: iSize8): iSize8; inline;
 var
   t: iSize8;
 begin
@@ -699,7 +481,7 @@ begin
   Result := t;
 end;
 
-function TCPU_6502.int_ROL(const v: iSize8): iSize8;
+function TCPU_6502.int_ROL(const v: iSize8): iSize8; inline;
 var
   t, c: iSize8;
 begin
@@ -711,7 +493,7 @@ begin
   Result := t and $FF;
 end;
 
-function TCPU_6502.int_ROR(const v: iSize8): iSize8;
+function TCPU_6502.int_ROR(const v: iSize8): iSize8; inline;
 var
   t, c: iSize8;
 begin
@@ -723,7 +505,7 @@ begin
   Result := t;
 end;
 
-procedure TCPU_6502.op_Hang;
+procedure TCPU_6502.op_Hang; inline;
 begin
   state := stop;
   if assigned(OnHalt) then begin
@@ -731,144 +513,158 @@ begin
   end;
 end;
 
-procedure TCPU_6502.op_ADC_abs;
+procedure TCPU_6502.op_ADC_abs; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs();
-  int_ADC(v);
+  {$include data_abs.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_ADC_abs_idY;
+procedure TCPU_6502.op_ADC_abs_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(Y);
-  int_ADC(v);
+  {$include data_absY.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_ADC_abs_idX;
+procedure TCPU_6502.op_ADC_abs_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(X);
-  int_ADC(v);
+  {$include data_absX.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_ADC_dp;
+procedure TCPU_6502.op_ADC_dp; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp();
-  int_ADC(v);
+  {$include data_dp.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_ADC_dp_idX;
+procedure TCPU_6502.op_ADC_dp_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_w(X);
-  int_ADC(v);
+  {$include data_dpX.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_ADC_dp_idX_ind;
+procedure TCPU_6502.op_ADC_dp_idX_ind; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_ind_w(X);
-  int_ADC(v);
+  {$include data_(dpX).inc}
+  int_ADC(Data);
 end;
 
 
-procedure TCPU_6502.op_ADC_dp_ind_idY;
+procedure TCPU_6502.op_ADC_dp_ind_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_ind_idx_w(Y);
-  int_ADC(v);
+  {$include data_(dp)Y.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_ADC_imm;
+procedure TCPU_6502.op_ADC_imm; inline;
 var
-  v: iSize8;
+  Data: iSize8;
 begin
-  v := imm8();
-  int_ADC(v);
+  {$include data_imm8.inc}
+  int_ADC(Data);
 end;
 
-procedure TCPU_6502.op_AND_abs;
+procedure TCPU_6502.op_AND_abs; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs();
-  A := A and v;
+  {$include data_abs.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_abs_idY;
+procedure TCPU_6502.op_AND_abs_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(Y);
-  A := A and v;
+  {$include data_absY.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_abs_idX;
+procedure TCPU_6502.op_AND_abs_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(X);
-  A := A and v;
+  {$include data_absX.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_dp;
+procedure TCPU_6502.op_AND_dp; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp();
-  A := A and v;
+  {$include data_dp.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_dp_idX;
+procedure TCPU_6502.op_AND_dp_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_w(X);
-  A := A and v;
+  {$include data_dpX.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_dp_idX_ind;
+procedure TCPU_6502.op_AND_dp_idX_ind; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_ind_w(X);
-  A := A and v;
+  {$include data_(dpX).inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_dp_ind_idY;
+procedure TCPU_6502.op_AND_dp_ind_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_ind_idx_w(Y);
-  A := A and v;
+  {$include data_(dp)Y.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_AND_imm;
+procedure TCPU_6502.op_AND_imm; inline;
 var
-  v: iSize8;
+  Data: iSize8;
 begin
-  v := imm8();
-  A := A and v;
+  {$include data_imm8.inc}
+  A := A and Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ASL_A;
+procedure TCPU_6502.op_ASL_A; inline;
 var
   t: iSize8;
 begin
@@ -877,365 +673,386 @@ begin
   UpdateNZC(t);
 end;
 
-procedure TCPU_6502.op_ASL_abs;
+procedure TCPU_6502.op_ASL_abs; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  Data: iSize8;
+  t: iSize8;
 begin
-  addr := addr_abs();
-  v := MemRead(addr);
-  t := v shl 1;
-  MemWrite(addr, t and $FF);
+  {$include data_abs.inc}
+  t := Data shl 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
 end;
 
-procedure TCPU_6502.op_ASL_abs_idX;
+procedure TCPU_6502.op_ASL_abs_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs_idx(X);
-  v := MemRead(addr);
-  t := v shl 1;
-  MemWrite(addr, t and $FF);
+  {$include data_absX.inc}
+  t := Data shl 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
 end;
 
-procedure TCPU_6502.op_ASL_dp;
+procedure TCPU_6502.op_ASL_dp; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp();
-  v := MemRead(addr);
-  t := v shl 1;
-  MemWrite(addr, t and $FF);
+  {$include data_dp.inc}
+  t := Data shl 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
 end;
 
-procedure TCPU_6502.op_ASL_dp_idX;
+procedure TCPU_6502.op_ASL_dp_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp_idx_w(X);
-  v := MemRead(addr);
-  t := v shl 1;
-  MemWrite(addr, t and $FF);
+  {$include data_dpX.inc}
+  t := Data shl 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
 end;
 
-procedure TCPU_6502.op_BIT_abs;
+procedure TCPU_6502.op_BIT_abs; inline;
 var
-  t, v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
+  t: iSize8;
 begin
-  v := data_abs();
-  t := A and v;
-  UpdateNZV(v, t);
+  {$include data_abs.inc}
+  t := A and Data;
+  UpdateNZV(Data, t);
 end;
 
-procedure TCPU_6502.op_BIT_dp;
+procedure TCPU_6502.op_BIT_dp; inline;
 var
-  t, v: iSize8;
+  addr: iSize16;
+  t, Data: iSize8;
 begin
-  v := data_dp();
-  t := A and v;
-  UpdateNZV(v, t);
+  {$include data_dp.inc}
+  t := A and Data;
+  UpdateNZV(Data, t);
 end;
 
-procedure TCPU_6502.op_BCC_rel8;
+procedure TCPU_6502.op_BCC_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if not F[Flag_C] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BCS_rel8;
+procedure TCPU_6502.op_BCS_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if F[Flag_C] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BEQ_rel8;
+procedure TCPU_6502.op_BEQ_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if F[Flag_Z] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BNE_rel8;
+procedure TCPU_6502.op_BNE_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if not F[Flag_Z] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BMI_rel8;
+procedure TCPU_6502.op_BMI_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if F[Flag_N] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BPL_rel8;
+procedure TCPU_6502.op_BPL_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if not F[Flag_N] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BVC_rel8;
+procedure TCPU_6502.op_BVC_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if not F[Flag_V] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BVS_rel8;
+procedure TCPU_6502.op_BVS_rel8; inline;
 var
   rel: iSize8;
 begin
-  rel := rel8();
+  rel := int8(ReadMemFast(PC));
+  PC := (PC + 1) and $FFFF;
   if F[Flag_V] then begin
     PC := (PC + rel) and $FFFF;
     Inc(FCycles, 1);
   end;
 end;
 
-procedure TCPU_6502.op_BRK;
+procedure TCPU_6502.op_BRK; inline;
 begin
-  imm8();
-  push_PC();
+  ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
+  WriteMemFast(SP_Base + S, (PC shr 8) and $FF);
+  S := (S - 1) and $FF;
+  WriteMemFast(SP_Base + S, (PC and $FF) and $FF);
+  S := (S - 1) and $FF;
   F[Flag_B] := True;
-  push(FlagsToByte());
+  WriteMemFast(SP_Base + S, FlagsToByte() and $FF);
+  S := (S - 1) and $FF;
   F[Flag_I] := True;
-  Pc := (MemRead(IRQVector + 1) shl 8) + MemRead(IRQVector);
+  Pc := (ReadMemFast(IRQVector + 1) shl 8) + ReadMemFast(IRQVector);
 end;
 
-procedure TCPU_6502.op_CLC;
+procedure TCPU_6502.op_CLC; inline;
 begin
   F[Flag_C] := False;
 end;
 
-procedure TCPU_6502.op_CLD;
+procedure TCPU_6502.op_CLD; inline;
 begin
   F[Flag_D] := False;
 end;
 
-procedure TCPU_6502.op_CLI;
+procedure TCPU_6502.op_CLI; inline;
 begin
   F[Flag_I] := False;
 end;
 
-procedure TCPU_6502.op_CLV;
+procedure TCPU_6502.op_CLV; inline;
 begin
   F[Flag_V] := False;
 end;
 
-procedure TCPU_6502.op_CMP_abs;
+procedure TCPU_6502.op_CMP_abs; inline;
 var
-  t, v: iSize8;
-begin
-  v := data_abs();
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_abs_idY;
-var
-  t, v: iSize8;
-begin
-  v := data_abs_idx(Y);
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_abs_idX;
-var
-  t, v: iSize8;
-begin
-  v := data_abs_idx(X);
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_dp;
-var
-  t, v: iSize8;
-begin
-  v := data_dp();
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_dp_idX;
-var
-  t, v: iSize8;
-begin
-  v := data_dp_idx_w(X);
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_dp_idX_ind;
-var
-  t, v: iSize8;
-begin
-  v := data_dp_idx_ind_w(X);
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_dp_ind_idY;
-var
-  t, v: iSize8;
-begin
-  v := data_dp_ind_idx_w(Y);
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CMP_imm;
-var
-  t, v: iSize8;
-begin
-  v := imm8();
-  t := A - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CPX_abs;
-var
-  t, v: iSize8;
-begin
-  v := data_abs();
-  t := X - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CPX_dp;
-var
-  t, v: iSize8;
-begin
-  v := data_dp();
-  t := X - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CPX_imm;
-var
-  t, v: iSize8;
-begin
-  v := imm8();
-  t := X - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CPY_abs;
-var
-  t, v: iSize8;
-begin
-  v := data_abs();
-  t := Y - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CPY_dp;
-var
-  t, v: iSize8;
-begin
-  v := data_dp();
-  t := Y - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_CPY_imm;
-var
-  t, v: iSize8;
-begin
-  v := imm8();
-  t := Y - v;
-  UpdateNZC(t);
-end;
-
-procedure TCPU_6502.op_DEC_abs;
-var
-  t, v: iSize8;
   addr: iSize16;
+  Data: iSize8;
+  t: iSize8;
 begin
-  addr := addr_abs();
-  v := MemRead(addr);
-  t := v - 1;
-  MemWrite(addr, t and $FF);
+  {$include data_abs.inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_abs_idY; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_absY.inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_abs_idX; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_absX.inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_dp; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_dp.inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_dp_idX; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_dp_idX_ind; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_(dpX).inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_dp_ind_idY; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_(dp)Y.inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CMP_imm; inline;
+var
+  t, Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  t := A - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CPX_abs; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+  t: iSize8;
+begin
+  {$include data_abs.inc}
+  t := X - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CPX_dp; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_dp.inc}
+  t := X - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CPX_imm; inline;
+var
+  t, Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  t := X - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CPY_abs; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_abs.inc}
+  t := Y - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CPY_dp; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_dp.inc}
+  t := Y - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_CPY_imm; inline;
+var
+  t, Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  t := Y - Data;
+  UpdateNZC(t);
+end;
+
+procedure TCPU_6502.op_DEC_abs; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_abs.inc}
+  t := Data - 1;
+  WriteMemFast(addr, Data and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_DEC_abs_idX;
+procedure TCPU_6502.op_DEC_abs_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs_idx(X);
-  v := MemRead(addr);
-  t := v - 1;
-  MemWrite(addr, t and $FF);
+  {$include data_absX.inc}
+  t := Data - 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_DEC_dp;
+procedure TCPU_6502.op_DEC_dp; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp();
-  v := MemRead(addr);
-  t := v - 1;
-  MemWrite(addr, t and $FF);
+  {$include data_dp.inc}
+  t := Data - 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_DEC_dp_idX;
+procedure TCPU_6502.op_DEC_dp_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp_idx_w(X);
-  v := MemRead(addr);
-  t := v - 1;
-  MemWrite(addr, t and $FF);
+  {$include data_dpX.inc}
+  t := Data - 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_DEX;
+procedure TCPU_6502.op_DEX; inline;
 var
   t: iSize8;
 begin
@@ -1244,7 +1061,7 @@ begin
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_DEY;
+procedure TCPU_6502.op_DEY; inline;
 var
   t: iSize8;
 begin
@@ -1253,127 +1070,130 @@ begin
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_EOR_abs;
+procedure TCPU_6502.op_EOR_abs; inline;
 var
-  v: iSize8;
-begin
-  v := data_abs();
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_abs_idY;
-var
-  v: iSize8;
-begin
-  v := data_abs_idx(Y);
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_abs_idX;
-var
-  v: iSize8;
-begin
-  v := data_abs_idx(X);
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_dp;
-var
-  v: iSize8;
-begin
-  v := data_dp();
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_dp_idX;
-var
-  v: iSize8;
-begin
-  v := data_dp_idx_w(X);
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_dp_idX_ind;
-var
-  v: iSize8;
-begin
-  v := data_dp_idx_ind_w(X);
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_dp_ind_idY;
-var
-  v: iSize8;
-begin
-  v := data_dp_ind_idx_w(Y);
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_EOR_imm;
-var
-  v: iSize8;
-begin
-  v := imm8();
-  A := A xor v;
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_INC_abs;
-var
-  t, v: iSize8;
   addr: iSize16;
+  Data: iSize8;
 begin
-  addr := addr_abs();
-  v := MemRead(addr);
-  t := v + 1;
-  MemWrite(addr, t and $FF);
+  {$include data_abs.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_abs_idY; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_absY.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_abs_idX; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_absX.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_dp; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dp.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_dp_idX; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dpX.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_dp_idX_ind; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_(dpX).inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_dp_ind_idY; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_(dp)Y.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_EOR_imm; inline;
+var
+  Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  A := A xor Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_INC_abs; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_abs.inc}
+  t := Data + 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_INC_abs_idX;
+procedure TCPU_6502.op_INC_abs_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs_idx(X);
-  v := MemRead(addr);
-  t := v + 1;
-  MemWrite(addr, t and $FF);
+  {$include data_absX.inc}
+  t := Data + 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_INC_dp;
+procedure TCPU_6502.op_INC_dp; inline;
 var
-  t, v: iSize8;
+  t, Data: iSize8;
   addr: iSize16;
 begin
-  addr := addr_dp();
-  v := MemRead(addr);
-  t := v + 1;
-  MemWrite(addr, t and $FF);
+  {$include data_dp.inc}
+  t := Data + 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_INC_dp_idX;
+procedure TCPU_6502.op_INC_dp_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp_idx_w(X);
-  v := MemRead(addr);
-  t := v + 1;
-  MemWrite(addr, t and $FF);
+  {$include data_dpX.inc}
+  t := Data + 1;
+  WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_INX;
+procedure TCPU_6502.op_INX; inline;
 var
   t: iSize8;
 begin
@@ -1382,7 +1202,7 @@ begin
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_INY;
+procedure TCPU_6502.op_INY; inline;
 var
   t: iSize8;
 begin
@@ -1391,602 +1211,720 @@ begin
   UpdateNZ(t);
 end;
 
-procedure TCPU_6502.op_JMP_abs;
-begin
-  imm_PC();
-end;
-
-procedure TCPU_6502.op_JMP_abs_ind_w;
-begin
-  PC := addr_abs_ind_w();
-end;
-
-procedure TCPU_6502.op_JSR_abs;
+procedure TCPU_6502.op_JMP_abs; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_abs();
-  PC := (PC - 1) and $FFFF;
-  push_PC();
+  {$include PC_imm16.inc}
+end;
+
+procedure TCPU_6502.op_JMP_abs_ind_w; inline;
+var
+  addr: iSize16;
+begin
+  {$include addr_(abs)_W.inc}
   PC := addr;
 end;
 
-procedure TCPU_6502.op_LDA_abs;
-begin
-  A := data_abs();
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_abs_idY;
-begin
-  A := data_abs_idx(Y);
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_abs_idX;
-begin
-  A := data_abs_idx(X);
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_dp;
-begin
-  A := data_dp();
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_dp_idX;
-begin
-  A := data_dp_idx_w(X);
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_dp_idX_ind;
-begin
-  A := data_dp_idx_ind_w(X);
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_dp_ind_idY;
-begin
-  A := data_dp_ind_idx_w(Y);
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDA_imm;
-begin
-  A := imm8();
-  UpdateNZ(A);
-end;
-
-procedure TCPU_6502.op_LDX_abs;
-begin
-  X := data_abs();
-  UpdateNZ(X);
-end;
-
-procedure TCPU_6502.op_LDX_abs_idY;
-begin
-  X := data_abs_idx(Y);
-  UpdateNZ(X);
-end;
-
-procedure TCPU_6502.op_LDX_dp;
-begin
-  X := data_dp();
-  UpdateNZ(X);
-end;
-
-procedure TCPU_6502.op_LDX_dp_idY;
-begin
-  X := data_dp_idx_w(Y);
-  UpdateNZ(X);
-end;
-
-procedure TCPU_6502.op_LDX_imm;
-begin
-  X := imm8();
-  UpdateNZ(X);
-end;
-
-procedure TCPU_6502.op_LDY_abs;
-begin
-  Y := data_abs();
-  UpdateNZ(Y);
-end;
-
-procedure TCPU_6502.op_LDY_abs_idX;
-begin
-  Y := data_abs_idx(X);
-  UpdateNZ(Y);
-end;
-
-procedure TCPU_6502.op_LDY_dp;
-begin
-  Y := data_dp();
-  UpdateNZ(Y);
-end;
-
-procedure TCPU_6502.op_LDY_dp_idX;
-begin
-  Y := data_dp_idx_w(X);
-  UpdateNZ(Y);
-end;
-
-procedure TCPU_6502.op_LDY_imm;
-begin
-  Y := imm8();
-  UpdateNZ(Y);
-end;
-
-procedure TCPU_6502.op_LSR_abs;
+procedure TCPU_6502.op_JSR_abs; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
 begin
-  addr := addr_abs();
-  v := MemRead(addr);
-  t := int_LSR(v);
-  MemWrite(addr, t);
+  {$include addr_abs.inc}
+  PC := (PC - 1) and $FFFF;
+  WriteMemFast(SP_Base + S, (PC shr 8) and $FF);
+  S := (S - 1) and $FF;
+  WriteMemFast(SP_Base + S, (PC and $FF) and $FF);
+  S := (S - 1) and $FF;
+  PC := addr;
 end;
 
-procedure TCPU_6502.op_LSR_abs_idX;
+procedure TCPU_6502.op_LDA_abs; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  Data: iSize8;
 begin
-  addr := addr_abs_idx(X);
-  v := MemRead(addr);
-  t := int_LSR(v);
-  MemWrite(addr, t);
+  {$include data_abs.inc}
+  A := Data;
+  UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_LSR_dp;
+procedure TCPU_6502.op_LDA_abs_idY; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  Data: iSize8;
 begin
-  addr := addr_dp();
-  v := MemRead(addr);
-  t := int_LSR(v);
-  MemWrite(addr, t);
+  {$include data_absY.inc}
+  A := Data;
+  UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_LSR;
+procedure TCPU_6502.op_LDA_abs_idX; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_absX.inc}
+  A := Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_LDA_dp; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dp.inc}
+  A := Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_LDA_dp_idX; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dpX.inc}
+  A := Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_LDA_dp_idX_ind; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_(dpX).inc}
+  A := Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_LDA_dp_ind_idY; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_(dp)Y.inc}
+  A := Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_LDA_imm; inline;
+var
+  Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  A := Data;
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_LDX_abs; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_abs.inc}
+  X := Data;
+  UpdateNZ(X);
+end;
+
+procedure TCPU_6502.op_LDX_abs_idY; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_absY.inc}
+  X := Data;
+  UpdateNZ(X);
+end;
+
+procedure TCPU_6502.op_LDX_dp; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dp.inc}
+  addr := ReadMemFast(PC);
+  PC := (PC + 1) and $FFFF;
+  addr := DP_Base + addr;
+  X := Data;
+  UpdateNZ(X);
+end;
+
+procedure TCPU_6502.op_LDX_dp_idY; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dpY.inc}
+  X := Data;
+  UpdateNZ(X);
+end;
+
+procedure TCPU_6502.op_LDX_imm; inline;
+var
+  Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  X := Data;
+  UpdateNZ(X);
+end;
+
+procedure TCPU_6502.op_LDY_abs; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_abs.inc}
+  Y := Data;
+  UpdateNZ(Y);
+end;
+
+procedure TCPU_6502.op_LDY_abs_idX; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_absX.inc}
+  Y := Data;
+  UpdateNZ(Y);
+end;
+
+procedure TCPU_6502.op_LDY_dp; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dp.inc}
+  Y := Data;
+  UpdateNZ(Y);
+end;
+
+procedure TCPU_6502.op_LDY_dp_idX; inline;
+var
+  addr: iSize16;
+  Data: iSize8;
+begin
+  {$include data_dpX.inc}
+  Y := Data;
+  UpdateNZ(Y);
+end;
+
+procedure TCPU_6502.op_LDY_imm; inline;
+var
+  Data: iSize8;
+begin
+  {$include data_imm8.inc}
+  Y := Data;
+  UpdateNZ(Y);
+end;
+
+procedure TCPU_6502.op_LSR_abs; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_abs.inc}
+  t := int_LSR(Data);
+  WriteMemFast(addr, t);
+end;
+
+procedure TCPU_6502.op_LSR_abs_idX; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_absX.inc}
+  t := int_LSR(Data);
+  WriteMemFast(addr, t);
+end;
+
+procedure TCPU_6502.op_LSR_dp; inline;
+var
+  addr: iSize16;
+  t, Data: iSize8;
+begin
+  {$include data_dp.inc}
+  t := int_LSR(Data);
+  WriteMemFast(addr, t);
+end;
+
+procedure TCPU_6502.op_LSR; inline;
 begin
   A := int_LSR(A);
 end;
 
-procedure TCPU_6502.op_NOP;
+procedure TCPU_6502.op_NOP; inline;
 begin
 end;
 
-procedure TCPU_6502.op_NOP_imm;
-begin
-  imm8();
-end;
-
-procedure TCPU_6502.op_ORA_abs;
+procedure TCPU_6502.op_NOP_imm; inline;
 var
-  v: iSize8;
+  Data: iSize8;
 begin
-  v := data_abs();
-  A := A or v;
-  UpdateNZ(A);
+  {$include data_imm8.inc}
 end;
 
-procedure TCPU_6502.op_ORA_abs_idY;
+procedure TCPU_6502.op_ORA_abs; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(Y);
-  A := A or v;
+  {$include data_abs.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ORA_abs_idX;
+procedure TCPU_6502.op_ORA_abs_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(X);
-  A := A or v;
+  {$include data_absY.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ORA_dp;
+procedure TCPU_6502.op_ORA_abs_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp();
-  A := A or v;
+  {$include data_absX.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ORA_dp_idX;
+procedure TCPU_6502.op_ORA_dp; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_w(X);
-  A := A or v;
+  {$include data_dp.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ORA_dp_idX_ind;
+procedure TCPU_6502.op_ORA_dp_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_ind_w(X);
-  A := A or v;
+  {$include data_dpX.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ORA_dp_ind_idY;
+procedure TCPU_6502.op_ORA_dp_idX_ind; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_ind_idx_w(Y);
-  A := A or v;
+  {$include data_(dpX).inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_ORA_imm;
+procedure TCPU_6502.op_ORA_dp_ind_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := imm8();
-  A := A or v;
+  {$include data_(dp)Y.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_PHA;
+procedure TCPU_6502.op_ORA_imm; inline;
+var
+  Data: iSize8;
 begin
-  push(A);
-end;
-
-procedure TCPU_6502.op_PHP;
-begin
-  push(FlagsToByte());
-end;
-
-procedure TCPU_6502.op_PLA;
-begin
-  A := pull();
+  {$include data_imm8.inc}
+  A := A or Data;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_PLP;
+procedure TCPU_6502.op_PHA; inline;
 begin
-  FlagsFromByte(pull());
+  WriteMemFast(SP_Base + S, A and $FF);
+  S := (S - 1) and $FF;
+end;
+
+procedure TCPU_6502.op_PHP; inline;
+begin
+  WriteMemFast(SP_Base + S, FlagsToByte() and $FF);
+  S := (S - 1) and $FF;
+end;
+
+procedure TCPU_6502.op_PLA; inline;
+begin
+  S := (S + 1) and $FF;
+  A := ReadMemFast(SP_Base + S);
+  UpdateNZ(A);
+end;
+
+procedure TCPU_6502.op_PLP; inline;
+begin
+  S := (S + 1) and $FF;
+  FlagsFromByte(ReadMemFast(SP_Base + S));
   F[Flag_U] := True;
 end;
 
-procedure TCPU_6502.op_ROL_abs;
+procedure TCPU_6502.op_ROL_abs; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs();
-  v := MemRead(addr);
-  t := int_ROL(v);
-  MemWrite(addr, t);
+  {$include data_abs.inc}
+  t := int_ROL(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROL_abs_idX;
+procedure TCPU_6502.op_ROL_abs_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs_idx(X);
-  v := MemRead(addr);
-  t := int_ROL(v);
-  MemWrite(addr, t);
+  {$include data_absX.inc}
+  t := int_ROL(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROL_dp;
+procedure TCPU_6502.op_ROL_dp; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp();
-  v := MemRead(addr);
-  t := int_ROL(v);
-  MemWrite(addr, t);
+  {$include data_dp.inc}
+  t := int_ROL(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROL_dp_idX;
+procedure TCPU_6502.op_ROL_dp_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp_idx_w(X);
-  v := MemRead(addr);
-  t := int_ROL(v);
-  MemWrite(addr, t);
+  {$include data_dpX.inc}
+  t := int_ROL(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROL_A;
+procedure TCPU_6502.op_ROL_A; inline;
 begin
   A := int_ROL(A);
 end;
 
-procedure TCPU_6502.op_ROR_abs;
+procedure TCPU_6502.op_ROR_abs; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs();
-  v := MemRead(addr);
-  t := int_ROR(v);
-  MemWrite(addr, t);
+  {$include data_abs.inc}
+  t := int_ROR(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROR_abs_idX;
+procedure TCPU_6502.op_ROR_abs_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_abs_idx(X);
-  v := MemRead(addr);
-  t := int_ROR(v);
-  MemWrite(addr, t);
+  {$include data_absY.inc}
+  t := int_ROR(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROR_dp;
+procedure TCPU_6502.op_ROR_dp; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp();
-  v := MemRead(addr);
-  t := int_ROR(v);
-  MemWrite(addr, t);
+  {$include data_dp.inc}
+  t := int_ROR(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROR_dp_idX;
+procedure TCPU_6502.op_ROR_dp_idX; inline;
 var
-  t, v: iSize8;
   addr: iSize16;
+  t, Data: iSize8;
 begin
-  addr := addr_dp_idx_w(X);
-  v := MemRead(addr);
-  t := int_ROR(v);
-  MemWrite(addr, t);
+  {$include data_dpX.inc}
+  t := int_ROR(Data);
+  WriteMemFast(addr, t);
 end;
 
-procedure TCPU_6502.op_ROR_A;
+procedure TCPU_6502.op_ROR_A; inline;
 begin
   A := int_ROR(A);
 end;
 
-procedure TCPU_6502.op_RTI;
+procedure TCPU_6502.op_RTI; inline;
 begin
-  FlagsFromByte(pull());
-  pull_PC();
+  S := (S + 1) and $FF;
+  FlagsFromByte(ReadMemFast(SP_Base + S));
+  S := (S + 1) and $FF;
+  PC := ReadMemFast(SP_Base + S);
+  S := (S + 1) and $FF;
+  PC := PC + ReadMemFast(SP_Base + S) shl 8;
 end;
 
-procedure TCPU_6502.op_RTS;
+procedure TCPU_6502.op_RTS; inline;
 begin
-  pull_PC();
+  S := (S + 1) and $FF;
+  PC := ReadMemFast(SP_Base + S);
+  S := (S + 1) and $FF;
+  PC := PC + ReadMemFast(SP_Base + S) shl 8;
   PC := (PC + 1) and $FFFF;
 end;
 
-procedure TCPU_6502.op_SBC_abs;
+procedure TCPU_6502.op_SBC_abs; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs();
-  int_SBC(v);
+  {$include data_abs.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_abs_idY;
+procedure TCPU_6502.op_SBC_abs_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(Y);
-  int_SBC(v);
+  {$include data_absY.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_abs_idX;
+procedure TCPU_6502.op_SBC_abs_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_abs_idx(X);
-  int_SBC(v);
+  {$include data_absX.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_dp;
+procedure TCPU_6502.op_SBC_dp; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp();
-  int_SBC(v);
+  {$include data_dp.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_dp_idX;
+procedure TCPU_6502.op_SBC_dp_idX; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_w(X);
-  int_SBC(v);
+  {$include data_dpX.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_dp_idX_ind;
+procedure TCPU_6502.op_SBC_dp_idX_ind; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_idx_ind_w(X);
-  int_SBC(v);
+  {$include data_(dpX).inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_dp_ind_idY;
+procedure TCPU_6502.op_SBC_dp_ind_idY; inline;
 var
-  v: iSize8;
+  addr: iSize16;
+  Data: iSize8;
 begin
-  v := data_dp_ind_idx_w(Y);
-  int_SBC(v);
+  {$include data_(dp)Y.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SBC_imm;
+procedure TCPU_6502.op_SBC_imm; inline;
 var
-  v: iSize8;
+  Data: iSize8;
 begin
-  v := imm8();
-  int_SBC(v);
+  {$include data_imm8.inc}
+  int_SBC(Data);
 end;
 
-procedure TCPU_6502.op_SEC;
+procedure TCPU_6502.op_SEC; inline;
 begin
   F[Flag_C] := True;
 end;
 
-procedure TCPU_6502.op_SED;
+procedure TCPU_6502.op_SED; inline;
 begin
   F[Flag_D] := True;
 end;
 
-procedure TCPU_6502.op_SEI;
+procedure TCPU_6502.op_SEI; inline;
 begin
   F[Flag_I] := True;
 end;
 
-procedure TCPU_6502.op_STA_abs;
+procedure TCPU_6502.op_STA_abs; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_abs();
-  MemWrite(addr, A);
+  {$include addr_abs.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STA_abs_idY;
+procedure TCPU_6502.op_STA_abs_idY; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_abs_idx(Y);
-  MemWrite(addr, A);
+  {$include addr_absY.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STA_abs_idX;
+procedure TCPU_6502.op_STA_abs_idX; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_abs_idx(X);
-  MemWrite(addr, A);
+  {$include addr_absX.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STA_dp;
+procedure TCPU_6502.op_STA_dp; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp();
-  MemWrite(addr, A);
+  {$include addr_dp.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STA_dp_idX;
+procedure TCPU_6502.op_STA_dp_idX; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp_idx_w(X);
-  MemWrite(addr, A);
+  {$include addr_dpX.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STA_dp_idX_ind;
+procedure TCPU_6502.op_STA_dp_idX_ind; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp_idx_ind_w(X);
-  MemWrite(addr, A);
+  {$include addr_(dpX).inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STA_dp_ind_idY;
+procedure TCPU_6502.op_STA_dp_ind_idY; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp_ind_idx_w(Y);
-  MemWrite(addr, A);
+  {$include addr_(dp)Y.inc}
+  WriteMemFast(addr, A);
 end;
 
-procedure TCPU_6502.op_STX_abs;
+procedure TCPU_6502.op_STX_abs; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_abs();
-  MemWrite(addr, X);
+  {$include addr_abs.inc}
+  WriteMemFast(addr, X);
 end;
 
-procedure TCPU_6502.op_STX_dp;
+procedure TCPU_6502.op_STX_dp; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp();
-  MemWrite(addr, X);
+  {$include addr_dp.inc}
+  WriteMemFast(addr, X);
 end;
 
-procedure TCPU_6502.op_STX_dp_idY;
+procedure TCPU_6502.op_STX_dp_idY; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp_idx_w(Y);
-  MemWrite(addr, X);
+  {$include addr_dpY.inc}
+  WriteMemFast(addr, X);
 end;
 
-procedure TCPU_6502.op_STY_abs;
+procedure TCPU_6502.op_STY_abs; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_abs();
-  MemWrite(addr, Y);
+  {$include addr_abs.inc}
+  WriteMemFast(addr, Y);
 end;
 
-procedure TCPU_6502.op_STY_dp;
+procedure TCPU_6502.op_STY_dp; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp();
-  MemWrite(addr, Y);
+  {$include addr_dp.inc}
+  WriteMemFast(addr, Y);
 end;
 
-procedure TCPU_6502.op_STY_dp_idX;
+procedure TCPU_6502.op_STY_dp_idX; inline;
 var
   addr: iSize16;
 begin
-  addr := addr_dp_idx_w(X);
-  MemWrite(addr, Y);
+  {$include addr_dpX.inc}
+  WriteMemFast(addr, Y);
 end;
 
-procedure TCPU_6502.op_TAX;
+procedure TCPU_6502.op_TAX; inline;
 begin
   X := A;
   UpdateNZ(X);
 end;
 
-procedure TCPU_6502.op_TAY;
+procedure TCPU_6502.op_TAY; inline;
 begin
   Y := A;
   UpdateNZ(Y);
 end;
 
-procedure TCPU_6502.op_TSX;
+procedure TCPU_6502.op_TSX; inline;
 begin
   X := S;
   UpdateNZ(X);
 end;
 
-procedure TCPU_6502.op_TXA;
+procedure TCPU_6502.op_TXA; inline;
 begin
   A := X;
   UpdateNZ(A);
 end;
 
-procedure TCPU_6502.op_TXS;
+procedure TCPU_6502.op_TXS; inline;
 begin
   S := X;
 end;
 
-procedure TCPU_6502.op_TYA;
+procedure TCPU_6502.op_TYA; inline;
 begin
   A := Y;
   UpdateNZ(A);
 end;
 
+function TCPU_6502.ExecuteOpcode: POpcode;
+var
+  opcode: iSize8;
+begin
+  {$include CPUClassExecuteOpcode_Header.inc}
+  {$include CPUDispatch_6502.inc}
+  {$include CPUClassExecuteOpcode_Footer.inc}
+end;
+
+function TCPU_6502.Run(var addr: iSize16; steps: integer = -1): integer;
+var
+  {$ifdef USE_LCL}
+  nextPump: QWord;
+  {$endif}
+  opcode: iSize8;
+  batch, remaining: integer;
+  running: boolean;
+begin
+  {$include CPUClassRun_Header.inc}
+  {$include CPUDispatch_6502.inc}
+  {$include CPUClassRun_Footer.inc}
+end;
 
 end.

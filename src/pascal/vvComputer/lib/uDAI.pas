@@ -15,6 +15,7 @@
 unit uDAI;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 

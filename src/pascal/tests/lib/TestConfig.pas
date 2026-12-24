@@ -15,6 +15,7 @@
 unit TestConfig;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -85,23 +86,10 @@ var
 begin
   fileName := TempFile('.ini');
   WriteText(fileName,
-    '[Global]' + LineEnding +
-    'Ignored=1' + LineEnding +
-    '[MachineA]' + LineEnding +
-    'Name=Machine A' + LineEnding +
-    'MMU=Banked' + LineEnding +
-    'CPU=8080' + LineEnding +
-    'VDU=None' + LineEnding +
-    'SDU=Generic' + LineEnding +
-    'CPM=0' + LineEnding +
-    'ROMDir=roms' + LineEnding +
-    '[MachineB]' + LineEnding +
-    'CPU=6502' + LineEnding +
-    'ROM=bank_0004.bin' + LineEnding +
-    'ROM0=bank_0001.bin' + LineEnding +
-    'ROM0Bank=0001' + LineEnding +
-    'ROM1=other.bin' + LineEnding +
-    'ROM1Bank=$0002' + LineEnding);
+    '[Global]' + LineEnding + 'Ignored=1' + LineEnding + '[MachineA]' + LineEnding + 'Name=Machine A' + LineEnding + 'MMU=Banked' + LineEnding +
+    'CPU=8080' + LineEnding + 'VDU=None' + LineEnding + 'SDU=Generic' + LineEnding + 'CPM=0' + LineEnding + 'ROMDir=roms' + LineEnding +
+    '[MachineB]' + LineEnding + 'CPU=6502' + LineEnding + 'ROM=bank_0004.bin' + LineEnding + 'ROM0=bank_0001.bin' + LineEnding + 'ROM0Bank=0001' +
+    LineEnding + 'ROM1=other.bin' + LineEnding + 'ROM1Bank=$0002' + LineEnding);
   list := LoadComputerConfigList(fileName, err);
   try
     AssertEquals('config error', '', err);
@@ -169,7 +157,7 @@ begin
   AssertTrue('R65C02', TryParseCPUModel('R65C02', model));
   AssertEquals('R65C02 model', Ord(cpu65C02Rockwell), Ord(model));
   AssertTrue('W65C02', TryParseCPUModel('W65C02', model));
-  AssertEquals('W65C02 model', Ord(cpu65C02WDC), Ord(model));
+  AssertEquals('W65C02 model', Ord(cpu65C02), Ord(model));
   AssertFalse('unknown CPU', TryParseCPUModel('Z80', model));
   AssertTrue('mmu generic', IsValidMMUName('Generic'));
   AssertTrue('mmu banked', IsValidMMUName('Banked'));

@@ -15,12 +15,13 @@
 unit TestDevice;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uDevice, uDeviceMMU, uDeviceCPU;
+  uDevice, uDeviceMMU, uCPU_8080, uDeviceCPU;
 
 type
   { TTestProbeDevice - exposes protected TDevice command handling for tests }
@@ -43,7 +44,7 @@ type
 
   { TTestProcessorUnit - observes reset completion }
 
-  TTestProcessorUnit = class(T8080ProcessorUnit)
+  TTestProcessorUnit = class(T80xxProcessorUnit)
   private
     FResetCount: integer;
   public
@@ -81,7 +82,7 @@ implementation
 const
   MMU_SLOT: DeviceRange = 0;
 
-{ TTestProbeDevice }
+  { TTestProbeDevice }
 
 constructor TTestProbeDevice.Create;
 begin
@@ -367,7 +368,7 @@ begin
   hub := TDeviceHub.Create;
   mmu := TBankedMMUUnit.Create(hub);
   mmu.FreeOnTerminate := False;
-  cpu := TTestProcessorUnit.Create(hub, mmu);
+  cpu := TTestProcessorUnit.Create(hub, mmu, I8080);
   cpu.FreeOnTerminate := False;
   try
     cpu.Start;
@@ -421,9 +422,9 @@ end;
 
 procedure TTestDevice.TestMMU64KMemory;
 var
-  mmu: TMMUSimpleUnit;
+  mmu: TSimpleMMUUnit;
 begin
-  mmu := TMMUSimpleUnit.Create;
+  mmu := TSimpleMMUUnit.Create;
   mmu.FreeOnTerminate := False;
   mmu.Start;
   try

@@ -15,6 +15,7 @@
 unit uDevice;
 
 {$mode objfpc}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -22,24 +23,15 @@ uses
   {$ifdef unix}
   cthreads,
   {$endif}
-  {$ifndef NO_LCL}
-  LMessages, LCLIntf, LCLType, LCLProc,
-  Forms,
+  {$ifdef USE_LCL}
+  Forms, LMessages, LCLIntf, LCLType, LCLProc,
   {$endif}
   Classes, SysUtils;
 
-  {$ifdef NO_LCL}
-type
-  HWND = PtrUInt;
-  {$endif}
-
+  {$ifdef USE_LCL}
 const
-  {$ifndef NO_LCL}
   WM_DEVICE_MESSAGE = LM_USER + 2020;
   WM_CPU_TRACE = LM_USER + 2021;
-  {$else}
-  WM_DEVICE_MESSAGE = 0;
-  WM_CPU_TRACE = 0;
   {$endif}
 
 const
@@ -174,7 +166,9 @@ type
     commands: TThreadList;
     maxCmd: integer;
   private
+    {$ifdef USE_LCL}
     FMessageHandler: HWND;
+    {$endif}
     FStatus: DeviceStatus;
   private
     function getDeviceConf: DeviceConfType;
@@ -185,7 +179,9 @@ type
     devDef: DeviceType;
     FLocker: DeviceRange;
   public
+    {$ifdef USE_LCL}
     property MessageHandler: HWND read FMessageHandler write FMessageHandler;
+    {$endif}
     property isBusy: boolean read GetIsBusy;
     property locker: DeviceRange read FLocker;
     property Conf: DeviceConfType read getDeviceConf;
@@ -431,21 +427,23 @@ begin
 end;
 
 procedure TDevice.logMessage(Msg: string);
-{$ifndef NO_LCL}
+{$ifdef USE_LCL}
 var
   PMessage: pchar;
   size: integer;
 {$endif}
 begin
+  {$ifdef USE_LCL}
   if MessageHandler = 0 then begin
     Exit;
   end;
-  {$ifndef NO_LCL}
   Msg := IntToStr(GetThreadID) + ' - ' + Msg;
   size := Length(Msg) + 1;
   PMessage := StrAlloc(size);
   StrCopy(PMessage, PChar(Msg));
   PostMessage(MessageHandler, WM_DEVICE_MESSAGE, WParam(PMessage), 0);
+  {$else}
+  Writeln(StdErr, Msg);
   {$endif}
 end;
 

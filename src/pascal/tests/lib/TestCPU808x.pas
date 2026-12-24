@@ -15,6 +15,7 @@
 unit TestCPU808x;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -305,7 +306,7 @@ begin
   fCPU.IRQ[1] := True;
   RunAt($0100, 1);
   AssertEquals('masked PC', $0101, fCPU.rPC);
-  AssertTrue('IRQ still active', fCPU.Status.irqs[1].active);
+  AssertTrue('IRQ still active', fCPU.Status.irqs_active.active[1]);
 
   // Enable interrupts: next step services IRQ and executes vector HLT.
   fCPU.IRQAllowed := True;
@@ -315,7 +316,7 @@ begin
   AssertEquals('IRQ stack SP', $FFFE, fCPU.rSP);
   AssertEquals('IRQ pushed PCH', $01, fMem.GetByte($FFFF));
   AssertEquals('IRQ pushed PCL', $00, fMem.GetByte($FFFE));
-  AssertFalse('IRQ cleared', fCPU.Status.irqs[1].active);
+  AssertFalse('IRQ cleared', fCPU.Status.irqs_active.active[1]);
 
   // EI / DI instructions update interrupt enable.
   fMem.LoadBytes($0120, [$FB, $F3]);

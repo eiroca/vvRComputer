@@ -15,6 +15,7 @@
 program vvTests;
 
 {$mode objfpc}{$H+}
+{$define USE_LCL}
 
 uses
   {$ifdef unix}

@@ -15,6 +15,7 @@
 unit TestCPU6502;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -28,7 +29,7 @@ type
     fCPU: TCPU_6502;
     fMem: TMemory64K;
     fTrace: TTraceCapture;
-    procedure UseCPU(mode: E6502Family);
+    procedure UseCPU(mode: E65xxFamily);
     procedure RunAt(const addr: word; const steps: integer);
     procedure ClobberStack;
     function Reg(const i: integer): integer;
@@ -75,14 +76,22 @@ begin
   inherited;
 end;
 
-procedure TTestCPU6502.UseCPU(mode: E6502Family);
+procedure TTestCPU6502.UseCPU(mode: E65xxFamily);
 begin
   FreeAndNil(fCPU);
   case mode of
-    B6502: fCPU := TCPU_6502.Create;
-    U6502: fCPU := TCPU_6502U.Create;
-    W65C02: fCPU := TCPU_65C02.Create;
-    R65C02: fCPU := TCPU_65C02R.Create;
+    B6502: begin
+      fCPU := TCPU_6502.Create;
+    end;
+    U6502: begin
+      fCPU := TCPU_6502U.Create;
+    end;
+    W65C02: begin
+      fCPU := TCPU_65C02.Create;
+    end;
+    R65C02: begin
+      fCPU := TCPU_65C02R.Create;
+    end;
   end;
   fCPU.ReadMem := @fMem.ReadMem;
   fCPU.WriteMem := @fMem.WriteMem;
@@ -403,9 +412,8 @@ var
   addr: iSize16;
 begin
   fMem.LoadBytes($0200, [$EA]); // NOP
-  fCPU.OnTrace := @fTrace.Handle;
   addr := $0200;
-  fCPU.RunDebug(addr, 1);
+  fCPU.RunDebug(addr, 1, @fTrace.Handle);
   AssertEquals('trace callback count', 1, fTrace.Count);
   AssertNotNull('trace instr pointer', fTrace.Last.instr);
   ClobberStack();

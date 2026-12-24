@@ -15,6 +15,7 @@
 unit TestMisc;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 

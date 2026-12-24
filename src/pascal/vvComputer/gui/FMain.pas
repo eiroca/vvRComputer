@@ -15,6 +15,7 @@
 unit FMain;
 
 {$mode objfpc}{$H+}
+{$INLINE ON}
 
 interface
 

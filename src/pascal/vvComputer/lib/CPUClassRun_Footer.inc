@@ -15,7 +15,7 @@
       end;
       Dec(batch);
     until (state = stop) or (batch = 0);
-    {$ifndef NO_LCL}
+    {$ifdef USE_LCL}
     PumpMessages(Result, nextPump);
     {$endif}
   end;

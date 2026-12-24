@@ -15,6 +15,7 @@
 program vvComputer;
 
 {$mode objfpc}{$H+}
+{$define USE_LCL}
 
 uses
   {$IFDEF UNIX}
@@ -24,38 +25,20 @@ uses
   athreads,
   {$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms,
-  uMisc,
-  uCPU,
-  uDevice,
-  uDeviceMMU,
-  uDeviceCPU,
-  uDeviceVDU,
-  uDeviceSDU,
-  uCPU_8080,
-  uCPU_8085,
-  uCPU_6502,
-  uCPU_6502U,
-  uCPU_65C02,
-  uCPU_65C02R, uDAI,
-  uEmuCPM,
-  uTextTerminal,
-  uGraphicTerminal,
-  FDevice,
-  FMain,
-  FAboutGPL,
-  uLCLUtils;
+  Forms, uConfig, uCPU, uCPU_65C02R, uCPU_6502, uCPU_6502U, uCPU_8080,
+  uCPU_8080U, uCPU_8085, uCPU_8085U, uDAI, uDevice, uDeviceCPU, uDeviceMMU,
+  uDeviceSDU, uDeviceVDU, uMisc, uEmuCPM, uGraphicTerminal,
+  uTextTerminal, FAboutGPL, uLCLUtils, FDevice, FMain;
 
   {$R *.res}
 
 begin
   RequireDerivedFormResource := True;
-  Application.Scaled := True;
+  Application.Scaled:=True;
   {$PUSH}
   {$WARN 5044 OFF}
   Application.MainFormOnTaskbar := True;
   {$POP}
   Application.Initialize;
-  Application.CreateForm(TfmMain, fmMain);
   Application.Run;
 end.

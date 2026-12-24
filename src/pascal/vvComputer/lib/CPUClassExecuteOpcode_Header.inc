@@ -12,7 +12,7 @@
 * If not, see <http://www.gnu.org/licenses/>.
 *
 *)
-  opcode := MemRead(PC);
+  opcode := ReadMemFast(PC);
   if HasCodeHookAt(PC) then begin
     if not HandleCodeHook(PC, opcode) then begin
       Result := nil;

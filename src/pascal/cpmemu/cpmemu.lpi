@@ -39,7 +39,7 @@
       <Filename Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/$NameOnly($(ProjFile))"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="../vvComputer/lib;../vvComputer/toolkit;$(ProjOutDir)"/>
+      <IncludeFiles Value="../vvComputer/lib;../vvComputer/lib/macro;../vvComputer/toolkit;$(ProjOutDir)"/>
       <OtherUnitFiles Value="../vvComputer/lib;../vvComputer/toolkit;."/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
@@ -54,7 +54,7 @@
       </Debugging>
     </Linking>
     <Other>
-      <CustomOptions Value="-Si -dNO_LCL"/>
+      <CustomOptions Value="-Si"/>
     </Other>
   </CompilerOptions>
   <Debugging>

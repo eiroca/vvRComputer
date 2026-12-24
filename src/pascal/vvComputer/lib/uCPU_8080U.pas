@@ -15,6 +15,7 @@
 unit uCPU_8080U;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -53,7 +54,9 @@ end;
 
 function TCPU_8080U.Run(var addr: iSize16; steps: integer = -1): integer;
 var
+  {$ifdef USE_LCL}
   nextPump: QWord;
+  {$endif}
   opcode: iSize8;
   batch, remaining: integer;
   running: boolean;

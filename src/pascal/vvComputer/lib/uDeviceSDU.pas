@@ -15,6 +15,7 @@
 unit uDeviceSDU;
 
 {$mode objfpc}{$H+}
+{$INLINE ON}
 
 interface
 

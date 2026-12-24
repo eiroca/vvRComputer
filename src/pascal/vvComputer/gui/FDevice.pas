@@ -16,6 +16,7 @@ unit FDevice;
 
 {$mode objfpc}
 {$H+}
+{$INLINE ON}
 
 interface
 
@@ -24,7 +25,7 @@ uses
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
   FileUtil, DateUtils, AvgLvlTree,
   uLCLUtils,
-  uTextTerminal, uStringTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
+  uTextTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU,
   uConfig, uEmuCPM,
   Types, TypInfo;
@@ -65,7 +66,6 @@ type
     TabSheet3: TTabSheet;
     TabSheet4: TTabSheet;
     TabSheetDisplay: TTabSheet;
-    TabSheetOutput: TTabSheet;
     TabSheetVideo: TTabSheet;
     procedure bCPU_HardResetClick(Sender: TObject);
     procedure bCPU_ResumeClick(Sender: TObject);
@@ -88,15 +88,16 @@ type
     SPU: TSoundUnit;
     tlkCPM: TToolkitCPM;
     fmConsole: FTextTerminal;
-    fmOutput: FStringTerminal;
     fmVideo: FGraphicTerminal;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
     function ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
     procedure ShutdownEmulator;
+    {$ifdef USE_LCL}
     procedure HandleDebug(var Msg: TLMessage); message WM_DEVICE_MESSAGE;
     procedure HandleCPUTrace(var Msg: TLMessage); message WM_CPU_TRACE;
+    {$endif}
     procedure drawLeft(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure drawCentered(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure drawRight(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
@@ -152,11 +153,6 @@ begin
   fmConsole.BorderStyle := bsNone;
   fmConsole.Align := alClient;
   fmConsole.Show;
-  fmOutput := FStringTerminal.Create(Self);
-  fmOutput.Parent := TabSheetOutput;
-  fmOutput.BorderStyle := bsNone;
-  fmOutput.Align := alClient;
-  fmOutput.Show;
   fmVideo := FGraphicTerminal.Create(Self);
   fmVideo.Parent := TabSheetVideo;
   fmVideo.BorderStyle := bsNone;
@@ -168,14 +164,18 @@ begin
     mOutput.Lines.Add('Unable to create MMU');
     Exit;
   end;
+  {$ifdef USE_LCL}
   MMU.MessageHandler := Handle;
+  {$endif}
   romCountLoaded := LoadROMs(aConfig);
   if romCountLoaded = 0 then begin
     mOutput.Lines.Add('ROMs MISSING!');
   end;
   CPU := CreateProcessorUnit(Hub, MMU, model);
   CPU.FreeOnTerminate := False;
+  {$ifdef USE_LCL}
   CPU.MessageHandler := Handle;
+  {$endif}
   if aConfig.EnableCPM then begin
     tlkCPM := CPU.CreateCPMToolkit(fmConsole.term);
   end
@@ -185,11 +185,15 @@ begin
   CPU.AddBreakPoint($0000, @breakpoint);
   VPU := CreateVideoUnit(Hub, aConfig.VDU);
   if VPU <> nil then begin
+    {$ifdef USE_LCL}
     VPU.MessageHandler := Handle;
+    {$endif}
   end;
   SPU := CreateSoundUnit(Hub, aConfig.SDU);
   if SPU <> nil then begin
+    {$ifdef USE_LCL}
     SPU.MessageHandler := Handle;
+    {$endif}
   end;
   Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
   Hub.Start;
@@ -323,7 +327,6 @@ begin
     FreeAndNil(MMU);
   end;
   FreeAndNil(Hub);
-  FreeAndNil(fmOutput);
   FreeAndNil(fmVideo);
   FreeAndNil(fmConsole);
 end;
@@ -367,9 +370,9 @@ begin
   with info, status do begin
     mCPU.Lines.Add('Interrupts are ' + BoolToStr(IntEnabled, 'enabled', 'disabled'));
     for i := 0 to numIRQs - 1 do begin
-      s := IRQsName[i] + ' is ' + BoolToStr(IRQs[i].active, 'on', 'off');
+      s := IRQsName[i] + ' is ' + BoolToStr(irqs_active.active[i], 'on', 'off');
       if not IRQsNMI[i] then begin
-        s := s + ' and ' + BoolToStr(IRQs[i].masked, '', 'not ') + 'masked';
+        s := s + ' and ' + BoolToStr(irqs_masked.masked[i], '', 'not ') + 'masked';
       end;
       mCPU.Lines.Add(s);
     end;
@@ -710,6 +713,7 @@ begin
   UpdateCPU_GUI();
 end;
 
+{$ifdef USE_LCL}
 procedure TfmDevice.HandleDebug(var Msg: TLMessage);
 var
   MsgStr: pchar;
@@ -736,6 +740,7 @@ begin
   end;
   StrDispose(MsgStr);
 end;
+{$endif}
 
 procedure TfmDevice.logStaus(Status: string);
 begin

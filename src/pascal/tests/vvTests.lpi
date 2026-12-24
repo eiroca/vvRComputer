@@ -87,6 +87,9 @@
         <DebugInfoType Value="dsDwarf3"/>
       </Debugging>
     </Linking>
+    <Other>
+      <CustomOptions Value="-dUSE_LCL"/>
+    </Other>
   </CompilerOptions>
   <Debugging>
     <Exceptions>

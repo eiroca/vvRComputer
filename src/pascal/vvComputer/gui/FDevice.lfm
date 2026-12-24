@@ -21,23 +21,20 @@ object fmDevice: TfmDevice
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheet4
+    ActivePage = TabSheetDisplay
     Align = alClient
-    TabIndex = 4
+    TabIndex = 0
     TabOrder = 1
     OnEnter = pcComputerEnter
     object TabSheetDisplay: TTabSheet
-      Caption = 'Display'
-    end
-    object TabSheetOutput: TTabSheet
-      Caption = 'Output'
+      Caption = 'Terminal'
     end
     object TabSheetVideo: TTabSheet
       Caption = 'Video'
     end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object mOutput: TMemo
         Left = 0
@@ -55,7 +52,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet4: TTabSheet
       Caption = 'Tools'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object mTools: TMemo
         Left = 0
@@ -264,7 +261,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet3: TTabSheet
       Caption = 'Device'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object dgDevices: TDrawGrid
         Left = 0
@@ -355,7 +352,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet2: TTabSheet
       Caption = 'CPU'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object Panel1: TPanel
         Left = 957

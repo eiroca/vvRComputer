@@ -15,6 +15,7 @@
 unit TestDAI;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -26,7 +27,7 @@ type
   TTestDAI = class(TTestCase)
   private
     fDir: string;
-    procedure WriteFile(const fileName: string; size: integer; const first, last: byte);
+    procedure WriteFile(const fileName: string; size: integer; const First, last: byte);
     function NewMMU: TDAIMMU;
   protected
     procedure SetUp; override;
@@ -63,18 +64,18 @@ begin
   inherited;
 end;
 
-procedure TTestDAI.WriteFile(const fileName: string; size: integer; const first, last: byte);
+procedure TTestDAI.WriteFile(const fileName: string; size: integer; const First, last: byte);
 var
-  data: array of byte;
+  Data: array of byte;
   stream: TFileStream;
 begin
-  SetLength(data, size);
-  FillChar(data[0], size, 0);
-  data[0] := first;
-  data[size - 1] := last;
+  SetLength(Data, size);
+  FillChar(Data[0], size, 0);
+  Data[0] := First;
+  Data[size - 1] := last;
   stream := TFileStream.Create(IncludeTrailingPathDelimiter(fDir) + fileName, fmCreate);
   try
-    stream.WriteBuffer(data[0], size);
+    stream.WriteBuffer(Data[0], size);
   finally
     stream.Free;
   end;

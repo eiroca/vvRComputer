@@ -1,6 +1,7 @@
 unit uLCLUtils;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -35,8 +36,6 @@ function SystemMonospaceFont: string;
 implementation
 
 function IsFontAvailable(const FontName: string): boolean;
-var
-  i: integer;
 begin
   Result := False;
   if (Screen = nil) or (FontName = '') then begin

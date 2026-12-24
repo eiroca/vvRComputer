@@ -15,6 +15,7 @@
 unit uDeviceMMU;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -131,9 +132,9 @@ type
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   end;
 
-  { TMMUSimpleUnit }
+  { TSimpleMMUUnit }
 
-  TMMUSimpleUnit = class(TMMUUnit)
+  TSimpleMMUUnit = class(TMMUUnit)
   protected
     FMemory: TMemory64K;
   public
@@ -420,9 +421,9 @@ begin
   Result := 0;
 end;
 
-{ TMMUSimpleUnit }
+{ TSimpleMMUUnit }
 
-constructor TMMUSimpleUnit.Create;
+constructor TSimpleMMUUnit.Create;
 var
   i: integer;
 begin
@@ -433,18 +434,18 @@ begin
   end;
 end;
 
-destructor TMMUSimpleUnit.Destroy;
+destructor TSimpleMMUUnit.Destroy;
 begin
   FreeAndNil(FMemory);
   inherited Destroy;
 end;
 
-function TMMUSimpleUnit.readMemory(const address: AddressRange): byte;
+function TSimpleMMUUnit.readMemory(const address: AddressRange): byte;
 begin
   Result := FMemory.ReadMem(address and $FFFF);
 end;
 
-procedure TMMUSimpleUnit.writeMemory(const address: AddressRange; const v: byte);
+procedure TSimpleMMUUnit.writeMemory(const address: AddressRange; const v: byte);
 begin
   FMemory.WriteMem(address and $FFFF, v);
 end;
@@ -589,7 +590,7 @@ begin
   end;
 end;
 
-function TBankedMMUUnit.readMemory(const block: BlockRange; const offset: DataBlockRange): byte;
+function TBankedMMUUnit.readMemory(const block: BlockRange; const offset: DataBlockRange): byte; inline;
 var
   b: TBlock;
 begin
@@ -617,7 +618,7 @@ begin
   Result := readMemory(block, offset);
 end;
 
-procedure TBankedMMUUnit.writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte);
+procedure TBankedMMUUnit.writeMemory(const block: BlockRange; const offset: DataBlockRange; const v: byte); inline;
 var
   b: TBlock;
 begin

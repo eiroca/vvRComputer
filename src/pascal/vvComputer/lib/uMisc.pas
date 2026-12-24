@@ -16,6 +16,7 @@ unit uMisc;
 
 {$mode objfpc}
 {$H+}
+{$INLINE ON}
 
 interface
 
@@ -37,8 +38,12 @@ uses
 
 function Is8080Info(const info: RCPUInfo): boolean;
 begin
-  Result := (info.numRegs = 9) and (info.numFlags = 8) and (info.regsName[0] = 'A') and (info.regsName[1] = 'B') and (info.regsName[2] = 'C') and
-    (info.regsName[3] = 'D') and (info.regsName[4] = 'E') and (info.regsName[5] = 'H') and (info.regsName[6] = 'L') and (info.regsName[7] = 'PC') and (info.regsName[8] = 'SP');
+  Result := (info.numRegs = 9) and (info.numFlags = 8) and //-
+    (info.regsName[0] = 'A') and //-
+    (info.regsName[1] = 'B') and (info.regsName[2] = 'C') and //-
+    (info.regsName[3] = 'D') and (info.regsName[4] = 'E') and //-
+    (info.regsName[5] = 'H') and (info.regsName[6] = 'L') and //-
+    (info.regsName[7] = 'PC') and (info.regsName[8] = 'SP');
 end;
 
 function FormatCPURegValue(const info: RCPUInfo; const status: RCPUStatus; const index: integer): string;
@@ -73,8 +78,13 @@ var
   i: integer;
 begin
   if Is8080Info(info) then begin
-    Result := FormatCPURegValue(info, status, 0) + ' ' + FormatCPUPair('BC', status.regs[1], status.regs[2]) + ' ' + FormatCPUPair('DE', status.regs[3], status.regs[4]) +
-      ' ' + FormatCPUPair('HL', status.regs[5], status.regs[6]) + ' ' + FormatCPURegValue(info, status, 7) + ' ' + FormatCPURegValue(info, status, 8) + ' Flags: ' + FormatCPUFlags(info, status);
+    Result := FormatCPURegValue(info, status, 0) + ' ' + //-
+      FormatCPUPair('BC', status.regs[1], status.regs[2]) + ' ' + //-
+      FormatCPUPair('DE', status.regs[3], status.regs[4]) + ' ' + //-
+      FormatCPUPair('HL', status.regs[5], status.regs[6]) + ' ' + //-
+      FormatCPURegValue(info, status, 7) + ' ' + //-
+      FormatCPURegValue(info, status, 8) + ' ' + //-
+      'Flags: ' + FormatCPUFlags(info, status);
   end
   else begin
     Result := '';

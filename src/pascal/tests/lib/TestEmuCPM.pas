@@ -15,6 +15,7 @@
 unit TestEmuCPM;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 

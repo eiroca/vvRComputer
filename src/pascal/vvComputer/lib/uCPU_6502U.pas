@@ -15,6 +15,7 @@
 unit uCPU_6502U;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -44,6 +45,11 @@ begin
   Reset;
 end;
 
+procedure TCPU_6502U.Init6502Undoc();
+begin
+  {$include CPUTable_6502U.inc}
+end;
+
 function TCPU_6502U.ExecuteOpcode: POpcode;
 var
   opcode: iSize8;
@@ -55,7 +61,9 @@ end;
 
 function TCPU_6502U.Run(var addr: iSize16; steps: integer = -1): integer;
 var
+  {$ifdef USE_LCL}
   nextPump: QWord;
+  {$endif}
   opcode: iSize8;
   batch, remaining: integer;
   running: boolean;
@@ -63,11 +71,6 @@ begin
   {$include CPUClassRun_Header.inc}
   {$include CPUDispatch_6502U.inc}
   {$include CPUClassRun_Footer.inc}
-end;
-
-procedure TCPU_6502U.Init6502Undoc();
-begin
-  {$include CPUTable_6502U.inc}
 end;
 
 end.

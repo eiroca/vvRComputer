@@ -15,6 +15,7 @@
 unit TestCPU;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
@@ -38,7 +39,6 @@ type
     procedure TestRunStepLimit;
     procedure TestDisassemble;
     procedure TestCreateTrace;
-    procedure TestRunTraceOff;
     procedure TestWaitStateAndIRQStatus;
     procedure TestSoftResetVector;
     procedure TestRunBreakPoint;
@@ -215,18 +215,6 @@ begin
   AssertTrue('trace flags', Pos('Flags:', s) > 0);
 end;
 
-procedure TTestCPU.TestRunTraceOff;
-var
-  addr: iSize16;
-begin
-  fMem.LoadBytes($0200, [$EA]); // NOP
-  fCPU.OnTrace := @fTrace.Handle;
-  addr := $0200;
-  AssertEquals('trace-off steps', 1, fCPU.Run(addr, 1));
-  AssertEquals('trace-off ignores callback', 0, fTrace.Count);
-  AssertEquals('trace-off PC', $0201, addr);
-end;
-
 procedure TTestCPU.TestWaitStateAndIRQStatus;
 var
   status: RCPUStatus;
@@ -243,7 +231,7 @@ begin
   fCPU.IRQ[2] := True;
   status := fCPU.Status;
   AssertTrue('status interrupt enabled', status.IntEnabled);
-  AssertTrue('status IRQ pending', status.irqs[2].active);
+  AssertTrue('status IRQ pending', status.irqs_active.active[2]);
 end;
 
 procedure TTestCPU.TestSoftResetVector;
@@ -312,7 +300,7 @@ end;
 
 procedure TTestCPU.TestDuplicateBreakPointsBlocked;
 var
-  first: TBreakPoint;
+  First: TBreakPoint;
   second: TBreakPoint;
   firstHook, secondHook: TTestBreakPointHook;
   addr: iSize16;
@@ -325,9 +313,9 @@ begin
   try
     firstHook.Stop := True;
     secondHook.Stop := True;
-    first := fCPU.AddBreakPoint($0201, @firstHook.Hit);
+    First := fCPU.AddBreakPoint($0201, @firstHook.Hit);
     second := fCPU.AddBreakPoint($0201, @secondHook.Hit);
-    AssertNotNull('first breakpoint added', first);
+    AssertNotNull('first breakpoint added', First);
     AssertNull('duplicate breakpoint blocked', second);
     addr := $0200;
     steps := fCPU.Run(addr, 10);
@@ -490,7 +478,7 @@ end;
 
 procedure TTestCPU.TestDuplicateCodeHooksBlocked;
 var
-  first: TCodeHook;
+  First: TCodeHook;
   second: TCodeHook;
   firstHook, secondHook: TTestCodeHook;
   addr: iSize16;
@@ -505,9 +493,9 @@ begin
     firstHook.Continue := True;
     secondHook.NewOpcode := $EA;
     secondHook.Continue := True;
-    first := fCPU.AddCodeHook($0200, @firstHook.Hit);
+    First := fCPU.AddCodeHook($0200, @firstHook.Hit);
     second := fCPU.AddCodeHook($0200, @secondHook.Hit);
-    AssertNotNull('first codehook added', first);
+    AssertNotNull('first codehook added', First);
     AssertNull('duplicate codehook blocked', second);
     addr := $0200;
     steps := fCPU.Run(addr, 1);

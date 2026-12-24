@@ -15,6 +15,7 @@
 unit uEmuCPM;
 
 {$mode objfpc}{$H+}
+{$INLINE ON}
 
 interface
 

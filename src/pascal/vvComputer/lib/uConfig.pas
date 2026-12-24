@@ -15,6 +15,7 @@
 unit uConfig;
 
 {$mode objfpc}{$H+}
+{$INLINE ON}
 
 interface
 

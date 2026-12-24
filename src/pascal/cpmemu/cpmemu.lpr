@@ -16,8 +16,6 @@ program cpmemu;
 
 {$mode objfpc}{$H+}
 
-{$DEFINE NO_LCL}
-
 uses
   {$ifdef unix}
   cthreads,
@@ -26,6 +24,7 @@ uses
   SysUtils,
   uCPU,
   uCPU_8080,
+  uCPU_8085,
   uEmuCPM,
   uMisc,
   uDeviceMMU;
@@ -138,11 +137,12 @@ type
     Halt(exitCode);
   end;
 
-  procedure ParseCommandLine(out path: string; out verbosity: integer);
+  procedure ParseCommandLine(out path: string; out verbosity: integer; out cpuMode: boolean);
   var
     i: integer;
     arg: string;
   begin
+    cpuMode := False;
     path := '';
     verbosity := 0;
     for i := 1 to ParamCount do begin
@@ -155,11 +155,14 @@ type
       else if arg = '-vv' then begin
         verbosity := 2;
       end
+      else if arg = '-e' then begin
+        cpuMode := True;
+      end
       else if (Length(arg) > 0) and (arg[1] = '-') then begin
-        Fail('unknown option: ' + arg + LineEnding + 'usage: cpmemu [-v|-vv] [application.com|application.prg]', 2);
+        Fail('unknown option: ' + arg + LineEnding + 'usage: cpmemu [-v|-vv] [-e] [application.com|application.prg]', 2);
       end
       else if path <> '' then begin
-        Fail('usage: cpmemu [-v|-vv] [application.com|application.prg]', 2);
+        Fail('usage: cpmemu [-v|-vv] [-e] [application.com|application.prg]', 2);
       end
       else begin
         path := arg;
@@ -176,10 +179,16 @@ var
   path, ext: string;
   verbosity: integer;
   addr: integer;
+  cpuMode: boolean;
 begin
-  ParseCommandLine(path, verbosity);
+  ParseCommandLine(path, verbosity, cpuMode);
   mem := TMemory64K.Create;
-  cpu := TCPU_8080.Create;
+  if (cpuMode) then begin
+    cpu := TCPU_8085.Create;
+  end
+  else begin
+    cpu := TCPU_8080.Create;
+  end;
   toolkit := nil;
   logger := nil;
   try

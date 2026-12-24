@@ -15,6 +15,7 @@
 unit uSupport;
 
 {$mode ObjFPC}{$H+}
+{$INLINE ON}
 
 interface
 
