@@ -511,6 +511,7 @@ begin
   if assigned(OnHalt) then begin
     OnHalt;
   end;
+  Inc(FCycles, 1);
 end;
 
 procedure TCPU_6502.op_ADC_abs; inline;
@@ -520,6 +521,7 @@ var
 begin
   {$include data_abs.inc}
   int_ADC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ADC_abs_idY; inline;
@@ -529,6 +531,7 @@ var
 begin
   {$include data_absY.inc}
   int_ADC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ADC_abs_idX; inline;
@@ -538,6 +541,7 @@ var
 begin
   {$include data_absX.inc}
   int_ADC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ADC_dp; inline;
@@ -547,6 +551,7 @@ var
 begin
   {$include data_dp.inc}
   int_ADC(Data);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_ADC_dp_idX; inline;
@@ -556,6 +561,7 @@ var
 begin
   {$include data_dpX.inc}
   int_ADC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ADC_dp_idX_ind; inline;
@@ -565,6 +571,7 @@ var
 begin
   {$include data_(dpX).inc}
   int_ADC(Data);
+  Inc(FCycles, 6);
 end;
 
 
@@ -575,6 +582,7 @@ var
 begin
   {$include data_(dp)Y.inc}
   int_ADC(Data);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_ADC_imm; inline;
@@ -583,6 +591,7 @@ var
 begin
   {$include data_imm8.inc}
   int_ADC(Data);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_AND_abs; inline;
@@ -593,6 +602,7 @@ begin
   {$include data_abs.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_AND_abs_idY; inline;
@@ -603,6 +613,7 @@ begin
   {$include data_absY.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_AND_abs_idX; inline;
@@ -613,6 +624,7 @@ begin
   {$include data_absX.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_AND_dp; inline;
@@ -623,6 +635,7 @@ begin
   {$include data_dp.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_AND_dp_idX; inline;
@@ -633,6 +646,7 @@ begin
   {$include data_dpX.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_AND_dp_idX_ind; inline;
@@ -643,6 +657,7 @@ begin
   {$include data_(dpX).inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_AND_dp_ind_idY; inline;
@@ -653,6 +668,7 @@ begin
   {$include data_(dp)Y.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_AND_imm; inline;
@@ -662,6 +678,7 @@ begin
   {$include data_imm8.inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_ASL_A; inline;
@@ -671,6 +688,7 @@ begin
   t := A shl 1;
   A := (t and $FF);
   UpdateNZC(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_ASL_abs; inline;
@@ -683,6 +701,7 @@ begin
   t := Data shl 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_ASL_abs_idX; inline;
@@ -694,6 +713,7 @@ begin
   t := Data shl 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_ASL_dp; inline;
@@ -705,6 +725,7 @@ begin
   t := Data shl 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_ASL_dp_idX; inline;
@@ -716,6 +737,7 @@ begin
   t := Data shl 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZC(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_BIT_abs; inline;
@@ -727,6 +749,7 @@ begin
   {$include data_abs.inc}
   t := A and Data;
   UpdateNZV(Data, t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_BIT_dp; inline;
@@ -737,6 +760,7 @@ begin
   {$include data_dp.inc}
   t := A and Data;
   UpdateNZV(Data, t);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_BCC_rel8; inline;
@@ -747,7 +771,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if not F[Flag_C] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -759,7 +786,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if F[Flag_C] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -771,7 +801,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if F[Flag_Z] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -783,7 +816,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if not F[Flag_Z] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -795,7 +831,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if F[Flag_N] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -807,7 +846,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if not F[Flag_N] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -819,7 +861,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if not F[Flag_V] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -831,7 +876,10 @@ begin
   PC := (PC + 1) and $FFFF;
   if F[Flag_V] then begin
     PC := (PC + rel) and $FFFF;
-    Inc(FCycles, 1);
+    Inc(FCycles, 3);
+  end
+  else begin
+    Inc(FCycles, 2);
   end;
 end;
 
@@ -848,26 +896,31 @@ begin
   S := (S - 1) and $FF;
   F[Flag_I] := True;
   Pc := (ReadMemFast(IRQVector + 1) shl 8) + ReadMemFast(IRQVector);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_CLC; inline;
 begin
   F[Flag_C] := False;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CLD; inline;
 begin
   F[Flag_D] := False;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CLI; inline;
 begin
   F[Flag_I] := False;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CLV; inline;
 begin
   F[Flag_V] := False;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CMP_abs; inline;
@@ -879,6 +932,7 @@ begin
   {$include data_abs.inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_CMP_abs_idY; inline;
@@ -889,6 +943,7 @@ begin
   {$include data_absY.inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_CMP_abs_idX; inline;
@@ -899,6 +954,7 @@ begin
   {$include data_absX.inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_CMP_dp; inline;
@@ -909,6 +965,7 @@ begin
   {$include data_dp.inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_CMP_dp_idX; inline;
@@ -918,6 +975,7 @@ var
 begin
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_CMP_dp_idX_ind; inline;
@@ -928,6 +986,7 @@ begin
   {$include data_(dpX).inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_CMP_dp_ind_idY; inline;
@@ -938,6 +997,7 @@ begin
   {$include data_(dp)Y.inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_CMP_imm; inline;
@@ -947,6 +1007,7 @@ begin
   {$include data_imm8.inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CPX_abs; inline;
@@ -958,6 +1019,7 @@ begin
   {$include data_abs.inc}
   t := X - Data;
   UpdateNZC(t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_CPX_dp; inline;
@@ -968,6 +1030,7 @@ begin
   {$include data_dp.inc}
   t := X - Data;
   UpdateNZC(t);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_CPX_imm; inline;
@@ -977,6 +1040,7 @@ begin
   {$include data_imm8.inc}
   t := X - Data;
   UpdateNZC(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CPY_abs; inline;
@@ -987,6 +1051,7 @@ begin
   {$include data_abs.inc}
   t := Y - Data;
   UpdateNZC(t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_CPY_dp; inline;
@@ -997,6 +1062,7 @@ begin
   {$include data_dp.inc}
   t := Y - Data;
   UpdateNZC(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_CPY_imm; inline;
@@ -1006,6 +1072,7 @@ begin
   {$include data_imm8.inc}
   t := Y - Data;
   UpdateNZC(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_DEC_abs; inline;
@@ -1017,6 +1084,7 @@ begin
   t := Data - 1;
   WriteMemFast(addr, Data and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_DEC_abs_idX; inline;
@@ -1028,6 +1096,7 @@ begin
   t := Data - 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_DEC_dp; inline;
@@ -1039,6 +1108,7 @@ begin
   t := Data - 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_DEC_dp_idX; inline;
@@ -1050,6 +1120,7 @@ begin
   t := Data - 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_DEX; inline;
@@ -1059,6 +1130,7 @@ begin
   t := X - 1;
   X := (t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_DEY; inline;
@@ -1068,6 +1140,7 @@ begin
   t := Y - 1;
   Y := (t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_EOR_abs; inline;
@@ -1078,6 +1151,7 @@ begin
   {$include data_abs.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_EOR_abs_idY; inline;
@@ -1088,6 +1162,7 @@ begin
   {$include data_absY.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_EOR_abs_idX; inline;
@@ -1098,6 +1173,7 @@ begin
   {$include data_absX.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_EOR_dp; inline;
@@ -1108,6 +1184,7 @@ begin
   {$include data_dp.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_EOR_dp_idX; inline;
@@ -1118,6 +1195,7 @@ begin
   {$include data_dpX.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_EOR_dp_idX_ind; inline;
@@ -1128,6 +1206,7 @@ begin
   {$include data_(dpX).inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_EOR_dp_ind_idY; inline;
@@ -1138,6 +1217,7 @@ begin
   {$include data_(dp)Y.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_EOR_imm; inline;
@@ -1147,6 +1227,7 @@ begin
   {$include data_imm8.inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_INC_abs; inline;
@@ -1158,6 +1239,7 @@ begin
   t := Data + 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_INC_abs_idX; inline;
@@ -1169,6 +1251,7 @@ begin
   t := Data + 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_INC_dp; inline;
@@ -1180,6 +1263,7 @@ begin
   t := Data + 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_INC_dp_idX; inline;
@@ -1191,6 +1275,7 @@ begin
   t := Data + 1;
   WriteMemFast(addr, t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_INX; inline;
@@ -1200,6 +1285,7 @@ begin
   t := X + 1;
   X := (t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_INY; inline;
@@ -1209,6 +1295,7 @@ begin
   t := Y + 1;
   Y := (t and $FF);
   UpdateNZ(t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_JMP_abs; inline;
@@ -1216,6 +1303,7 @@ var
   addr: iSize16;
 begin
   {$include PC_imm16.inc}
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_JMP_abs_ind_w; inline;
@@ -1224,6 +1312,7 @@ var
 begin
   {$include addr_(abs)_W.inc}
   PC := addr;
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_JSR_abs; inline;
@@ -1237,6 +1326,7 @@ begin
   WriteMemFast(SP_Base + S, (PC and $FF) and $FF);
   S := (S - 1) and $FF;
   PC := addr;
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_LDA_abs; inline;
@@ -1247,6 +1337,7 @@ begin
   {$include data_abs.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDA_abs_idY; inline;
@@ -1257,6 +1348,7 @@ begin
   {$include data_absY.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDA_abs_idX; inline;
@@ -1267,6 +1359,7 @@ begin
   {$include data_absX.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDA_dp; inline;
@@ -1277,6 +1370,7 @@ begin
   {$include data_dp.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_LDA_dp_idX; inline;
@@ -1287,6 +1381,7 @@ begin
   {$include data_dpX.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDA_dp_idX_ind; inline;
@@ -1297,6 +1392,7 @@ begin
   {$include data_(dpX).inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_LDA_dp_ind_idY; inline;
@@ -1307,6 +1403,7 @@ begin
   {$include data_(dp)Y.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_LDA_imm; inline;
@@ -1316,6 +1413,7 @@ begin
   {$include data_imm8.inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_LDX_abs; inline;
@@ -1326,6 +1424,7 @@ begin
   {$include data_abs.inc}
   X := Data;
   UpdateNZ(X);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDX_abs_idY; inline;
@@ -1336,6 +1435,7 @@ begin
   {$include data_absY.inc}
   X := Data;
   UpdateNZ(X);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDX_dp; inline;
@@ -1349,6 +1449,7 @@ begin
   addr := DP_Base + addr;
   X := Data;
   UpdateNZ(X);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_LDX_dp_idY; inline;
@@ -1359,6 +1460,7 @@ begin
   {$include data_dpY.inc}
   X := Data;
   UpdateNZ(X);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDX_imm; inline;
@@ -1368,6 +1470,7 @@ begin
   {$include data_imm8.inc}
   X := Data;
   UpdateNZ(X);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_LDY_abs; inline;
@@ -1378,6 +1481,7 @@ begin
   {$include data_abs.inc}
   Y := Data;
   UpdateNZ(Y);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDY_abs_idX; inline;
@@ -1388,6 +1492,7 @@ begin
   {$include data_absX.inc}
   Y := Data;
   UpdateNZ(Y);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDY_dp; inline;
@@ -1398,6 +1503,7 @@ begin
   {$include data_dp.inc}
   Y := Data;
   UpdateNZ(Y);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_LDY_dp_idX; inline;
@@ -1408,6 +1514,7 @@ begin
   {$include data_dpX.inc}
   Y := Data;
   UpdateNZ(Y);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_LDY_imm; inline;
@@ -1417,6 +1524,7 @@ begin
   {$include data_imm8.inc}
   Y := Data;
   UpdateNZ(Y);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_LSR_abs; inline;
@@ -1427,6 +1535,7 @@ begin
   {$include data_abs.inc}
   t := int_LSR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_LSR_abs_idX; inline;
@@ -1437,6 +1546,7 @@ begin
   {$include data_absX.inc}
   t := int_LSR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_LSR_dp; inline;
@@ -1447,15 +1557,18 @@ begin
   {$include data_dp.inc}
   t := int_LSR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_LSR; inline;
 begin
   A := int_LSR(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_NOP; inline;
 begin
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_NOP_imm; inline;
@@ -1463,6 +1576,7 @@ var
   Data: iSize8;
 begin
   {$include data_imm8.inc}
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_ORA_abs; inline;
@@ -1473,6 +1587,7 @@ begin
   {$include data_abs.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ORA_abs_idY; inline;
@@ -1483,6 +1598,7 @@ begin
   {$include data_absY.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ORA_abs_idX; inline;
@@ -1493,6 +1609,7 @@ begin
   {$include data_absX.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ORA_dp; inline;
@@ -1503,6 +1620,7 @@ begin
   {$include data_dp.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_ORA_dp_idX; inline;
@@ -1513,6 +1631,7 @@ begin
   {$include data_dpX.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ORA_dp_idX_ind; inline;
@@ -1523,6 +1642,7 @@ begin
   {$include data_(dpX).inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_ORA_dp_ind_idY; inline;
@@ -1533,6 +1653,7 @@ begin
   {$include data_(dp)Y.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_ORA_imm; inline;
@@ -1542,18 +1663,21 @@ begin
   {$include data_imm8.inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_PHA; inline;
 begin
   WriteMemFast(SP_Base + S, A and $FF);
   S := (S - 1) and $FF;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_PHP; inline;
 begin
   WriteMemFast(SP_Base + S, FlagsToByte() and $FF);
   S := (S - 1) and $FF;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_PLA; inline;
@@ -1561,6 +1685,7 @@ begin
   S := (S + 1) and $FF;
   A := ReadMemFast(SP_Base + S);
   UpdateNZ(A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_PLP; inline;
@@ -1568,6 +1693,7 @@ begin
   S := (S + 1) and $FF;
   FlagsFromByte(ReadMemFast(SP_Base + S));
   F[Flag_U] := True;
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_ROL_abs; inline;
@@ -1578,6 +1704,7 @@ begin
   {$include data_abs.inc}
   t := int_ROL(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_ROL_abs_idX; inline;
@@ -1588,6 +1715,7 @@ begin
   {$include data_absX.inc}
   t := int_ROL(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_ROL_dp; inline;
@@ -1598,6 +1726,7 @@ begin
   {$include data_dp.inc}
   t := int_ROL(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_ROL_dp_idX; inline;
@@ -1608,11 +1737,13 @@ begin
   {$include data_dpX.inc}
   t := int_ROL(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_ROL_A; inline;
 begin
   A := int_ROL(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_ROR_abs; inline;
@@ -1623,6 +1754,7 @@ begin
   {$include data_abs.inc}
   t := int_ROR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_ROR_abs_idX; inline;
@@ -1633,6 +1765,7 @@ begin
   {$include data_absY.inc}
   t := int_ROR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_6502.op_ROR_dp; inline;
@@ -1643,6 +1776,7 @@ begin
   {$include data_dp.inc}
   t := int_ROR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_ROR_dp_idX; inline;
@@ -1653,11 +1787,13 @@ begin
   {$include data_dpX.inc}
   t := int_ROR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_ROR_A; inline;
 begin
   A := int_ROR(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_RTI; inline;
@@ -1668,6 +1804,7 @@ begin
   PC := ReadMemFast(SP_Base + S);
   S := (S + 1) and $FF;
   PC := PC + ReadMemFast(SP_Base + S) shl 8;
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_RTS; inline;
@@ -1677,6 +1814,7 @@ begin
   S := (S + 1) and $FF;
   PC := PC + ReadMemFast(SP_Base + S) shl 8;
   PC := (PC + 1) and $FFFF;
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_SBC_abs; inline;
@@ -1686,6 +1824,7 @@ var
 begin
   {$include data_abs.inc}
   int_SBC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_SBC_abs_idY; inline;
@@ -1695,6 +1834,7 @@ var
 begin
   {$include data_absY.inc}
   int_SBC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_SBC_abs_idX; inline;
@@ -1704,6 +1844,7 @@ var
 begin
   {$include data_absX.inc}
   int_SBC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_SBC_dp; inline;
@@ -1713,6 +1854,7 @@ var
 begin
   {$include data_dp.inc}
   int_SBC(Data);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_SBC_dp_idX; inline;
@@ -1722,6 +1864,7 @@ var
 begin
   {$include data_dpX.inc}
   int_SBC(Data);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_SBC_dp_idX_ind; inline;
@@ -1731,6 +1874,7 @@ var
 begin
   {$include data_(dpX).inc}
   int_SBC(Data);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_SBC_dp_ind_idY; inline;
@@ -1740,6 +1884,7 @@ var
 begin
   {$include data_(dp)Y.inc}
   int_SBC(Data);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_SBC_imm; inline;
@@ -1748,21 +1893,25 @@ var
 begin
   {$include data_imm8.inc}
   int_SBC(Data);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_SEC; inline;
 begin
   F[Flag_C] := True;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_SED; inline;
 begin
   F[Flag_D] := True;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_SEI; inline;
 begin
   F[Flag_I] := True;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_STA_abs; inline;
@@ -1771,6 +1920,7 @@ var
 begin
   {$include addr_abs.inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_STA_abs_idY; inline;
@@ -1779,6 +1929,7 @@ var
 begin
   {$include addr_absY.inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_STA_abs_idX; inline;
@@ -1787,6 +1938,7 @@ var
 begin
   {$include addr_absX.inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_6502.op_STA_dp; inline;
@@ -1795,6 +1947,7 @@ var
 begin
   {$include addr_dp.inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_STA_dp_idX; inline;
@@ -1803,6 +1956,7 @@ var
 begin
   {$include addr_dpX.inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_STA_dp_idX_ind; inline;
@@ -1811,6 +1965,7 @@ var
 begin
   {$include addr_(dpX).inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_STA_dp_ind_idY; inline;
@@ -1819,6 +1974,7 @@ var
 begin
   {$include addr_(dp)Y.inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_6502.op_STX_abs; inline;
@@ -1827,6 +1983,7 @@ var
 begin
   {$include addr_abs.inc}
   WriteMemFast(addr, X);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_STX_dp; inline;
@@ -1835,6 +1992,7 @@ var
 begin
   {$include addr_dp.inc}
   WriteMemFast(addr, X);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_STX_dp_idY; inline;
@@ -1843,6 +2001,7 @@ var
 begin
   {$include addr_dpY.inc}
   WriteMemFast(addr, X);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_STY_abs; inline;
@@ -1851,6 +2010,7 @@ var
 begin
   {$include addr_abs.inc}
   WriteMemFast(addr, Y);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_STY_dp; inline;
@@ -1859,6 +2019,7 @@ var
 begin
   {$include addr_dp.inc}
   WriteMemFast(addr, Y);
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_6502.op_STY_dp_idX; inline;
@@ -1867,41 +2028,48 @@ var
 begin
   {$include addr_dpX.inc}
   WriteMemFast(addr, Y);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_6502.op_TAX; inline;
 begin
   X := A;
   UpdateNZ(X);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_TAY; inline;
 begin
   Y := A;
   UpdateNZ(Y);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_TSX; inline;
 begin
   X := S;
   UpdateNZ(X);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_TXA; inline;
 begin
   A := X;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_TXS; inline;
 begin
   S := X;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_6502.op_TYA; inline;
 begin
   A := Y;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 function TCPU_6502.ExecuteOpcode: POpcode;

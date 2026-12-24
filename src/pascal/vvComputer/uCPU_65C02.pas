@@ -126,11 +126,13 @@ end;
 procedure TCPU_65C02.op_STP; inline;
 begin
   state := stop;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_65C02.op_WAI; inline;
 begin
   state := wait;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_65C02.op_ADC_dp_ind; inline;
@@ -140,6 +142,7 @@ var
 begin
   {$include data_(dp).inc}
   int_ADC(Data);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_AND_dp_ind; inline;
@@ -150,6 +153,7 @@ begin
   {$include data_(dp).inc}
   A := A and Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_BIT_abs_idX; inline;
@@ -160,6 +164,7 @@ begin
   {$include data_absY.inc}
   t := A and Data;
   UpdateNZV(Data, t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_65C02.op_BIT_dp_idX; inline;
@@ -170,6 +175,7 @@ begin
   {$include data_dpX.inc}
   t := A and Data;
   UpdateNZV(Data, t);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_65C02.op_BIT_imm; inline;
@@ -180,6 +186,7 @@ begin
   PC := (PC + 1) and $FFFF;
   t := A and v;
   F[Flag_Z] := (t and $FF) = 0;
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02.op_BRA_rel8; inline;
@@ -189,6 +196,7 @@ begin
   rel := int8(ReadMemFast(PC));
   PC := (PC + 1) and $FFFF;
   PC := (PC + rel) and $FFFF;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_65C02.op_CMP_dp_ind; inline;
@@ -199,12 +207,14 @@ begin
   {$include data_(dp).inc}
   t := A - Data;
   UpdateNZC(t);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_DEC_A; inline;
 begin
   A := (A - 1) and $FF;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02.op_EOR_dp_ind; inline;
@@ -215,12 +225,14 @@ begin
   {$include data_(dp).inc}
   A := A xor Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_INC_A; inline;
 begin
   A := (A + 1) and $FF;
   UpdateNZ(A);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02.op_JMP_abs_ind_c; inline;
@@ -229,6 +241,7 @@ var
 begin
   {$include addr_(abs)_C.inc}
   PC := addr;
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_JMP_abs_idX_ind; inline;
@@ -237,6 +250,7 @@ var
 begin
   {$include addr_(absX).inc}
   PC := addr;
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_65C02.op_JSR_abs_idX_ind; inline;
@@ -260,6 +274,7 @@ begin
   {$include data_(dp).inc}
   A := Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_ORA_dp_ind; inline;
@@ -270,6 +285,7 @@ begin
   {$include data_(dp).inc}
   A := A or Data;
   UpdateNZ(A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_SBC_dp_ind; inline;
@@ -279,6 +295,7 @@ var
 begin
   {$include data_(dp).inc}
   int_SBC(Data);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_STA_dp_ind; inline;
@@ -287,6 +304,7 @@ var
 begin
   {$include addr_(dp).inc}
   WriteMemFast(addr, A);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_STZ_abs; inline;
@@ -295,6 +313,7 @@ var
 begin
   {$include addr_abs.inc}
   WriteMemFast(addr, Z);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_65C02.op_STZ_abs_idX; inline;
@@ -303,6 +322,7 @@ var
 begin
   {$include addr_absX.inc}
   WriteMemFast(addr, Z);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_STZ_dp; inline;
@@ -311,6 +331,7 @@ var
 begin
   {$include addr_dp.inc}
   WriteMemFast(addr, Z);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_65C02.op_STZ_dp_idX; inline;
@@ -319,6 +340,7 @@ var
 begin
   {$include addr_dpX.inc}
   WriteMemFast(addr, Z);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_65C02.op_TRB_abs; inline;
@@ -330,6 +352,7 @@ begin
   F[Flag_Z] := (Data and A) = 0;
   Data := Data and (not A);
   WriteMemFast(addr, Data);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_65C02.op_TRB_dp; inline;
@@ -341,6 +364,7 @@ begin
   F[Flag_Z] := (Data and A) = 0;
   Data := Data and (not A);
   WriteMemFast(addr, Data);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_TSB_abs; inline;
@@ -352,6 +376,7 @@ begin
   F[Flag_Z] := (Data and A) = 0;
   Data := Data or A;
   WriteMemFast(addr, Data);
+  Inc(FCycles, 6);
 end;
 
 procedure TCPU_65C02.op_TSB_dp; inline;
@@ -363,6 +388,7 @@ begin
   F[Flag_Z] := (Data and A) = 0;
   Data := Data or A;
   WriteMemFast(addr, Data);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02.op_LSR_dp_idX; inline;
@@ -373,18 +399,21 @@ begin
   {$include data_dpX.inc}
   t := int_LSR(Data);
   WriteMemFast(addr, t);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02.op_PHX; inline;
 begin
   WriteMemFast(SP_Base + S, X and $FF);
   S := (S - 1) and $FF;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_65C02.op_PHY; inline;
 begin
   WriteMemFast(SP_Base + S, Y and $FF);
   S := (S - 1) and $FF;
+  Inc(FCycles, 3);
 end;
 
 procedure TCPU_65C02.op_PLX; inline;
@@ -392,6 +421,7 @@ begin
   S := (S + 1) and $FF;
   X := ReadMemFast(SP_Base + S);
   UpdateNZ(X);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_65C02.op_PLY; inline;
@@ -399,6 +429,7 @@ begin
   S := (S + 1) and $FF;
   Y := ReadMemFast(SP_Base + S);
   UpdateNZ(Y);
+  Inc(FCycles, 4);
 end;
 
 function TCPU_65C02.ExecuteOpcode: POpcode;

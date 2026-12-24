@@ -16,7 +16,9 @@
 
 The generated CPUDispatch_*.inc files contain a Pascal `case opcode of`
 dispatching directly to the CPU op_* methods, avoiding the indirect
-OpcodeCall callback on the hot execution path.
+OpcodeCall callback on the hot execution path. Cycle accounting is done
+by each op_* method itself; the tables still define the base cycles and
+must assign a single cycle value to each method.
 """
 
 from pathlib import Path
@@ -92,12 +94,19 @@ def effective_map(tables, default=None):
     if len(result) != 256:
         missing = sorted(set(range(256)) - set(result))
         raise ValueError(f"incomplete opcode map, missing: {missing}")
+    method_cycles = {}
+    for opcode, (method, cycle) in result.items():
+        previous = method_cycles.setdefault(method, cycle)
+        if previous != cycle:
+            raise ValueError(
+                f"method {method} has conflicting cycles {previous} and {cycle} "
+                f"at opcode ${opcode:02X}"
+            )
     return result
 
 
-def emit_case_body(out, method, cycle, indent="        "):
+def emit_case_body(out, method, indent="        "):
     out.append(f"{indent}{method};")
-    out.append(f"{indent}Inc(FCycles, {cycle});")
 
 
 def write_include(name, base_line, entries, default=None):
@@ -117,17 +126,17 @@ def write_include(name, base_line, entries, default=None):
         if isinstance(value, dict):
             out.append(label)
             out.append("      if FAllowIllegal then begin")
-            emit_case_body(out, *value["true"], indent="        ")
+            emit_case_body(out, value["true"][0], indent="        ")
             out.append("      end")
             out.append("      else begin")
-            emit_case_body(out, *value["false"], indent="        ")
+            emit_case_body(out, value["false"][0], indent="        ")
             out.append("      end;")
             out.append("    end;")
         else:
-            out.append(f"{label} {value[0]}; Inc(FCycles, {value[1]}); end;")
+            out.append(f"{label} {value[0]}; end;")
     if default is not None:
         out.append("    else begin")
-        emit_case_body(out, *default, indent="      ")
+        emit_case_body(out, default[0], indent="      ")
         out.append("    end;")
     out.append("  end;")
     path.write_text("\n".join(out) + "\n")

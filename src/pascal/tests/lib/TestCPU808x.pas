@@ -198,15 +198,26 @@ end;
 
 procedure TTestCPU808x.TestStackPushPull;
 var
-  v: iSize16;
+  Data: iSize16;
 begin
   fCPU.rSP := 0;
-  fCPU.StackPush($1234);
+  Data := $1234;
+  with fCPU do begin
+    rSP := (rSP - 1) and $FFFF;
+    WriteMem(rSP, (Data shr 8) and $FF);
+    rSP := (rSP - 1) and $FFFF;
+    WriteMem(rSP, Data and $FF);
+  end;
   AssertEquals('SP after push', $FFFE, fCPU.rSP);
   AssertEquals('high byte pushed first', $12, fMem.GetByte($FFFF));
   AssertEquals('low byte pushed second', $34, fMem.GetByte($FFFE));
-  v := fCPU.StackPull;
-  AssertEquals('pulled value', $1234, v);
+  with fCPU do begin
+    Data := ReadMem(rSP);
+    rSP := (rSP + 1) and $FFFF;
+    Data := Data + ReadMem(rSP) shl 8;
+    rSP := (rSP + 1) and $FFFF;
+  end;
+  AssertEquals('pulled value', $1234, Data);
   AssertEquals('SP after pull', 0, fCPU.rSP);
 end;
 

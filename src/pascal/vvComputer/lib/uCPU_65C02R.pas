@@ -148,161 +148,193 @@ end;
 procedure TCPU_65C02R.op_BBR0_dp_rel8; inline;
 begin
   int_BBR($01);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR1_dp_rel8; inline;
 begin
   int_BBR($02);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR2_dp_rel8; inline;
 begin
   int_BBR($04);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR3_dp_rel8; inline;
 begin
   int_BBR($08);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR4_dp_rel8; inline;
 begin
   int_BBR($10);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR5_dp_rel8; inline;
 begin
   int_BBR($20);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR6_dp_rel8; inline;
 begin
   int_BBR($40);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBR7_dp_rel8; inline;
 begin
   int_BBR($80);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS0_dp_rel8; inline;
 begin
   int_BBS($01);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS1_dp_rel8; inline;
 begin
   int_BBS($02);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS2_dp_rel8; inline;
 begin
   int_BBS($04);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS3_dp_rel8; inline;
 begin
   int_BBS($08);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS4_dp_rel8; inline;
 begin
   int_BBS($10);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS5_dp_rel8; inline;
 begin
   int_BBS($20);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS6_dp_rel8; inline;
 begin
   int_BBS($40);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_BBS7_dp_rel8; inline;
 begin
   int_BBS($80);
+  Inc(FCycles, 2);
 end;
 
 procedure TCPU_65C02R.op_RMB0_dp; inline;
 begin
   int_RMB(%00000001);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB1_dp; inline;
 begin
   int_RMB(%00000010);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB2_dp; inline;
 begin
   int_RMB(%00000100);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB3_dp; inline;
 begin
   int_RMB(%00001000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB4_dp; inline;
 begin
   int_RMB(%00010000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB5_dp; inline;
 begin
   int_RMB(%00100000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB6_dp; inline;
 begin
   int_RMB(%01000000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_RMB7_dp; inline;
 begin
   int_RMB(%10000000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB0_dp; inline;
 begin
   int_SMB(%00000001);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB1_dp; inline;
 begin
   int_SMB(%00000010);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB2_dp; inline;
 begin
   int_SMB(%00000100);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB3_dp; inline;
 begin
   int_SMB(%00001000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB4_dp; inline;
 begin
   int_SMB(%00010000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB5_dp; inline;
 begin
   int_SMB(%00100000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB6_dp; inline;
 begin
   int_SMB(%01000000);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_65C02R.op_SMB7_dp; inline;
 begin
   int_SMB(%10000000);
+  Inc(FCycles, 5);
 end;
 
 function TCPU_65C02R.ExecuteOpcode: POpcode;

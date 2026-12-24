@@ -1019,7 +1019,6 @@ begin
   Result := @OpCodes[opcode];
   Result^.code();
   Inc(FOpers);
-  Inc(FCycles, Result^.cycle);
 end;
 
 function TCPU.Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer;

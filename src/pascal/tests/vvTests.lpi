@@ -78,8 +78,8 @@
       <Filename Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/$NameOnly($(ProjFile))"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir)"/>
-      <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/toolkit;.;lib"/>
+      <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir);../vvComputer/lib/macro"/>
+      <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/macro;../vvComputer/toolkit;.;lib"/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>
