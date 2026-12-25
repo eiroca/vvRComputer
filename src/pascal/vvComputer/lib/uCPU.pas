@@ -262,6 +262,8 @@ type
 
   HaltCall = procedure() of object;
   TraceCall = procedure(const trace: RCPUStatus) of object;
+  IRQCall = procedure(const irq: integer) of object;
+  CycleCall = procedure(const cycles: int64) of object;
 
   BreakPointHook = function(): boolean of object;
   CodeHookCall = function(var opcode: iSize8): boolean of object;
@@ -294,6 +296,10 @@ type
     FCodeHooks: array of TCodeHook;
     FCodeHookBits: array of byte;
     FHasCodeHooks: boolean;
+    FOnIRQ: IRQCall;
+    FOnCycle: CycleCall;
+    FCycleInterval: int64;
+    FNextCycleCall: int64;
   protected
     // Emulator data
     OpCodes: array of ROpcode;
@@ -329,6 +335,7 @@ type
     function HasCodeHooks: boolean; inline;
     function HasCodeHookAt(const addr: AddrType): boolean; inline;
     procedure PumpMessages(const stepCount: integer; var nextPump: QWord); inline;
+    procedure CheckCycleCallback(); inline;
   protected // Abstract
     procedure UpdateCPUInfo; virtual; abstract;
     procedure UpdateCPUStatus(fillExtra: boolean = True); virtual; abstract;
@@ -339,6 +346,7 @@ type
     function GetCPUStatus: RCPUStatus;
   public // events
     property OnHalt: HaltCall read FHaltEvent write FHaltEvent;
+    property OnIRQ: IRQCall read FOnIRQ write FOnIRQ;
   public // properties
     property State: ECPUState read FState write FState;
     property IRQAllowed: boolean read FIRQAllowed write FIRQAllowed;
@@ -349,6 +357,7 @@ type
     property rF[i: integer]: boolean read GetFlag write WriteFlag;
     property rPC: AddrType read PC write PC;
   public // Commands
+    procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall);
     procedure Reset(); virtual;
     procedure SoftReset(); virtual;
     function Run(var addr: AddrType; steps: integer = -1): integer; virtual;
@@ -637,6 +646,10 @@ begin
   FCodeHooks := nil;
   FCodeHookBits := nil;
   FHasCodeHooks := False;
+  FOnIRQ := nil;
+  FOnCycle := nil;
+  FCycleInterval := 0;
+  FNextCycleCall := 0;
   UpdateCPUInfo();
   with FInfo do begin
     setLength(FStatus.regs, FInfo.numRegs);
@@ -670,6 +683,31 @@ begin
     nextPump := GetTickCount64 + 20;
   end;
   {$endif}
+end;
+
+procedure TCPU.SetCycleCallback(const aInterval: int64; const aCall: CycleCall);
+begin
+  FOnCycle := aCall;
+  FCycleInterval := aInterval;
+  if (FOnCycle <> nil) and (FCycleInterval > 0) then begin
+    FNextCycleCall := FCycles + FCycleInterval;
+  end
+  else begin
+    FNextCycleCall := 0;
+  end;
+end;
+
+procedure TCPU.CheckCycleCallback(); inline;
+begin
+  if (FOnCycle <> nil) and (FCycleInterval > 0) then begin
+    if (FNextCycleCall > FCycles + FCycleInterval) then begin
+      FNextCycleCall := FCycles + FCycleInterval;
+    end;
+    if (FCycles >= FNextCycleCall) then begin
+      FOnCycle(FCycles);
+      FNextCycleCall := FCycles + FCycleInterval;
+    end;
+  end;
 end;
 
 function TCPU.FindBreakPoint(const addr: AddrType): TBreakPoint; inline;
@@ -844,7 +882,10 @@ begin
     for i := 0 to numIRQs - 1 do begin
       if FActiveIRQs.active[i] then begin
         DoIRQ(i);
-        exit;
+        if Assigned(FOnIRQ) then begin
+          FOnIRQ(i);
+        end;
+        Exit;
       end;
     end;
   end;
@@ -892,6 +933,7 @@ begin
           break;
         end;
       end;
+      CheckCycleCallback();
       Dec(batch);
     until (state = stop) or (batch = 0);
     {$ifdef USE_LCL}
@@ -967,6 +1009,7 @@ begin
           traceCall(FStatus);
         end;
       end;
+      CheckCycleCallback();
       Dec(batch);
     until (state = stop) or (batch = 0);
     {$ifdef USE_LCL}

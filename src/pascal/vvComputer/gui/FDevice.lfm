@@ -33,6 +33,85 @@ object fmDevice: TfmDevice
     object TabSheetVideo: TTabSheet
       Caption = 'Video'
     end
+    object TabSheetSerial: TTabSheet
+      Caption = 'Serial'
+      ClientHeight = 492
+      ClientWidth = 1057
+      object pnSerialTop: TPanel
+        Left = 0
+        Height = 48
+        Top = 0
+        Width = 1057
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 48
+        ClientWidth = 1057
+        TabOrder = 0
+        object lSerialSend: TLabel
+          Left = 8
+          Height = 19
+          Top = 14
+          Width = 42
+          Caption = 'Send:'
+          ParentColor = False
+        end
+        object iSerialSend: TEdit
+          Left = 56
+          Height = 36
+          Top = 8
+          Width = 600
+          TabOrder = 0
+          Text = ''
+        end
+        object btSerialSend: TButton
+          Left = 664
+          Height = 35
+          Top = 8
+          Width = 73
+          AutoSize = True
+          Caption = 'Send'
+          TabOrder = 1
+          OnClick = btSerialSendClick
+        end
+        object cbSerialNewLine: TCheckBox
+          Left = 744
+          Height = 23
+          Top = 14
+          Width = 90
+          Caption = 'Add CRLF'
+          Checked = True
+          TabOrder = 2
+        end
+        object btSerialClear: TButton
+          Left = 844
+          Height = 35
+          Top = 8
+          Width = 73
+          AutoSize = True
+          Caption = 'Clear'
+          TabOrder = 3
+          OnClick = btSerialClearClick
+        end
+      end
+      object mSerial: TMemo
+        Left = 0
+        Height = 444
+        Top = 48
+        Width = 1057
+        Align = alClient
+        Font.CharSet = ANSI_CHARSET
+        Font.Color = clBlack
+        Font.Height = -11
+        Font.Name = 'Courier New'
+        Font.Pitch = fpFixed
+        Font.Quality = fqDraft
+        ParentFont = False
+        ReadOnly = True
+        ScrollBars = ssAutoBoth
+        TabOrder = 1
+        WordWrap = False
+      end
+    end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
       ClientHeight = 492

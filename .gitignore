@@ -14,3 +14,11 @@ PROMPT.txt
 /src/pascal/vvComputer/vvComputer
 /src/pascal/vvComputer/vvComputer
 /src/pascal/vvComputer/lib_alt
+/reference
+HANDOFF.md
+src/pascal/vvComputer/config/DAI/dai.bin
+src/pascal/vvComputer/config/DAI/dai00.bin
+src/pascal/vvComputer/config/DAI/dai01.bin
+src/pascal/vvComputer/config/DAI/dai02.bin
+src/pascal/vvComputer/config/DAI/dai03.bin
+src/pascal/vvComputer/crt.out

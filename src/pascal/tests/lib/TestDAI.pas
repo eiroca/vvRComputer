@@ -20,8 +20,9 @@ unit TestDAI;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry,
-  uCPU, uCPU_8080, uDevice, uDeviceMMU, uDeviceCPU, uDAI;
+  Classes, SysUtils, fpcunit, testregistry, LCLType,
+  uCPU, uCPU_8080, uDevice, uDeviceMMU, uDeviceCPU, uDAI,
+  uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo;
 
 type
   TDAITestMemory = array of byte;
@@ -29,9 +30,18 @@ type
   TTestDAI = class(TTestCase)
   private
     fDir: string;
+    FSerialOut: string;
+    procedure SerialOut(const aValue: byte);
     procedure WriteFile(const fileName: string; size: integer; const First, last: byte);
     function NewMMU: TDAIMMU;
     function NewMemory: TDAITestMemory;
+    procedure DCEWByte(const aIO: TDAIDCE; const aValue: byte);
+    function DCERByte(const aIO: TDAIDCE): byte;
+    procedure DCESendName(const aIO: TDAIDCE; const aFileType: byte; const aName: string);
+    function DCESendCommand(const aIO: TDAIDCE; const aCmd: byte; const aParam: string): string;
+    procedure DCEReadLines(const aIO: TDAIDCE; const aLines: TStrings);
+    procedure DCEStartDir(const aIO: TDAIDCE; const aCmd: byte);
+    function DCETestDir: string;
     procedure EmitByte(var aMem: TDAITestMemory; var aAddr: integer; const aValue: byte);
     procedure EmitControlWord(var aMem: TDAITestMemory; var aAddr: integer; const aResolution, aMode, aRepLines: integer; const aEnableChange, aUnitColor: boolean;
       const aColorReg, aColorSel: integer);
@@ -44,6 +54,18 @@ type
     procedure TestMemoryMap;
     procedure TestFastPageTable;
     procedure TestROMBankSwitch;
+    procedure TestKeyboardMatrix;
+    procedure TestKeyboardPorts;
+    procedure TestSerialPorts;
+    procedure TestRandomBit;
+    procedure TestTimers;
+    procedure TestVBlankTiming;
+    procedure TestAudio;
+    procedure TestDCEBoot;
+    procedure TestDCEFiles;
+    procedure TestDCEFileCommands;
+    procedure TestDCEDirAbout;
+    procedure TestFPU;
     procedure TestROMLoading;
     procedure TestRAMAccessor;
     procedure TestDecoderGraph4Fill;
@@ -82,6 +104,11 @@ begin
   inherited;
 end;
 
+procedure TTestDAI.SerialOut(const aValue: byte);
+begin
+  FSerialOut := FSerialOut + chr(aValue);
+end;
+
 procedure TTestDAI.WriteFile(const fileName: string; size: integer; const First, last: byte);
 var
   Data: array of byte;
@@ -110,6 +137,129 @@ function TTestDAI.NewMemory: TDAITestMemory;
 begin
   SetLength(Result, $C000);
   FillChar(Result[0], Length(Result), 0);
+end;
+
+function TTestDAI.DCETestDir: string;
+begin
+  Result := IncludeTrailingPathDelimiter(fDir) + 'SD';
+end;
+
+procedure TTestDAI.DCEWByte(const aIO: TDAIDCE; const aValue: byte);
+var
+  v: byte;
+begin
+  aIO.writeIO($FE00, aValue);
+  aIO.writeIO($FE02, $01);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $10) <> 0;
+  Dec(v);
+  aIO.writeIO($FE02, v);
+end;
+
+function TTestDAI.DCERByte(const aIO: TDAIDCE): byte;
+var
+  v: byte;
+begin
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $10) <> 0;
+  if (v and $80) <> 0 then begin
+    raise Exception.Create('DCE error answer');
+  end;
+  Result := aIO.readIO($FE01);
+  v := aIO.readIO($FE02);
+  aIO.writeIO($FE02, v or $01);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $10) = 0;
+  v := aIO.readIO($FE02);
+  aIO.writeIO($FE02, v and $FE);
+end;
+
+procedure TTestDAI.DCESendName(const aIO: TDAIDCE; const aFileType: byte; const aName: string);
+var
+  i: integer;
+begin
+  DCEWByte(aIO, aFileType);
+  DCEWByte(aIO, 0);
+  DCEWByte(aIO, Length(aName));
+  DCEWByte(aIO, $56);
+  for i := 1 to Length(aName) do begin
+    DCEWByte(aIO, Ord(aName[i]));
+  end;
+  DCEWByte(aIO, $5A);
+  aIO.writeIO($FE02, 14);
+end;
+
+function TTestDAI.DCESendCommand(const aIO: TDAIDCE; const aCmd: byte; const aParam: string): string;
+var
+  v, b: byte;
+  i: integer;
+begin
+  aIO.writeIO($FE03, $8A);
+  aIO.writeIO($FE02, $00);
+  aIO.writeIO($FE02, aCmd);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $10) <> 0;
+  aIO.writeIO($FE02, $01);
+  for i := 1 to Length(aParam) do begin
+    DCEWByte(aIO, Ord(aParam[i]));
+  end;
+  aIO.writeIO($FE02, 14);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $20) <> 0;
+  aIO.writeIO($FE02, $00);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $40) <> 0;
+  Result := '';
+  repeat
+    b := DCERByte(aIO);
+    if b <> 0 then begin
+      Result := Result + chr(b);
+    end;
+    v := aIO.readIO($FE02);
+  until (v and $20) <> 0;
+  aIO.writeIO($FE02, $00);
+end;
+
+procedure TTestDAI.DCEReadLines(const aIO: TDAIDCE; const aLines: TStrings);
+var
+  b, v: byte;
+  cur: string;
+begin
+  cur := '';
+  repeat
+    b := DCERByte(aIO);
+    if b <> 0 then begin
+      cur := cur + chr(b);
+    end;
+    v := aIO.readIO($FE02);
+    if (v and $20) <> 0 then begin
+      aLines.Add(cur);
+      cur := '';
+      v := aIO.readIO($FE02);
+      if (v and $40) <> 0 then begin
+        Break;
+      end;
+    end;
+  until False;
+end;
+
+procedure TTestDAI.DCEStartDir(const aIO: TDAIDCE; const aCmd: byte);
+var
+  v: byte;
+begin
+  aIO.writeIO($FE03, $8A);
+  aIO.writeIO($FE02, $00);
+  aIO.writeIO($FE02, aCmd);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $10) <> 0;
+  aIO.writeIO($FE02, $00);
 end;
 
 procedure TTestDAI.EmitByte(var aMem: TDAITestMemory; var aAddr: integer; const aValue: byte);
@@ -256,6 +406,701 @@ begin
     mmu.writeMemory($FD06, $00);
     AssertEquals('back to bank 0', $10, mmu.readMemory($E000));
     AssertEquals('fast back to bank 0', $10, mmu.ReadPageTable^[14][0]);
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestKeyboardMatrix;
+var
+  io: TDAIIO;
+begin
+  io := TDAIIO.Create;
+  try
+    AssertEquals('initial mask', 0, io.KeyboardScanMask);
+    io.writeIO($FF07, $01);
+    AssertTrue('press 0', io.HandleKey(VK_0, True));
+    AssertEquals('col0 key0', $01, io.readIO($FF01));
+    AssertTrue('press 8', io.HandleKey(VK_8, True));
+    AssertEquals('col0 key0+8', $03, io.readIO($FF01));
+    io.writeIO($FF07, $02);
+    AssertEquals('col1 empty', $00, io.readIO($FF01));
+    AssertTrue('press H', io.HandleKey(VK_H, True));
+    AssertTrue('press A', io.HandleKey(VK_A, True));
+    io.writeIO($FF07, $03);
+    AssertEquals('two columns OR', $0F, io.readIO($FF01));
+    io.HandleKey(VK_0, False);
+    AssertEquals('release 0', $0E, io.readIO($FF01));
+    io.writeIO($FFF7, $80);
+    AssertTrue('press shift', io.HandleKey(VK_SHIFT, True));
+    AssertEquals('shift mirror', $40, io.readIO($FFF1));
+    AssertFalse('unmapped F1', io.HandleKey(VK_F1, True));
+    AssertTrue('press colon key', io.HandleKey(VK_OEM_MINUS, True));
+    io.writeIO($FF07, $04);
+    AssertEquals('oem minus column2 bit1', $02, io.readIO($FF01));
+    io.Reset;
+    AssertEquals('reset mask', 0, io.KeyboardScanMask);
+    AssertEquals('reset keys', 0, io.readIO($FFF1));
+  finally
+    io.Free;
+  end;
+end;
+
+procedure TTestDAI.TestKeyboardPorts;
+var
+  mmu: TDAIMMU;
+begin
+  mmu := NewMMU;
+  try
+    mmu.writeMemory($FF07, $01);
+    AssertTrue('mmu press H', mmu.IO.HandleKey(VK_H, True));
+    AssertEquals('mmu reads H', $08, mmu.readMemory($FF01));
+    mmu.writeMemory($FF17, $02);
+    AssertEquals('mmu mirror col1 empty', 0, mmu.readMemory($FF11));
+    AssertTrue('mmu press A', mmu.IO.HandleKey(VK_A, True));
+    AssertEquals('mmu mirror col1 A', $04, mmu.readMemory($FF11));
+    mmu.IO.HandleKey(VK_H, False);
+    mmu.IO.HandleKey(VK_A, False);
+    AssertEquals('mmu keys released', 0, mmu.readMemory($FF11));
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestSerialPorts;
+var
+  io: TDAIIO;
+  mmu: TDAIMMU;
+begin
+  io := TDAIIO.Create;
+  try
+    FSerialOut := '';
+    io.OnSerialOutput := @SerialOut;
+    AssertEquals('initial serial status', $14, io.readIO($FFF3));
+    AssertEquals('PORI serial ready', $08, io.readIO($FD00) and $08);
+    io.writeIO($FFF5, $C0);
+    io.writeIO($FFF4, $0C);
+    io.writeIO($FFF6, Ord('A'));
+    AssertEquals('serial TX event', 'A', FSerialOut);
+    AssertEquals('serial TX latch', Ord('A'), io.LastSerialOutput);
+    io.writeIO($FFF8, $20);
+    AssertTrue('TX interrupt pending', (io.readIO($FFF3) and $20) <> 0);
+    io.writeIO($FFF8, 0);
+    io.SerialInput(Ord('Z'));
+    AssertEquals('serial input count', 1, io.SerialInputCount);
+    AssertTrue('RBL set', (io.readIO($FFF3) and $08) <> 0);
+    AssertEquals('serial RX byte', Ord('Z'), io.readIO($FFF0));
+    AssertEquals('serial input consumed', 0, io.SerialInputCount);
+    AssertEquals('RBL cleared', 0, io.readIO($FFF3) and $08);
+    io.SerialInput(Ord('1'));
+    io.SerialInput(Ord('2'));
+    AssertTrue('overrun flag', (io.readIO($FFF3) and $02) <> 0);
+    AssertEquals('queued byte 1', Ord('1'), io.readIO($FFF0));
+    AssertEquals('queued byte 2', Ord('2'), io.readIO($FFF0));
+    AssertEquals('overrun cleared on status read', 0, io.readIO($FFF3) and $02);
+    io.SerialInput(Ord('Q'));
+    io.writeIO($FFF8, 0);
+    io.writeIO($FFF4, $01);
+    AssertEquals('reset clears RX queue', 0, io.SerialInputCount);
+    AssertEquals('reset status', $14, io.readIO($FFF3));
+  finally
+    io.OnSerialOutput := nil;
+    io.Free;
+  end;
+
+  mmu := NewMMU;
+  try
+    FSerialOut := '';
+    mmu.IO.OnSerialOutput := @SerialOut;
+    mmu.writeMemory($FFF5, $C0);
+    mmu.writeMemory($FFF4, $0C);
+    mmu.writeMemory($FFF6, Ord('K'));
+    AssertEquals('MMU serial TX event', 'K', FSerialOut);
+    mmu.IO.SerialInput(Ord('M'));
+    AssertTrue('MMU RBL set', (mmu.readMemory($FFF3) and $08) <> 0);
+    AssertEquals('MMU serial RX byte', Ord('M'), mmu.readMemory($FFF0));
+    AssertTrue('MMU PORI serial ready', (mmu.readMemory($FD00) and $08) <> 0);
+  finally
+    mmu.IO.OnSerialOutput := nil;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestRandomBit;
+var
+  io: TDAIIO;
+  i: integer;
+  v: byte;
+  seen0, seen1: boolean;
+begin
+  io := TDAIIO.Create;
+  try
+    seen0 := False;
+    seen1 := False;
+    for i := 1 to 64 do begin
+      v := io.readIO($FD00);
+      AssertTrue('PIDTR always set', (v and $08) <> 0);
+      if (v and $40) <> 0 then begin
+        seen1 := True;
+      end
+      else begin
+        seen0 := True;
+      end;
+    end;
+    AssertTrue('PIRPI returns both values', seen0 and seen1);
+  finally
+    io.Free;
+  end;
+end;
+
+procedure TTestDAI.TestTimers;
+var
+  io: TDAIIO;
+  cyc: int64;
+begin
+  io := TDAIIO.Create;
+  try
+    cyc := 0;
+    io.AdvanceCycles(cyc);
+    io.writeIO($FFF4, $0C);
+    io.writeIO($FFF8, $08);
+    io.writeIO($FFFB, 1);
+    Inc(cyc, 127);
+    io.AdvanceCycles(cyc);
+    AssertFalse('timer3 not yet', io.InterruptLineAsserted);
+    Inc(cyc);
+    io.AdvanceCycles(cyc);
+    AssertTrue('timer3 expired', io.InterruptLineAsserted);
+    AssertEquals('timer3 status IP', $20, io.readIO($FFF3) and $20);
+    AssertEquals('timer3 vector', $DF, io.readIO($FFF2));
+    AssertFalse('timer3 ack line', io.InterruptLineAsserted);
+    Inc(cyc, 1000);
+    io.AdvanceCycles(cyc);
+    AssertFalse('timer3 one-shot', io.InterruptLineAsserted);
+    io.writeIO($FFF8, 0);
+    io.writeIO($FFFB, 1);
+    Inc(cyc, 127);
+    io.AdvanceCycles(cyc);
+    AssertFalse('timer masked pending', io.InterruptLineAsserted);
+    Inc(cyc);
+    io.AdvanceCycles(cyc);
+    AssertFalse('timer masked line', io.InterruptLineAsserted);
+    AssertEquals('timer masked status', 0, io.readIO($FFF3) and $20);
+    io.writeIO($FFF8, $08);
+    AssertTrue('timer unmasked line', io.InterruptLineAsserted);
+    AssertEquals('timer unmasked vector', $DF, io.readIO($FFF2));
+    AssertFalse('timer unmasked ack', io.InterruptLineAsserted);
+    io.writeIO($FFF8, $01);
+    io.writeIO($FFF9, 0);
+    AssertTrue('timer1 immediate', io.InterruptLineAsserted);
+    AssertEquals('timer1 vector', $C7, io.readIO($FFF2));
+    io.writeIO($FFF8, $08);
+    io.writeIO($FFFB, 5);
+    io.writeIO($FFF4, $0D);
+    Inc(cyc, 2000);
+    io.AdvanceCycles(cyc);
+    AssertFalse('cmd reset timers', io.InterruptLineAsserted);
+
+    io.Reset;
+    cyc := 0;
+    io.AdvanceCycles(cyc);
+    io.writeIO($FFF4, $0C);
+    io.writeIO($FFF8, $80);
+    AssertFalse('vblank initially off', (io.readIO($FD00) and $04) <> 0);
+    io.SetVBlank(True);
+    AssertTrue('xi7 vblank pulse', io.InterruptLineAsserted);
+    AssertTrue('PIPGE vblank bit', (io.readIO($FD00) and $04) <> 0);
+    AssertTrue('xi7 key bit7', (io.readIO($FFF1) and $80) <> 0);
+    AssertEquals('xi7 vector', $FF, io.readIO($FFF2));
+    AssertFalse('xi7 ack line', io.InterruptLineAsserted);
+    io.SetVBlank(False);
+    AssertEquals('xi7 key bit7 cleared', 0, io.readIO($FFF1) and $80);
+    AssertFalse('PIPGE vblank cleared', (io.readIO($FD00) and $04) <> 0);
+    // Timer 5 expiry is suppressed while CMD_XI7 is selected.
+    io.writeIO($FFF8, $80);
+    io.writeIO($FFFD, 1);
+    Inc(cyc, 128);
+    io.AdvanceCycles(cyc);
+    AssertFalse('timer5 suppressed by XI7', io.InterruptLineAsserted);
+  finally
+    io.Free;
+  end;
+end;
+
+procedure TTestDAI.TestVBlankTiming;
+var
+  mmu: TDAIMMU;
+  vpu: TDAIVideoUnit;
+begin
+  mmu := NewMMU;
+  vpu := nil;
+  try
+    vpu := TDAIVideoUnit.Create(nil, mmu);
+    vpu.AdvanceCycles(0);
+    AssertFalse('initial vblank off', vpu.InVBlank);
+    mmu.IO.writeIO($FFF4, $0C);
+    mmu.IO.writeIO($FFF8, $80);
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES - DAI_VBLANK_CYCLES - 1);
+    AssertFalse('before vblank', vpu.InVBlank);
+    AssertFalse('PIPGE before vblank', (mmu.readMemory($FD00) and $04) <> 0);
+    AssertEquals('no frame yet', 0, vpu.EmulatedFrames);
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES - DAI_VBLANK_CYCLES);
+    AssertTrue('vblank started', vpu.InVBlank);
+    AssertTrue('PIPGE during vblank', (mmu.readMemory($FD00) and $04) <> 0);
+    AssertTrue('XI7 IRQ asserted', mmu.IO.InterruptLineAsserted);
+    AssertEquals('XI7 vector', $FF, mmu.readMemory($FFF2));
+    AssertFalse('XI7 acknowledged', mmu.IO.InterruptLineAsserted);
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES - 1);
+    AssertTrue('vblank still active', vpu.InVBlank);
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES);
+    AssertFalse('vblank ended at frame wrap', vpu.InVBlank);
+    AssertFalse('PIPGE cleared', (mmu.readMemory($FD00) and $04) <> 0);
+    AssertEquals('one emulated frame', 1, vpu.EmulatedFrames);
+  finally
+    vpu.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestAudio;
+var
+  sound: TDAISoundUnit;
+  mmu: TDAIMMU;
+  left, right: integer;
+begin
+  sound := TDAISoundUnit.Create(nil);
+  try
+    sound.AdvanceCycles(0);
+    sound.writePort($FD04, $21);
+    sound.writePort($FD05, $43);
+    AssertEquals('osc0 volume', 1, sound.OscVolume[0]);
+    AssertEquals('osc1 volume', 2, sound.OscVolume[1]);
+    AssertEquals('osc2 volume', 3, sound.OscVolume[2]);
+    AssertEquals('noise volume', 4, sound.NoiseVolume);
+    // PIT channel 0: mode 3, count = 2
+    sound.writePIT($FC06, $36);
+    sound.writePIT($FC00, $02);
+    sound.writePIT($FC01, $00);
+    sound.AdvanceCycles(0);
+    sound.GetSample(left, right);
+    AssertEquals('sample left ch0 high', -500, left);
+    AssertEquals('sample right channels low', -2500, right);
+    sound.AdvanceCycles(1);
+    sound.GetSample(left, right);
+    AssertEquals('sample left ch0 low', -1500, left);
+    // PIT paddle-style latch read: channel 0 mode 0, count $FFFF
+    sound.writePIT($FC06, $30);
+    sound.AdvanceCycles(1000);
+    sound.writePIT($FC00, $FF);
+    sound.writePIT($FC01, $FF);
+    sound.AdvanceCycles(1005);
+    sound.writePIT($FC06, $00);
+    AssertEquals('PIT latch low', $FA, sound.readPIT($FC00));
+    AssertEquals('PIT latch high', $FF, sound.readPIT($FC01));
+  finally
+    sound.Free;
+  end;
+
+  mmu := NewMMU;
+  sound := TDAISoundUnit.Create(nil);
+  try
+    TDAIMMU(mmu).Sound := sound;
+    mmu.writeMemory($FD04, $21);
+    mmu.writeMemory($FD05, $43);
+    AssertEquals('MMU osc0 volume', 1, sound.OscVolume[0]);
+    AssertEquals('MMU noise volume', 4, sound.NoiseVolume);
+    mmu.writeMemory($FC06, $36);
+    mmu.writeMemory($FC00, $02);
+    mmu.writeMemory($FC01, $00);
+    sound.AdvanceCycles(0);
+    AssertEquals('MMU PIT read low', $02, mmu.readMemory($FC00));
+    AssertEquals('MMU PIT read high', $00, mmu.readMemory($FC01));
+  finally
+    TDAIMMU(mmu).Sound := nil;
+    sound.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDCEBoot;
+const
+  BOOT: array[0..3] of byte = (205, 0, 240, 201);
+var
+  io: TDAIDCE;
+  v, b: byte;
+  i: integer;
+begin
+  io := TDAIDCE.Create(nil, DCETestDir);
+  try
+    io.Reset;
+    io.writeIO($FE03, $98);
+    io.writeIO($FE03, $07);
+    io.writeIO($FE01, $01);
+    io.writeIO($FE03, $01);
+    v := io.readIO($FE02);
+    AssertTrue('boot present', (v and $20) <> 0);
+    for i := 0 to 3 do begin
+      io.writeIO($FE03, $05);
+      repeat
+        v := io.readIO($FE02);
+      until (v and $80) <> 0;
+      b := io.readIO($FE00);
+      AssertEquals(Format('boot byte %d', [i]), BOOT[i], b);
+      io.writeIO($FE03, $04);
+      v := io.readIO($FE02);
+      AssertTrue('boot strobe low', (v and $80) = 0);
+      v := io.readIO($FE02);
+      if (i < 3) then begin
+        AssertTrue('boot loop continues', (v and $20) <> 0);
+      end
+      else begin
+        AssertFalse('boot loop ends', (v and $20) <> 0);
+      end;
+    end;
+    io.writeIO($FE3E, $06);
+    v := io.readIO($FE02);
+    AssertTrue('boot final ack', (v and $20) <> 0);
+    v := io.readIO($FE02);
+    AssertEquals('boot finished', 0, v and $F0);
+  finally
+    io.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDCEFiles;
+const
+  DATA = 'ABC';
+var
+  io: TDAIDCE;
+  sd: string;
+  v: byte;
+  i: integer;
+  fs: TFileStream;
+  content: string;
+begin
+  sd := DCETestDir;
+  ForceDirectories(sd);
+  io := TDAIDCE.Create(nil, sd);
+  try
+    // SAVE
+    io.writeIO($FE03, $8A);
+    io.writeIO($FE02, $00);
+    io.writeIO($FE02, 3);
+    repeat
+      v := io.readIO($FE02);
+    until (v and $10) <> 0;
+    io.writeIO($FE02, $01);
+    DCESendName(io, 48, 'TEST');
+    repeat
+      v := io.readIO($FE02);
+    until (v and $20) <> 0;
+    io.writeIO($FE02, $00);
+    DCEWByte(io, 48);
+    DCEWByte(io, 0);
+    DCEWByte(io, 4);
+    DCEWByte(io, 0);
+    DCEWByte(io, Ord('T'));
+    DCEWByte(io, Ord('E'));
+    DCEWByte(io, Ord('S'));
+    DCEWByte(io, Ord('T'));
+    DCEWByte(io, 0);
+    DCEWByte(io, Ord('D'));
+    DCEWByte(io, Ord('A'));
+    DCEWByte(io, Ord('T'));
+    DCEWByte(io, Ord('A'));
+    io.writeIO($FE02, 14);
+    AssertTrue('save file exists', FileExists(IncludeTrailingPathDelimiter(sd) + 'TEST.BAS'));
+    fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'TEST.BAS', fmOpenRead);
+    try
+      content := '';
+      for i := 0 to fs.Size - 1 do begin
+        content := content + chr(fs.ReadByte);
+      end;
+    finally
+      fs.Free;
+    end;
+    AssertEquals('saved content', 13, Length(content));
+    AssertEquals('saved name', 'TEST', Copy(content, 5, 4));
+    AssertEquals('saved data', 'DATA', Copy(content, 10, 4));
+
+    // LOAD
+    fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'LOAD.BIN', fmCreate);
+    try
+      fs.WriteByte(Ord(DATA[1]));
+      fs.WriteByte(Ord(DATA[2]));
+      fs.WriteByte(Ord(DATA[3]));
+    finally
+      fs.Free;
+    end;
+    io.writeIO($FE03, $8A);
+    io.writeIO($FE02, $00);
+    io.writeIO($FE02, 4);
+    repeat
+      v := io.readIO($FE02);
+    until (v and $10) <> 0;
+    io.writeIO($FE02, $01);
+    DCESendName(io, 49, 'LOAD');
+    repeat
+      v := io.readIO($FE02);
+    until (v and $20) <> 0;
+    io.writeIO($FE02, $00);
+    content := '';
+    for i := 0 to 2 do begin
+      content := content + chr(DCERByte(io));
+    end;
+    AssertEquals('load content', 'ABC', content);
+  finally
+    io.Free;
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'TEST.BAS');
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'LOAD.BIN');
+    RemoveDir(sd);
+  end;
+end;
+
+procedure TTestDAI.TestDCEFileCommands;
+var
+  io: TDAIDCE;
+  mmu: TDAIMMU;
+  sd, path: string;
+  fs: TFileStream;
+begin
+  sd := DCETestDir;
+  ForceDirectories(sd);
+  io := TDAIDCE.Create(nil, sd);
+  try
+    AssertEquals('delete missing param', 'ERROR, missing parameter', DCESendCommand(io, 2, ''));
+    AssertEquals('delete missing file', 'ERROR, no file deleted', DCESendCommand(io, 2, 'NONE'));
+    fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'A.BAS', fmCreate);
+    try
+      fs.WriteByte(Ord('X'));
+    finally
+      fs.Free;
+    end;
+    AssertEquals('delete file', 'OK, file deleted', DCESendCommand(io, 2, 'A.BAS'));
+    AssertFalse('deleted file gone', FileExists(IncludeTrailingPathDelimiter(sd) + 'A.BAS'));
+
+    fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'SRC.BAS', fmCreate);
+    try
+      fs.WriteByte(Ord('H'));
+      fs.WriteByte(Ord('I'));
+    finally
+      fs.Free;
+    end;
+    AssertEquals('copy file', 'OK, file copied !', DCESendCommand(io, 6, 'SRC.BAS>DST.BAS'));
+    AssertTrue('copy destination', FileExists(IncludeTrailingPathDelimiter(sd) + 'DST.BAS'));
+    AssertEquals('copy existing', 'ERROR: a file with the same name already exist', DCESendCommand(io, 6, 'SRC.BAS>DST.BAS'));
+    AssertEquals('copy missing source', 'ERROR: opening source file failed', DCESendCommand(io, 6, 'MISS.BAS>NEW2.BAS'));
+    AssertEquals('copy missing param', 'ERROR, missing parameter(s)', DCESendCommand(io, 6, 'SRC.BAS'));
+
+    AssertEquals('rename file', 'OK, file renamed !', DCESendCommand(io, 7, 'DST.BAS>NEW.BAS'));
+    AssertTrue('rename destination', FileExists(IncludeTrailingPathDelimiter(sd) + 'NEW.BAS'));
+    AssertFalse('rename source gone', FileExists(IncludeTrailingPathDelimiter(sd) + 'DST.BAS'));
+    AssertEquals('rename missing source', 'ERROR, no source file with such name', DCESendCommand(io, 7, 'MISS.BAS>X.BAS'));
+    AssertEquals('rename existing dest', 'ERROR: a destination file with such name already exist', DCESendCommand(io, 7, 'SRC.BAS>NEW.BAS'));
+
+    AssertEquals('index initial', 'INDEX for AUTO LOAD: 0', DCESendCommand(io, 5, 'L'));
+    AssertEquals('index set', 'Index for AUTO LOAD : 0 => 5', DCESendCommand(io, 5, 'L>5'));
+    AssertEquals('index read', 'INDEX for AUTO LOAD: 5', DCESendCommand(io, 5, 'L'));
+    AssertEquals('index bad name', 'ERROR: parameter(s) not correct !', DCESendCommand(io, 5, 'X'));
+    AssertEquals('index bad value', 'ERROR: second Parameter NOT numerical', DCESendCommand(io, 5, 'S>abc'));
+
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'INDXLOAD');
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'INDXSAVE');
+    path := IncludeTrailingPathDelimiter(sd) + 'SRC.BAS';
+    DeleteFile(path);
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'NEW.BAS');
+    RemoveDir(sd);
+  finally
+    io.Free;
+  end;
+
+  ForceDirectories(sd);
+  mmu := NewMMU;
+  try
+    mmu.DCE.SDRoot := sd;
+    mmu.writeMemory($FE03, $8A);
+    mmu.writeMemory($FE00, $41);
+    AssertEquals('MMU DCE PA latch', $41, mmu.readMemory($FE00));
+    AssertEquals('MMU DCE control', $8A, mmu.readMemory($FE03));
+  finally
+    mmu.Free;
+    RemoveDir(sd);
+  end;
+end;
+
+procedure TTestDAI.TestDCEDirAbout;
+var
+  io: TDAIDCE;
+  sd: string;
+  fs: TFileStream;
+  lines: TStringList;
+begin
+  sd := DCETestDir;
+  ForceDirectories(sd);
+  fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'ALPHA.BAS', fmCreate);
+  try
+    fs.WriteByte(Ord('1'));
+    fs.WriteByte(Ord('2'));
+    fs.WriteByte(Ord('3'));
+  finally
+    fs.Free;
+  end;
+  fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'BETA.BIN', fmCreate);
+  try
+    fs.WriteByte(0);
+    fs.WriteByte(0);
+    fs.WriteByte(0);
+    fs.WriteByte(0);
+    fs.WriteByte(0);
+  finally
+    fs.Free;
+  end;
+  io := TDAIDCE.Create(nil, sd);
+  lines := TStringList.Create;
+  try
+    DCEStartDir(io, 1);
+    DCEReadLines(io, lines);
+    AssertEquals('dir line count', 3, lines.Count);
+    AssertEquals('dir first line', ' ', lines[0]);
+    AssertEquals('dir line 1', 'ALPHA.BAS  3', lines[1]);
+    AssertEquals('dir line 2', 'BETA.BIN  5', lines[2]);
+
+    lines.Clear;
+    DCEStartDir(io, 9);
+    DCEReadLines(io, lines);
+    AssertEquals('about line count', 8, lines.Count);
+    AssertEquals('about title', 'SD-DOS for DAI 1.5', lines[1]);
+  finally
+    lines.Free;
+    io.Free;
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'ALPHA.BAS');
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'BETA.BIN');
+    RemoveDir(sd);
+  end;
+end;
+
+procedure TTestDAI.TestFPU;
+var
+  fpu: TDAIFPU;
+  mmu: TDAIMMU;
+begin
+  fpu := TDAIFPU.Create;
+  try
+    AssertEquals('FPU initial status', 0, fpu.readIO($FB02));
+    // FADD: 1.0 + 2.0 = 3.0 (bytes pushed LSB..MSB: mantissa lo, mid, hi, exp)
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, $80);
+    fpu.writeIO($FB00, $01);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, $80);
+    fpu.writeIO($FB00, $02);
+    fpu.writeIO($FB02, AM_FADD);
+    AssertEquals('FADD status', 0, fpu.readIO($FB02));
+    AssertEquals('FADD exp', $02, fpu.readIO($FB00));
+    AssertEquals('FADD mant hi', $C0, fpu.readIO($FB00));
+    AssertEquals('FADD mant mid', 0, fpu.readIO($FB00));
+    AssertEquals('FADD mant lo', 0, fpu.readIO($FB00));
+
+    // PUPI: push PI
+    fpu.Reset;
+    fpu.writeIO($FB02, AM_PUPI);
+    AssertEquals('PUPI status', 0, fpu.readIO($FB02));
+    AssertEquals('PUPI exp', $02, fpu.readIO($FB00));
+    AssertEquals('PUPI mant hi', $C9, fpu.readIO($FB00));
+    AssertEquals('PUPI mant mid', $0F, fpu.readIO($FB00));
+    AssertEquals('PUPI mant lo', $DA, fpu.readIO($FB00));
+
+    // double ADD ($2C): 0x10 + 0x05 = 0x15 (little-endian stack, MSB popped first)
+    fpu.Reset;
+    fpu.writeIO($FB00, $10);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, $05);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB02, AM_DOUBLE or AM_ADD);
+    AssertEquals('DADD status', 0, fpu.readIO($FB02));
+    AssertEquals('DADD msb', 0, fpu.readIO($FB00));
+    AssertEquals('DADD b2', 0, fpu.readIO($FB00));
+    AssertEquals('DADD b1', 0, fpu.readIO($FB00));
+    AssertEquals('DADD lsb', $15, fpu.readIO($FB00));
+
+    // single ADD ($6C)
+    fpu.Reset;
+    fpu.writeIO($FB00, $34);
+    fpu.writeIO($FB00, $12);
+    fpu.writeIO($FB00, $01);
+    fpu.writeIO($FB00, $00);
+    fpu.writeIO($FB02, AM_SINGLE or AM_ADD);
+    AssertEquals('SADD status', 0, fpu.readIO($FB02));
+    AssertEquals('SADD msb', $12, fpu.readIO($FB00));
+    AssertEquals('SADD lsb', $35, fpu.readIO($FB00));
+
+    // SQRT(4.0) = 2.0
+    fpu.Reset;
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, $80);
+    fpu.writeIO($FB00, $03);
+    fpu.writeIO($FB02, AM_SQRT);
+    AssertEquals('SQRT status', 0, fpu.readIO($FB02));
+    AssertEquals('SQRT exp', $02, fpu.readIO($FB00));
+    AssertEquals('SQRT mant hi', $80, fpu.readIO($FB00));
+    AssertEquals('SQRT mant mid', 0, fpu.readIO($FB00));
+    AssertEquals('SQRT mant lo', 0, fpu.readIO($FB00));
+
+    // FLTS: 16-bit 2 -> float 2.0
+    fpu.Reset;
+    fpu.writeIO($FB00, $02);
+    fpu.writeIO($FB00, $00);
+    fpu.writeIO($FB02, AM_FLTS);
+    AssertEquals('FLTS status', 0, fpu.readIO($FB02));
+    AssertEquals('FLTS exp', $02, fpu.readIO($FB00));
+    AssertEquals('FLTS mant hi', $80, fpu.readIO($FB00));
+    AssertEquals('FLTS mant mid', 0, fpu.readIO($FB00));
+    AssertEquals('FLTS mant lo', 0, fpu.readIO($FB00));
+
+    // FDIV by zero: status DIV0, stack keeps NOS
+    fpu.Reset;
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, $80);
+    fpu.writeIO($FB00, $01);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB00, 0);
+    fpu.writeIO($FB02, AM_FDIV);
+    AssertEquals('FDIV0 status', AM_ERR_DIV0, fpu.readIO($FB02));
+    AssertEquals('FDIV0 exp', $01, fpu.readIO($FB00));
+    AssertEquals('FDIV0 mant hi', $80, fpu.readIO($FB00));
+    AssertEquals('FDIV0 mant mid', 0, fpu.readIO($FB00));
+    AssertEquals('FDIV0 mant lo', 0, fpu.readIO($FB00));
+  finally
+    fpu.Free;
+  end;
+
+  // routing through TDAIMMU
+  mmu := NewMMU;
+  try
+    mmu.writeMemory($FB00, 0);
+    mmu.writeMemory($FB00, 0);
+    mmu.writeMemory($FB00, $80);
+    mmu.writeMemory($FB00, $01);
+    mmu.writeMemory($FB00, 0);
+    mmu.writeMemory($FB00, 0);
+    mmu.writeMemory($FB00, $80);
+    mmu.writeMemory($FB00, $02);
+    mmu.writeMemory($FB02, AM_FADD);
+    AssertEquals('MMU FPU status', 0, mmu.readMemory($FB02));
+    AssertEquals('MMU FADD exp', $02, mmu.readMemory($FB00));
+    AssertEquals('MMU FADD mant hi', $C0, mmu.readMemory($FB00));
+    AssertEquals('MMU FADD mant mid', 0, mmu.readMemory($FB00));
+    AssertEquals('MMU FADD mant lo', 0, mmu.readMemory($FB00));
   finally
     mmu.Free;
   end;

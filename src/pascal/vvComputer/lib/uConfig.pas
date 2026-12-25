@@ -43,6 +43,7 @@ type
     FAutoStart: string;
     FHasROMDir: boolean;
     FROMDir: string;
+    FSDDir: string;
     FROMS: array of TROMConfig;
     function GetROMCount: integer;
     function GetROM(index: integer): TROMConfig;
@@ -60,6 +61,7 @@ type
     property AutoStart: string read FAutoStart write FAutoStart;
     property HasROMDir: boolean read FHasROMDir write FHasROMDir;
     property ROMDir: string read FROMDir write FROMDir;
+    property SDDir: string read FSDDir write FSDDir;
     property ROMCount: integer read GetROMCount;
     property ROM[index: integer]: TROMConfig read GetROM; default;
   end;
@@ -279,6 +281,12 @@ begin
           if (cfg.HasROMDir) then begin
             cfg.ROMDir := Trim(Ini.ReadString(section, 'ROMDir', ''));
           end;
+          if Ini.ValueExists(section, 'SDDir') then begin
+            cfg.SDDir := Trim(Ini.ReadString(section, 'SDDir', ''));
+          end
+          else if Ini.ValueExists(section, 'SDPath') then begin
+            cfg.SDDir := Trim(Ini.ReadString(section, 'SDPath', ''));
+          end;
           romCount := ParseROMEntries(Ini, section, cfg);
           if (not cfg.HasROMDir) and (romCount = 0) then begin
             cfg.HasROMDir := True;
@@ -321,6 +329,7 @@ begin
   FAutoStart := 'autostart.prg';
   FHasROMDir := True;
   FROMDir := 'ROM';
+  FSDDir := 'SD';
 end;
 
 procedure TComputerConfig.AddROM(const aBank: integer; const aFileName: string);

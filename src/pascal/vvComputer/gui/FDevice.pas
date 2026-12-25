@@ -27,6 +27,7 @@ uses
   uLCLUtils,
   uTextTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU, uDAI,
+  uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo,
   uConfig, uEmuCPM,
   Types, TypInfo;
 
@@ -68,6 +69,14 @@ type
     TabSheet4: TTabSheet;
     TabSheetDisplay: TTabSheet;
     TabSheetVideo: TTabSheet;
+    TabSheetSerial: TTabSheet;
+    pnSerialTop: TPanel;
+    lSerialSend: TLabel;
+    iSerialSend: TEdit;
+    btSerialSend: TButton;
+    cbSerialNewLine: TCheckBox;
+    btSerialClear: TButton;
+    mSerial: TMemo;
     procedure btCPU_HardResetClick(Sender: TObject);
     procedure btCPU_ResumeClick(Sender: TObject);
     procedure btCPU_HaltClick(Sender: TObject);
@@ -78,6 +87,8 @@ type
     procedure btExecuteClick(Sender: TObject);
     procedure btDisassembleClick(Sender: TObject);
     procedure btDumpClick(Sender: TObject);
+    procedure btSerialSendClick(Sender: TObject);
+    procedure btSerialClearClick(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -85,12 +96,16 @@ type
   private
     Hub: TDeviceHub;
     MMU: TMMUUnit;
+    DAIIO: TDAIIO;
     CPU: TProcessorUnitBase;
     VPU: TVideoUnit;
     SPU: TSoundUnit;
     tlkCPM: TToolkitCPM;
     fmConsole: FTextTerminal;
     fmVideo: FGraphicTerminal;
+    FThrottleActive: boolean;
+    FThrottleStartTick: QWord;
+    FThrottleStartCycle: int64;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -107,6 +122,14 @@ type
     function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure DAISerialOutput(const aValue: byte);
+    procedure CPUOnCycle(const aCycles: int64);
+    procedure UpdateThrottle(const aCycles: int64);
+    procedure CPUOnIRQ(const aIrq: integer);
+    procedure DAIInterruptChange();
+    procedure SyncDAIIRQ;
     function DoLoadProgram(const aFileName: string; out aPath: string): integer;
     procedure ExecuteProgram(const aPath: string);
     function LoadProgramFile(const aFileName: string; out aPath: string): integer;
@@ -144,7 +167,7 @@ procedure TfmDevice.InitEmulator(const aConfig: TComputerConfig);
 var
   model: TCPUModel;
   romCountLoaded: integer;
-  romDir, fontPath: string;
+  romDir, sdDir, fontPath: string;
 
   function IsDAIName(const aName: string): boolean;
   begin
@@ -153,6 +176,7 @@ var
 
 begin
   LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
+  DAIIO := nil;
   romCountLoaded := 0;
   if not TryParseCPUModel(aConfig.CPU, model) then begin
     LogOpen('InitEmulator fail: unsupported CPU ' + aConfig.CPU);
@@ -175,9 +199,14 @@ begin
     mOutput.Lines.Add('DAI VDU requires DAI MMU');
     Exit;
   end;
-  if not IsValidSDUName(aConfig.SDU) then begin
+  if not (IsDAIName(aConfig.SDU) or IsValidSDUName(aConfig.SDU)) then begin
     LogOpen('InitEmulator fail: unsupported SDU ' + aConfig.SDU);
     mOutput.Lines.Add('Unsupported SDU: ' + aConfig.SDU);
+    Exit;
+  end;
+  if IsDAIName(aConfig.SDU) and not IsDAIName(aConfig.MMU) then begin
+    LogOpen('InitEmulator fail: DAI SDU requires DAI MMU');
+    mOutput.Lines.Add('DAI SDU requires DAI MMU');
     Exit;
   end;
   LogOpen('InitEmulator config validated');
@@ -191,6 +220,9 @@ begin
   fmVideo.Parent := TabSheetVideo;
   fmVideo.BorderStyle := bsNone;
   fmVideo.Align := alClient;
+  fmVideo.KeyPreview := True;
+  fmVideo.OnKeyDown := @FormKeyDown;
+  fmVideo.OnKeyUp := @FormKeyUp;
   fmVideo.Show;
   LogOpen('InitEmulator graphic terminal created');
   Hub := TDeviceHub.Create;
@@ -208,6 +240,21 @@ begin
     end;
     MMU := TDAIMMU.Create(Hub, romDir);
     MMU.FreeOnTerminate := False;
+    DAIIO := TDAIMMU(MMU).IO;
+    if (DAIIO <> nil) then begin
+      DAIIO.OnSerialOutput := @DAISerialOutput;
+    end;
+    sdDir := aConfig.SDDir;
+    if (Trim(sdDir) = '') then begin
+      sdDir := DAI_SD_DIR;
+    end;
+    sdDir := ResolveConfigPath(aConfig, sdDir, True);
+    LogOpen('InitEmulator DAI SD dir: ' + sdDir);
+    if not DirectoryExists(sdDir) then begin
+      LogOpen('InitEmulator DAI SD dir missing: ' + sdDir);
+      mOutput.Lines.Add('SD directory not found: ' + sdDir);
+    end;
+    TDAIMMU(MMU).DCE.SDRoot := sdDir;
     romCountLoaded := TDAIMMU(MMU).LoadedROMCount;
     LogOpen('InitEmulator DAI MMU created, loaded ROMs=' + IntToStr(romCountLoaded));
   end
@@ -245,6 +292,12 @@ begin
   end;
   CPU.AddBreakPoint($0000, @breakpoint);
   LogOpen('InitEmulator CPU created');
+  if (DAIIO <> nil) then begin
+    DAIIO.OnInterruptChange := @DAIInterruptChange;
+    CPU.SetIRQCallback(@CPUOnIRQ);
+    CPU.SetCycleCallback(128, @CPUOnCycle);
+    SyncDAIIRQ();
+  end;
   if IsDAIName(aConfig.VDU) then begin
     if (Trim(aConfig.ROMDir) <> '') then begin
       fontPath := ResolveConfigPath(aConfig, IncludeTrailingPathDelimiter(aConfig.ROMDir) + DAI_FONT_FILE, False);
@@ -274,8 +327,17 @@ begin
   end;
   LogOpen('InitEmulator video unit created: ' + BoolToStr(VPU <> nil, True));
   LogOpen('InitEmulator creating sound unit');
-  SPU := CreateSoundUnit(Hub, aConfig.SDU);
+  if IsDAIName(aConfig.SDU) then begin
+    SPU := TDAISoundUnit.Create(Hub);
+    if (MMU is TDAIMMU) then begin
+      TDAIMMU(MMU).Sound := TDAISoundUnit(SPU);
+    end;
+  end
+  else begin
+    SPU := CreateSoundUnit(Hub, aConfig.SDU);
+  end;
   if SPU <> nil then begin
+    SPU.FreeOnTerminate := False;
     {$ifdef USE_LCL}
     SPU.MessageHandler := Handle;
     {$endif}
@@ -407,9 +469,21 @@ end;
 procedure TfmDevice.ShutdownEmulator;
 begin
   LogOpen('ShutdownEmulator begin');
+  if (DAIIO <> nil) then begin
+    DAIIO.OnSerialOutput := nil;
+    DAIIO.OnInterruptChange := nil;
+  end;
+  DAIIO := nil;
+  if (CPU <> nil) then begin
+    CPU.SetCycleCallback(0, nil);
+    CPU.SetIRQCallback(nil);
+  end;
   FreeAndNil(tlkCPM);
   if (Hub <> nil) then begin
     Hub.Stop;
+  end;
+  if (MMU is TDAIMMU) then begin
+    TDAIMMU(MMU).Sound := nil;
   end;
   if (CPU <> nil) then begin
     FreeAndNil(CPU);
@@ -434,11 +508,144 @@ var
   fn: string;
 begin
   pcComputer.ActivePage := TabSheetDisplay;
+  KeyPreview := True;
+  OnKeyDown := @FormKeyDown;
+  OnKeyUp := @FormKeyUp;
   fn := SystemMonospaceFont();
   mOutput.Font.Name := fn;
   mTools.Font.Name := fn;
   mCPU.Font.Name := fn;
   mOutput.Clear;
+end;
+
+procedure TfmDevice.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
+    if DAIIO.HandleKey(Key, True) then begin
+      Key := 0;
+    end;
+  end;
+end;
+
+procedure TfmDevice.FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
+    if DAIIO.HandleKey(Key, False) then begin
+      Key := 0;
+    end;
+  end;
+end;
+
+procedure TfmDevice.UpdateThrottle(const aCycles: int64);
+var
+  targetMs, elapsedMs: int64;
+  waitMs: cardinal;
+begin
+  if not FThrottleActive then begin
+    Exit;
+  end;
+  if (aCycles <= FThrottleStartCycle) then begin
+    Exit;
+  end;
+  // DAI CPU runs at 2 MHz: 2000 cycles per millisecond.
+  targetMs := (aCycles - FThrottleStartCycle) div 2000;
+  elapsedMs := int64(GetTickCount64 - FThrottleStartTick);
+  if (targetMs > elapsedMs + 1) then begin
+    waitMs := cardinal(targetMs - elapsedMs - 1);
+    if (waitMs > 20) then begin
+      waitMs := 20;
+    end;
+    Sleep(waitMs);
+  end;
+end;
+
+procedure TfmDevice.CPUOnCycle(const aCycles: int64);
+begin
+  if (VPU is TDAIVideoUnit) then begin
+    TDAIVideoUnit(VPU).AdvanceCycles(aCycles);
+  end;
+  if (DAIIO <> nil) then begin
+    DAIIO.AdvanceCycles(aCycles);
+  end;
+  if (SPU is TDAISoundUnit) then begin
+    TDAISoundUnit(SPU).AdvanceCycles(aCycles);
+  end;
+  UpdateThrottle(aCycles);
+end;
+
+procedure TfmDevice.SyncDAIIRQ;
+var
+  mask: byte;
+  i: integer;
+begin
+  if (CPU = nil) or (DAIIO = nil) then begin
+    Exit;
+  end;
+  if DAIIO.InterruptLineAsserted then begin
+    mask := DAIIO.PendingInterruptMask;
+  end
+  else begin
+    mask := 0;
+  end;
+  for i := 0 to 7 do begin
+    CPU.SetIRQ(i, (mask and (1 shl i)) <> 0);
+  end;
+end;
+
+procedure TfmDevice.DAIInterruptChange();
+begin
+  SyncDAIIRQ();
+end;
+
+procedure TfmDevice.CPUOnIRQ(const aIrq: integer);
+begin
+  if (DAIIO <> nil) then begin
+    DAIIO.AcknowledgeInterrupt(aIrq);
+  end;
+end;
+
+procedure TfmDevice.DAISerialOutput(const aValue: byte);
+var
+  s: string;
+begin
+  if (mSerial = nil) then begin
+    Exit;
+  end;
+  if (aValue = $0A) then begin
+    mSerial.Lines.Add('');
+  end
+  else if (aValue <> $0D) and (aValue >= 32) and (aValue <= 126) then begin
+    s := chr(aValue);
+    if (mSerial.Lines.Count = 0) then begin
+      mSerial.Lines.Add(s);
+    end
+    else begin
+      mSerial.Lines[mSerial.Lines.Count - 1] := mSerial.Lines[mSerial.Lines.Count - 1] + s;
+    end;
+  end;
+end;
+
+procedure TfmDevice.btSerialSendClick(Sender: TObject);
+var
+  i: integer;
+begin
+  if (DAIIO = nil) then begin
+    Exit;
+  end;
+  for i := 1 to Length(iSerialSend.Text) do begin
+    DAIIO.SerialInput(byte(iSerialSend.Text[i]));
+  end;
+  if cbSerialNewLine.Checked then begin
+    DAIIO.SerialInput($0D);
+    DAIIO.SerialInput($0A);
+  end;
+  iSerialSend.Text := '';
+end;
+
+procedure TfmDevice.btSerialClearClick(Sender: TObject);
+begin
+  mSerial.Clear;
+  iSerialSend.Clear;
 end;
 
 procedure TfmDevice.btExecuteClick(Sender: TObject);
@@ -466,7 +673,14 @@ begin
   CPU.Trace(trace);
   ope := CPU.Opers;
   cyc := CPU.Cycles;
-  CPU.RunCPU(addr, getVal(iSteps.Text));
+  FThrottleStartTick := GetTickCount64;
+  FThrottleStartCycle := CPU.Cycles;
+  FThrottleActive := (DAIIO <> nil) and (CPU <> nil);
+  try
+    CPU.RunCPU(addr, getVal(iSteps.Text));
+  finally
+    FThrottleActive := False;
+  end;
   tEnd := Now;
   elapsed := MilliSecondsBetween(tEnd, tStart) / 1000;
   if (elapsed > 0) then begin
@@ -586,6 +800,9 @@ begin
     Exit;
   end;
   pcComputer.ActivePage := TabSheetVideo;
+  if (fmVideo <> nil) then begin
+    fmVideo.SetFocus;
+  end;
   addr := DoLoadProgram(path, loadPath);
   if (addr < 0) then begin
     Exit;

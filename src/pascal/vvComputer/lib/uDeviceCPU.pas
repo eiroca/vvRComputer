@@ -66,6 +66,9 @@ type
     function ReadMemoryCall(const address: iSize16): iSize8; virtual; abstract;
     function ReadMemoryByte(const address: iSize16): iSize8; virtual; abstract;
     function RunCPU(var addr: iSize16; steps: integer = -1): integer; virtual; abstract;
+    procedure SetIRQ(const aIndex: integer; const aActive: boolean); virtual; abstract;
+    procedure SetIRQCallback(const aCall: IRQCall); virtual; abstract;
+    procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall); virtual; abstract;
     procedure SoftResetCPU; virtual; abstract;
     procedure ResetCPU; virtual; abstract;
     function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; virtual; abstract;
@@ -121,6 +124,9 @@ type
     function ReadMemoryCall(const address: iSize16): iSize8; override;
     function ReadMemoryByte(const address: iSize16): iSize8; override;
     function RunCPU(var addr: iSize16; steps: integer = -1): integer; override;
+    procedure SetIRQ(const aIndex: integer; const aActive: boolean); override;
+    procedure SetIRQCallback(const aCall: IRQCall); override;
+    procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall); override;
     procedure SoftResetCPU; override;
     procedure ResetCPU; override;
     function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; override;
@@ -376,6 +382,21 @@ begin
   else begin
     Result := cpu.Run(addr, steps);
   end;
+end;
+
+procedure TProcessorUnit.SetIRQ(const aIndex: integer; const aActive: boolean);
+begin
+  cpu.IRQ[aIndex] := aActive;
+end;
+
+procedure TProcessorUnit.SetIRQCallback(const aCall: IRQCall);
+begin
+  cpu.OnIRQ := aCall;
+end;
+
+procedure TProcessorUnit.SetCycleCallback(const aInterval: int64; const aCall: CycleCall);
+begin
+  cpu.SetCycleCallback(aInterval, aCall);
 end;
 
 procedure TProcessorUnit.SoftResetCPU;
