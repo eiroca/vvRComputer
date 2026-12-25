@@ -230,7 +230,8 @@ begin
     WriteIO := @WriteIOCall;
     OnHalt := @HaltCall;
     if FMMU <> nil then begin
-      MemPages := FMMU.PageTable;
+      ReadMemPages := FMMU.ReadPageTable;
+      WriteMemPages := FMMU.WritePageTable;
     end;
   end;
   Trace(False);
@@ -290,7 +291,8 @@ begin
     WriteMem := @WriteMemoryCall;
     OnHalt := @HaltCall;
     if FMMU <> nil then begin
-      MemPages := FMMU.PageTable;
+      ReadMemPages := FMMU.ReadPageTable;
+      WriteMemPages := FMMU.WritePageTable;
     end;
   end;
   Trace(False);

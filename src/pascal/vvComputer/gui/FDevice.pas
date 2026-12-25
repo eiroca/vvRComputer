@@ -35,30 +35,30 @@ type
   { TfmDevice }
 
   TfmDevice = class(TForm)
-    bCPU_Resume: TButton;
-    bCPU_HardReset: TButton;
-    bCPU_Status: TButton;
-    bCPU_Halt: TButton;
-    bCPU_SoftReset: TButton;
+    btCPU_Resume: TButton;
+    btCPU_HardReset: TButton;
+    btCPU_Status: TButton;
+    btCPU_Halt: TButton;
+    btCPU_SoftReset: TButton;
     btLoad: TButton;
     cbLog: TCheckBox;
-    bnRun: TButton;
+    btRun: TButton;
     cbTrace: TCheckBox;
     dgDevices: TDrawGrid;
     iProgName: TFileNameEdit;
     iAdrEnd: TMaskEdit;
     iAdrStart: TMaskEdit;
     iBlockID: TMaskEdit;
-    bnDisAss: TButton;
-    iDump: TButton;
-    iExecute: TButton;
+    btDisassemble: TButton;
+    btDump: TButton;
+    btExecute: TButton;
     iSteps: TEdit;
     lAdrStart: TLabel;
     lSteps: TLabel;
     mOutput: TMemo;
     mTools: TMemo;
     mCPU: TMemo;
-    Panel1: TPanel;
+    pnMenu: TPanel;
     pnToolsTop: TPanel;
     pcComputer: TPageControl;
     StatusBar1: TStatusBar;
@@ -68,16 +68,16 @@ type
     TabSheet4: TTabSheet;
     TabSheetDisplay: TTabSheet;
     TabSheetVideo: TTabSheet;
-    procedure bCPU_HardResetClick(Sender: TObject);
-    procedure bCPU_ResumeClick(Sender: TObject);
-    procedure bCPU_HaltClick(Sender: TObject);
-    procedure bCPU_SoftResetClick(Sender: TObject);
-    procedure bCPU_StatusClick(Sender: TObject);
+    procedure btCPU_HardResetClick(Sender: TObject);
+    procedure btCPU_ResumeClick(Sender: TObject);
+    procedure btCPU_HaltClick(Sender: TObject);
+    procedure btCPU_SoftResetClick(Sender: TObject);
+    procedure btCPU_StatusClick(Sender: TObject);
     procedure btLoadClick(Sender: TObject);
-    procedure bnRunClick(Sender: TObject);
-    procedure iExecuteClick(Sender: TObject);
-    procedure bnDisAssClick(Sender: TObject);
-    procedure iDumpClick(Sender: TObject);
+    procedure btRunClick(Sender: TObject);
+    procedure btExecuteClick(Sender: TObject);
+    procedure btDisassembleClick(Sender: TObject);
+    procedure btDumpClick(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -107,7 +107,8 @@ type
     function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
-    function LoadProgram(out aPath: string): integer;
+    function DoLoadProgram(const aFileName: string; out aPath: string): integer;
+    procedure ExecuteProgram(const aPath: string);
     function LoadProgramFile(const aFileName: string; out aPath: string): integer;
     function ResolveAutoStartPath(const aConfig: TComputerConfig): string;
     procedure DumpMem(addr: word; size: word);
@@ -440,20 +441,49 @@ begin
   mOutput.Clear;
 end;
 
-procedure TfmDevice.iExecuteClick(Sender: TObject);
+procedure TfmDevice.btExecuteClick(Sender: TObject);
+begin
+  ExecuteProgram(iProgName.FileName);
+end;
+
+procedure TfmDevice.ExecuteProgram(const aPath: string);
 var
   addr: iSize16;
   adrStart: iSize16;
+  tStart, tEnd: TDateTime;
+  elapsed: double;
+  trace: boolean;
+  ope, cyc: int64;
+  mhz, mip: double;
 begin
   adrStart := getValHex(iAdrStart.Text);
-  if (adrStart <> -1) then begin
-    addr := adrStart;
-    CPU.Trace(cbTrace.Checked);
-    CPU.RunCPU(addr, getVal(iSteps.Text));
+  if (adrStart = -1) then begin
+    Exit;
   end;
+  addr := adrStart;
+  tStart := Now;
+  trace := cbTrace.Checked;
+  CPU.Trace(trace);
+  ope := CPU.Opers;
+  cyc := CPU.Cycles;
+  CPU.RunCPU(addr, getVal(iSteps.Text));
+  tEnd := Now;
+  elapsed := MilliSecondsBetween(tEnd, tStart) / 1000;
+  if (elapsed > 0) then begin
+    ope := CPU.Opers - ope;
+    cyc := CPU.Cycles - cyc;
+    mhz := (cyc / elapsed) / 1000000;
+    mip := (ope / elapsed) / 1000000;
+  end
+  else begin
+    mhz := 0;
+    mip := 0;
+  end;
+  mTools.Lines.Add(Format(ExtractFileName(aPath) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
+  UpdateCPU_GUI();
 end;
 
-procedure TfmDevice.bCPU_StatusClick(Sender: TObject);
+procedure TfmDevice.btCPU_StatusClick(Sender: TObject);
 var
   i: integer;
   s: string;
@@ -479,16 +509,20 @@ end;
 
 procedure TfmDevice.btLoadClick(Sender: TObject);
 var
-  addr: integer;
   path: string;
 begin
-  addr := LoadProgram(path);
-  if (addr >= 0) then begin
-    iAdrStart.Text := IntToHex(addr, 4);
-    mTools.Lines.Add(Format('Loaded %s at $%s', [ExtractFileName(path), IntToHex(addr, 4)]));
+  DoLoadProgram(iProgName.FileName, path);
+end;
+
+function TfmDevice.DoLoadProgram(const aFileName: string; out aPath: string): integer;
+begin
+  Result := LoadProgramFile(aFileName, aPath);
+  if (Result >= 0) then begin
+    iAdrStart.Text := IntToHex(Result, 4);
+    mTools.Lines.Add(Format('Loaded %s at $%s', [ExtractFileName(aPath), IntToHex(Result, 4)]));
   end
   else begin
-    mTools.Lines.Add(Format('Error %d loading file %s', [addr, path]));
+    mTools.Lines.Add(Format('Error %d loading file %s', [Result, aPath]));
   end;
 end;
 
@@ -517,11 +551,6 @@ begin
   Result := addr;
 end;
 
-function TfmDevice.LoadProgram(out aPath: string): integer;
-begin
-  Result := LoadProgramFile(iProgName.FileName, aPath);
-end;
-
 function TfmDevice.ResolveAutoStartPath(const aConfig: TComputerConfig): string;
 var
   path: string;
@@ -547,7 +576,6 @@ procedure TfmDevice.AutoStart(const aConfig: TComputerConfig);
 var
   path, loadPath: string;
   addr: integer;
-  adr: iSize16;
 begin
   path := ResolveAutoStartPath(aConfig);
   if (path = '') or not FileExists(path) then begin
@@ -558,76 +586,42 @@ begin
     Exit;
   end;
   pcComputer.ActivePage := TabSheetVideo;
-  addr := LoadProgramFile(path, loadPath);
-  iProgName.FileName := loadPath;
+  addr := DoLoadProgram(path, loadPath);
   if (addr < 0) then begin
-    mTools.Lines.Add(Format('Error %d loading file %s', [addr, loadPath]));
     Exit;
   end;
-  iAdrStart.Text := IntToHex(addr, 4);
-  adr := addr;
-  CPU.Trace(cbTrace.Checked);
-  CPU.RunCPU(adr, -1);
-  UpdateCPU_GUI();
+  iProgName.FileName := loadPath;
+  ExecuteProgram(loadPath);
 end;
 
-procedure TfmDevice.bnRunClick(Sender: TObject);
+procedure TfmDevice.btRunClick(Sender: TObject);
 var
-  addr: integer;
   path: string;
-  tStart, tEnd: TDateTime;
-  elapsed: double;
-  trace: boolean;
-  ope, cyc: int64;
-  mhz, mip: double;
 begin
-  addr := LoadProgram(path);
-  if (addr >= 0) then begin
-    iAdrStart.Text := IntToHex(addr, 4);
-    tStart := Now;
-    trace := cbTrace.Checked;
-    CPU.Trace(trace);
-    ope := CPU.Opers;
-    cyc := CPU.Cycles;
-    CPU.RunCPU(addr, getVal(iSteps.Caption));
-    tEnd := Now;
-    elapsed := MilliSecondsBetween(tEnd, tStart) / 1000;
-    if (elapsed > 0) then begin
-      ope := CPU.Opers - ope;
-      cyc := CPU.Cycles - cyc;
-      mhz := (cyc / elapsed) / 1000000;
-      mip := (ope / elapsed) / 1000000;
-    end
-    else begin
-      mhz := 0;
-      mip := 0;
-    end;
-    mTools.Lines.Add(Format(ExtractFileName(path) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
-  end
-  else begin
-    mTools.Lines.Add(Format('Error %d loading file %s', [addr, path]));
+  if (DoLoadProgram(iProgName.FileName, path) >= 0) then begin
+    ExecuteProgram(path);
   end;
 end;
 
-procedure TfmDevice.bCPU_HaltClick(Sender: TObject);
+procedure TfmDevice.btCPU_HaltClick(Sender: TObject);
 begin
   CPU.CPUState := ECPUState.stop;
   UpdateCPU_GUI();
 end;
 
-procedure TfmDevice.bCPU_ResumeClick(Sender: TObject);
+procedure TfmDevice.btCPU_ResumeClick(Sender: TObject);
 begin
   CPU.CPUState := ECPUState.active;
   UpdateCPU_GUI();
 end;
 
-procedure TfmDevice.bCPU_SoftResetClick(Sender: TObject);
+procedure TfmDevice.btCPU_SoftResetClick(Sender: TObject);
 begin
   CPU.SoftResetCPU;
   UpdateCPU_GUI();
 end;
 
-procedure TfmDevice.bCPU_HardResetClick(Sender: TObject);
+procedure TfmDevice.btCPU_HardResetClick(Sender: TObject);
 begin
   CPU.ResetCPU;
   UpdateCPU_GUI();
@@ -638,9 +632,9 @@ var
   halted: boolean;
 begin
   halted := CPU.CPUState = ECPUState.stop;
-  bCPU_Halt.Enabled := not halted;
-  bCPU_Resume.Enabled := halted;
-  bCPU_HardReset.Enabled := halted;
+  btCPU_Halt.Enabled := not halted;
+  btCPU_Resume.Enabled := halted;
+  btCPU_HardReset.Enabled := halted;
 end;
 
 function TfmDevice.getUsage(usage: AMemoryUsage): string;
@@ -656,7 +650,7 @@ begin
   end;
 end;
 
-procedure TfmDevice.bnDisAssClick(Sender: TObject);
+procedure TfmDevice.btDisassembleClick(Sender: TObject);
 var
   node: TAvgLvlTreeNode;
   addr: iSize16;
@@ -775,7 +769,7 @@ begin
 end;
 
 
-procedure TfmDevice.iDumpClick(Sender: TObject);
+procedure TfmDevice.btDumpClick(Sender: TObject);
 var
   block: integer;
 begin

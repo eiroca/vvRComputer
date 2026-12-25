@@ -21,9 +21,10 @@ object fmDevice: TfmDevice
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheetDisplay
+    ActivePage = TabSheet4
     Align = alClient
-    TabIndex = 0
+    AutoSize = True
+    TabIndex = 3
     TabOrder = 1
     OnEnter = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -115,9 +116,9 @@ object fmDevice: TfmDevice
           SpaceChar = '_'
         end
         object iAdrEnd: TMaskEdit
-          AnchorSideLeft.Control = bnDisAss
+          AnchorSideLeft.Control = btDisassemble
           AnchorSideLeft.Side = asrBottom
-          Left = 695
+          Left = 858
           Height = 36
           Top = 48
           Width = 64
@@ -129,10 +130,10 @@ object fmDevice: TfmDevice
           Text = ' 421'
           SpaceChar = '_'
         end
-        object bnDisAss: TButton
+        object btDisassemble: TButton
           AnchorSideLeft.Control = iProgName
           AnchorSideLeft.Side = asrBottom
-          Left = 558
+          Left = 721
           Height = 35
           Top = 48
           Width = 129
@@ -140,9 +141,9 @@ object fmDevice: TfmDevice
           BorderSpacing.Left = 15
           Caption = 'Disassemble to:'
           TabOrder = 0
-          OnClick = bnDisAssClick
+          OnClick = btDisassembleClick
         end
-        object iExecute: TButton
+        object btExecute: TButton
           AnchorSideLeft.Control = iAdrStart
           AnchorSideLeft.Side = asrBottom
           AnchorSideTop.Control = pnToolsTop
@@ -155,7 +156,7 @@ object fmDevice: TfmDevice
           BorderSpacing.Top = 8
           Caption = 'Execute'
           TabOrder = 3
-          OnClick = iExecuteClick
+          OnClick = btExecuteClick
         end
         object cbTrace: TCheckBox
           AnchorSideLeft.Control = iSteps
@@ -170,7 +171,7 @@ object fmDevice: TfmDevice
           Caption = 'Trace'
           TabOrder = 4
         end
-        object iDump: TButton
+        object btDump: TButton
           AnchorSideRight.Control = iBlockID
           Left = 8
           Height = 35
@@ -181,7 +182,7 @@ object fmDevice: TfmDevice
           BorderSpacing.Right = 8
           Caption = 'Dump Block'
           TabOrder = 5
-          OnClick = iDumpClick
+          OnClick = btDumpClick
         end
         object iBlockID: TMaskEdit
           AnchorSideLeft.Control = iAdrStart
@@ -204,17 +205,17 @@ object fmDevice: TfmDevice
           Left = 193
           Height = 35
           Top = 49
-          Width = 75
+          Width = 50
           AutoSize = True
           BorderSpacing.Left = 15
           Caption = 'Load'
           TabOrder = 7
           OnClick = btLoadClick
         end
-        object bnRun: TButton
+        object btRun: TButton
           AnchorSideLeft.Control = btLoad
           AnchorSideLeft.Side = asrBottom
-          Left = 276
+          Left = 251
           Height = 35
           Top = 49
           Width = 147
@@ -222,21 +223,27 @@ object fmDevice: TfmDevice
           BorderSpacing.Left = 8
           Caption = 'Run (PRG, COM) ->'
           TabOrder = 8
-          OnClick = bnRunClick
+          OnClick = btRunClick
         end
         object iProgName: TFileNameEdit
-          AnchorSideLeft.Control = bnRun
+          AnchorSideLeft.Control = btRun
           AnchorSideLeft.Side = asrBottom
-          Left = 431
+          Left = 406
           Height = 36
           Top = 48
-          Width = 112
-          BorderSpacing.Left = 8
-          TabOrder = 9
-          DefaultExt = '.prg'
+          Width = 300
+          FileName = 'hello.prg'
           DialogTitle = 'Select program file'
           Filter = 'Programs (*.prg;*.com)|*.prg;*.com|All files (*.*)|*.*'
-          FileName = 'hello.prg'
+          FilterIndex = 0
+          DefaultExt = '.prg'
+          HideDirectories = False
+          ButtonWidth = 23
+          NumGlyphs = 1
+          BorderSpacing.Left = 8
+          MaxLength = 0
+          TabOrder = 9
+          Text = 'hello.prg'
         end
         object iSteps: TEdit
           AnchorSideLeft.Control = lSteps
@@ -250,7 +257,7 @@ object fmDevice: TfmDevice
           Text = '-1'
         end
         object lSteps: TLabel
-          AnchorSideLeft.Control = iExecute
+          AnchorSideLeft.Control = btExecute
           AnchorSideLeft.Side = asrBottom
           Left = 274
           Height = 19
@@ -370,67 +377,117 @@ object fmDevice: TfmDevice
       Caption = 'CPU'
       ClientHeight = 492
       ClientWidth = 1057
-      object Panel1: TPanel
-        Left = 957
+      object pnMenu: TPanel
+        Left = 949
         Height = 492
         Top = 0
-        Width = 100
+        Width = 108
         Align = alRight
+        AutoSize = True
         BorderStyle = bsSingle
         ClientHeight = 490
-        ClientWidth = 98
+        ClientWidth = 106
         TabOrder = 0
-        object bCPU_Status: TButton
-          Left = 8
-          Height = 25
-          Top = 8
-          Width = 80
+        object btCPU_Status: TButton
+          AnchorSideLeft.Control = pnMenu
+          AnchorSideTop.Control = pnMenu
+          AnchorSideRight.Control = pnMenu
+          AnchorSideRight.Side = asrBottom
+          Left = 9
+          Height = 35
+          Top = 9
+          Width = 88
+          Anchors = [akTop, akLeft, akRight]
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
+          BorderSpacing.Right = 8
           Caption = 'Status'
           TabOrder = 0
-          OnClick = bCPU_StatusClick
+          OnClick = btCPU_StatusClick
         end
-        object bCPU_Halt: TButton
-          Left = 8
-          Height = 25
-          Top = 48
-          Width = 80
+        object btCPU_Halt: TButton
+          AnchorSideLeft.Control = pnMenu
+          AnchorSideTop.Control = btCPU_Status
+          AnchorSideTop.Side = asrBottom
+          AnchorSideRight.Control = pnMenu
+          AnchorSideRight.Side = asrBottom
+          Left = 9
+          Height = 35
+          Top = 59
+          Width = 88
+          Anchors = [akTop, akLeft, akRight]
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 15
+          BorderSpacing.Right = 8
           Caption = 'Halt'
           TabOrder = 1
-          OnClick = bCPU_HaltClick
+          OnClick = btCPU_HaltClick
         end
-        object bCPU_Resume: TButton
-          Left = 8
-          Height = 25
-          Top = 72
-          Width = 80
+        object btCPU_Resume: TButton
+          AnchorSideLeft.Control = pnMenu
+          AnchorSideTop.Control = btCPU_Halt
+          AnchorSideTop.Side = asrBottom
+          AnchorSideRight.Control = pnMenu
+          AnchorSideRight.Side = asrBottom
+          Left = 9
+          Height = 35
+          Top = 98
+          Width = 88
+          Anchors = [akTop, akLeft, akRight]
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 4
+          BorderSpacing.Right = 8
           Caption = 'Resume'
           TabOrder = 2
-          OnClick = bCPU_ResumeClick
+          OnClick = btCPU_ResumeClick
         end
-        object bCPU_SoftReset: TButton
-          Left = 8
-          Height = 25
-          Top = 112
-          Width = 80
+        object btCPU_SoftReset: TButton
+          AnchorSideLeft.Control = pnMenu
+          AnchorSideTop.Control = btCPU_Resume
+          AnchorSideTop.Side = asrBottom
+          AnchorSideRight.Control = pnMenu
+          AnchorSideRight.Side = asrBottom
+          Left = 9
+          Height = 35
+          Top = 148
+          Width = 88
+          Anchors = [akTop, akLeft, akRight]
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 15
+          BorderSpacing.Right = 8
           Caption = 'Soft Reset'
           TabOrder = 3
-          OnClick = bCPU_SoftResetClick
+          OnClick = btCPU_SoftResetClick
         end
-        object bCPU_HardReset: TButton
-          Left = 8
-          Height = 25
-          Top = 140
-          Width = 80
+        object btCPU_HardReset: TButton
+          AnchorSideLeft.Control = pnMenu
+          AnchorSideTop.Control = btCPU_SoftReset
+          AnchorSideTop.Side = asrBottom
+          AnchorSideRight.Control = pnMenu
+          AnchorSideRight.Side = asrBottom
+          Left = 9
+          Height = 35
+          Top = 187
+          Width = 88
+          Anchors = [akTop, akLeft, akRight]
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 4
+          BorderSpacing.Right = 8
           Caption = 'Reset'
           TabOrder = 4
-          OnClick = bCPU_HardResetClick
+          OnClick = btCPU_HardResetClick
         end
       end
       object mCPU: TMemo
         Left = 0
         Height = 492
         Top = 0
-        Width = 957
+        Width = 949
         Align = alClient
         Font.CharSet = ANSI_CHARSET
         Font.Color = clBlack

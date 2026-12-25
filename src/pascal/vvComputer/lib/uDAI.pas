@@ -127,8 +127,11 @@ type
     rom_bank: integer;
     FRomDir: string;
     FLoadedROMCount: integer;
+    FWritePageTable: TMemoryPageMap;
   private
     function LoadROM(const filename: string; var buf: array of byte): boolean;
+  protected
+    function GetWritePageTable: PMemoryPageMap; override;
   public
     constructor Create(aHub: TDeviceHub = nil; const aROMDir: string = '');
   public
@@ -440,6 +443,8 @@ end;
 { TDAIMMU }
 
 constructor TDAIMMU.Create(aHub: TDeviceHub; const aROMDir: string);
+var
+  i: integer;
 begin
   inherited Create;
   FillChar(FRam, SizeOf(FRam), 0);
@@ -447,6 +452,19 @@ begin
   FillChar(rom_banks, SizeOf(rom_banks), 0);
   FillChar(rom_io, SizeOf(rom_io), 0);
   FLoadedROMCount := 0;
+  // Fast CPU path:
+  //   ReadMemPages  -> RAM pages 0..11, main ROM pages 12..13 and banked ROM page 14.
+  //   WriteMemPages -> RAM pages 0..11 only; ROM pages 12..14 fall back to writeMemory
+  //                    (which ignores ROM writes). Page 15 stays on the slow path.
+  FillChar(FWritePageTable, SizeOf(FWritePageTable), 0);
+  for i := 0 to 11 do begin
+    FReadPageTable[i] := @FRam[i * BlockSize];
+    FWritePageTable[i] := @FRam[i * BlockSize];
+  end;
+  FReadPageTable[12] := @rom[0];
+  FReadPageTable[13] := @rom[BlockSize];
+  FReadPageTable[14] := @rom_banks[0][0];
+  FReadPageTable[15] := nil;
   if (aROMDir = '') then begin
     FRomDir := DAI_ROM_DIR;
   end
@@ -469,6 +487,11 @@ end;
 function TDAIMMU.GetRAM: pbyte;
 begin
   Result := @FRam[0];
+end;
+
+function TDAIMMU.GetWritePageTable: PMemoryPageMap;
+begin
+  Result := @FWritePageTable;
 end;
 
 function TDAIMMU.LoadROM(const filename: string; var buf: array of byte): boolean;
@@ -568,6 +591,7 @@ begin
     case address of
       $FD06: begin
         rom_bank := (v and %11000000) shr 6;
+        FReadPageTable[14] := @rom_banks[rom_bank][0];
       end;
     end;
   end;

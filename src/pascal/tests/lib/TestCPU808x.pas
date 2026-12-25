@@ -511,7 +511,8 @@ begin
   for i := 0 to 15 do begin
     pages[i] := @fMem.Data[i * BlockSize];
   end;
-  fCPU.MemPages := @pages;
+  fCPU.ReadMemPages := @pages;
+  fCPU.WriteMemPages := @pages;
   // MVI A,$42; STA $2000; HLT
   fMem.LoadBytes($0100, [$3E, $42, $32, $00, $20, $76]);
   addr := $0100;
@@ -520,7 +521,8 @@ begin
   AssertEquals('page table A', $42, fCPU.rA);
   AssertEquals('page table stored memory', $42, fMem.GetByte($2000));
   AssertEquals('page table HLT PC', $0105, addr);
-  fCPU.MemPages := nil;
+  fCPU.WriteMemPages := nil;
+  fCPU.ReadMemPages := nil;
 end;
 
 procedure TTestCPU808x.Test8080IllegalVariants;

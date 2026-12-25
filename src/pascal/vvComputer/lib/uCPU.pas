@@ -378,20 +378,28 @@ type
     // Emulator hooks
     FReadMem: Read8Memory16Call;
     FWriteMem: Write8Memory16Call;
-    FMemPages: PMemoryPageMap;
+    FReadMemPages: PMemoryPageMap;
+    FWriteMemPages: PMemoryPageMap;
+    procedure SetReadMemPages(aValue: PMemoryPageMap);
+    procedure SetWriteMemPages(aValue: PMemoryPageMap);
   protected
     function ReadMemFast(const address: iSize16): iSize8; inline;
     procedure WriteMemFast(const address: iSize16; const val: iSize8); inline;
   public
+    constructor Create;
     property ReadMem: Read8Memory16Call read FReadMem write FReadMem;
     property WriteMem: Write8Memory16Call read FWriteMem write FWriteMem;
-    property MemPages: PMemoryPageMap read FMemPages write FMemPages;
+    property ReadMemPages: PMemoryPageMap read FReadMemPages write SetReadMemPages;
+    property WriteMemPages: PMemoryPageMap read FWriteMemPages write SetWriteMemPages;
   public
     function ExecuteOpcode: POpcode; override;
     procedure DecodeInst(var addr: iSize16; var inst: RInstuction; incAddr: boolean = True); override;
   end;
 
 implementation
+
+var
+  EmptyMemPageMap: TMemoryPageMap;
 
 { TMemoryMap }
 function AddressSorter(d1, d2: Pointer): integer;
@@ -968,18 +976,40 @@ begin
   addr := PC;
 end;
 
+constructor TCPU_ClassA.Create;
+begin
+  inherited Create;
+  FReadMemPages := @EmptyMemPageMap;
+  FWriteMemPages := @EmptyMemPageMap;
+end;
+
+procedure TCPU_ClassA.SetReadMemPages(aValue: PMemoryPageMap);
+begin
+  if aValue <> nil then begin
+    FReadMemPages := aValue;
+  end
+  else begin
+    FReadMemPages := @EmptyMemPageMap;
+  end;
+end;
+
+procedure TCPU_ClassA.SetWriteMemPages(aValue: PMemoryPageMap);
+begin
+  if aValue <> nil then begin
+    FWriteMemPages := aValue;
+  end
+  else begin
+    FWriteMemPages := @EmptyMemPageMap;
+  end;
+end;
+
 function TCPU_ClassA.ReadMemFast(const address: iSize16): iSize8; inline;
 var
   p: pbyte;
 begin
-  if FMemPages <> nil then begin
-    p := FMemPages^[(address shr 12) and $F];
-    if p <> nil then begin
-      Result := p[address and $0FFF];
-    end
-    else begin
-      Result := FReadMem(address);
-    end;
+  p := FReadMemPages^[(address shr 12) and $F];
+  if p <> nil then begin
+    Result := p[address and $0FFF];
   end
   else begin
     Result := FReadMem(address);
@@ -990,14 +1020,9 @@ procedure TCPU_ClassA.WriteMemFast(const address: iSize16; const val: iSize8); i
 var
   p: pbyte;
 begin
-  if FMemPages <> nil then begin
-    p := FMemPages^[(address shr 12) and $F];
-    if p <> nil then begin
-      p[address and $0FFF] := val;
-    end
-    else begin
-      FWriteMem(address, val);
-    end;
+  p := FWriteMemPages^[(address shr 12) and $F];
+  if p <> nil then begin
+    p[address and $0FFF] := val;
   end
   else begin
     FWriteMem(address, val);

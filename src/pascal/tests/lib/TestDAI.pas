@@ -21,7 +21,7 @@ interface
 
 uses
   Classes, SysUtils, fpcunit, testregistry,
-  uDevice, uDAI;
+  uCPU, uCPU_8080, uDevice, uDeviceMMU, uDeviceCPU, uDAI;
 
 type
   TDAITestMemory = array of byte;
@@ -42,6 +42,7 @@ type
     procedure TearDown; override;
   published
     procedure TestMemoryMap;
+    procedure TestFastPageTable;
     procedure TestROMBankSwitch;
     procedure TestROMLoading;
     procedure TestRAMAccessor;
@@ -183,6 +184,55 @@ begin
   end;
 end;
 
+procedure TTestDAI.TestFastPageTable;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+  addr: iSize16;
+begin
+  mmu := NewMMU;
+  try
+    AssertTrue('read page 0 mapped', mmu.ReadPageTable^[0] = mmu.RAM);
+    AssertTrue('read page 11 mapped', mmu.ReadPageTable^[11] = mmu.RAM + 11 * BlockSize);
+    AssertTrue('read page 12 ROM mapped', mmu.ReadPageTable^[12] <> nil);
+    AssertTrue('read page 13 ROM mapped', mmu.ReadPageTable^[13] <> nil);
+    AssertTrue('read page 14 banked ROM mapped', mmu.ReadPageTable^[14] <> nil);
+    AssertEquals('read page 14 bank 0 byte', $10, mmu.ReadPageTable^[14][0]);
+    AssertTrue('read page 15 slow path', mmu.ReadPageTable^[15] = nil);
+    AssertTrue('write page 0 mapped', mmu.WritePageTable^[0] = mmu.RAM);
+    AssertTrue('write page 11 mapped', mmu.WritePageTable^[11] = mmu.RAM + 11 * BlockSize);
+    AssertTrue('write page 12 ROM slow path', mmu.WritePageTable^[12] = nil);
+    AssertTrue('write page 13 ROM slow path', mmu.WritePageTable^[13] = nil);
+    AssertTrue('write page 14 slow path', mmu.WritePageTable^[14] = nil);
+    AssertTrue('write page 15 slow path', mmu.WritePageTable^[15] = nil);
+
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    try
+      cpu.FreeOnTerminate := False;
+      cpu.Start;
+      cpu.ResetCPU;
+      // MVI A,$42; STA $C000 (ROM, ignored); STA $0200 (RAM); HLT
+      mmu.writeMemory($0100, $3E);
+      mmu.writeMemory($0101, $42);
+      mmu.writeMemory($0102, $32);
+      mmu.writeMemory($0103, $00);
+      mmu.writeMemory($0104, $C0);
+      mmu.writeMemory($0105, $32);
+      mmu.writeMemory($0106, $00);
+      mmu.writeMemory($0107, $02);
+      mmu.writeMemory($0108, $76);
+      addr := $0100;
+      cpu.RunCPU(addr, 100);
+      AssertEquals('fast path ROM write ignored', $A1, mmu.readMemory($C000));
+      AssertEquals('fast path RAM write', $42, mmu.readMemory($0200));
+    finally
+      cpu.Free;
+    end;
+  finally
+    mmu.Free;
+  end;
+end;
+
 procedure TTestDAI.TestROMBankSwitch;
 var
   mmu: TDAIMMU;
@@ -190,17 +240,22 @@ begin
   mmu := NewMMU;
   try
     AssertEquals('initial bank 0', $10, mmu.readMemory($E000));
+    AssertEquals('fast bank 0', $10, mmu.ReadPageTable^[14][0]);
     mmu.writeMemory($FD06, $40);
     AssertEquals('bank 1', $20, mmu.readMemory($E000));
+    AssertEquals('fast bank 1', $20, mmu.ReadPageTable^[14][0]);
     AssertEquals('bank 1 last', $21, mmu.readMemory($EFFF));
     AssertEquals('IO latch readback', $40, mmu.readMemory($FD06));
     mmu.writeMemory($FD06, $80);
     AssertEquals('bank 2', $30, mmu.readMemory($E000));
+    AssertEquals('fast bank 2', $30, mmu.ReadPageTable^[14][0]);
     mmu.writeMemory($FD06, $C0);
     AssertEquals('bank 3', $40, mmu.readMemory($E000));
+    AssertEquals('fast bank 3', $40, mmu.ReadPageTable^[14][0]);
     AssertEquals('bank 3 last', $41, mmu.readMemory($EFFF));
     mmu.writeMemory($FD06, $00);
     AssertEquals('back to bank 0', $10, mmu.readMemory($E000));
+    AssertEquals('fast back to bank 0', $10, mmu.ReadPageTable^[14][0]);
   finally
     mmu.Free;
   end;

@@ -106,13 +106,15 @@ type
   TMMUUnit = class(TDevice)
   protected
     regs: array[RegisterNum] of RegisterValue;
-    FPageTable: TMemoryPageMap;
-    function GetPageTable: PMemoryPageMap;
+    FReadPageTable: TMemoryPageMap;
+    function GetReadPageTable: PMemoryPageMap;
+    function GetWritePageTable: PMemoryPageMap; virtual;
   public
     constructor Create;
     procedure DoTask; override;
   public
-    property PageTable: PMemoryPageMap read GetPageTable;
+    property ReadPageTable: PMemoryPageMap read GetReadPageTable;
+    property WritePageTable: PMemoryPageMap read GetWritePageTable;
   public
     function LoadBIN(const filename: string; addr: integer): boolean;
     function LoadPRG(const filename: string): integer;
@@ -301,7 +303,7 @@ end;
 constructor TMMUUnit.Create;
 begin
   inherited Create;
-  FillChar(FPageTable, SizeOf(FPageTable), 0);
+  FillChar(FReadPageTable, SizeOf(FReadPageTable), 0);
   FillByte(regs, SizeOf(regs), 0);
   devDef.regRead := @RegisterRead;
   devDef.regWrite := @RegisterWrite;
@@ -350,9 +352,14 @@ begin
   end;
 end;
 
-function TMMUUnit.GetPageTable: PMemoryPageMap;
+function TMMUUnit.GetReadPageTable: PMemoryPageMap;
 begin
-  Result := @FPageTable;
+  Result := @FReadPageTable;
+end;
+
+function TMMUUnit.GetWritePageTable: PMemoryPageMap;
+begin
+  Result := @FReadPageTable;
 end;
 
 procedure TMMUUnit.Interrupt(const id: InterruptNum);
@@ -430,7 +437,7 @@ begin
   inherited Create;
   FMemory := TMemory64K.Create;
   for i := 0 to 15 do begin
-    FPageTable[i] := @FMemory.Data[i * 4096];
+    FReadPageTable[i] := @FMemory.Data[i * 4096];
   end;
 end;
 
@@ -560,10 +567,10 @@ var
 begin
   b := getBlock(banks[page], False);
   if b <> nil then begin
-    FPageTable[page] := @b.Data[0];
+    FReadPageTable[page] := @b.Data[0];
   end
   else begin
-    FPageTable[page] := nil;
+    FReadPageTable[page] := nil;
   end;
 end;
 
@@ -647,7 +654,7 @@ function TBankedMMUUnit.readMappedMemory(const address: AddressRange): byte;
 var
   p: pbyte;
 begin
-  p := FPageTable[(address shr 12) and $000F];
+  p := FReadPageTable[(address shr 12) and $000F];
   if p <> nil then begin
     Result := p[address and $0FFF];
   end
@@ -660,7 +667,7 @@ procedure TBankedMMUUnit.writeMappedMemory(const address: AddressRange; const v:
 var
   p: pbyte;
 begin
-  p := FPageTable[(address shr 12) and $000F];
+  p := FReadPageTable[(address shr 12) and $000F];
   if p <> nil then begin
     p[address and $0FFF] := v;
   end;
