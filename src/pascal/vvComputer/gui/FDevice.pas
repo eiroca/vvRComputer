@@ -106,6 +106,7 @@ type
     FThrottleActive: boolean;
     FThrottleStartTick: QWord;
     FThrottleStartCycle: int64;
+    FSerialBuffer: TMemoryStream;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -125,6 +126,7 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure DAISerialOutput(const aValue: byte);
+    procedure FlushSerialOutput;
     procedure CPUOnCycle(const aCycles: int64);
     procedure UpdateThrottle(const aCycles: int64);
     procedure CPUOnIRQ(const aIrq: integer);
@@ -238,23 +240,28 @@ begin
       LogOpen('InitEmulator DAI ROM dir missing: ' + romDir);
       mOutput.Lines.Add('ROM directory not found: ' + romDir);
     end;
-    MMU := TDAIMMU.Create(Hub, romDir);
+    MMU := TDAIMMU.Create(Hub, romDir, aConfig.EnableDCE);
     MMU.FreeOnTerminate := False;
     DAIIO := TDAIMMU(MMU).IO;
     if (DAIIO <> nil) then begin
       DAIIO.OnSerialOutput := @DAISerialOutput;
     end;
-    sdDir := aConfig.SDDir;
-    if (Trim(sdDir) = '') then begin
-      sdDir := DAI_SD_DIR;
+    if TDAIMMU(MMU).DCEEnabled then begin
+      sdDir := aConfig.SDDir;
+      if (Trim(sdDir) = '') then begin
+        sdDir := DAI_SD_DIR;
+      end;
+      sdDir := ResolveConfigPath(aConfig, sdDir, True);
+      LogOpen('InitEmulator DAI SD dir: ' + sdDir);
+      if not DirectoryExists(sdDir) then begin
+        LogOpen('InitEmulator DAI SD dir missing: ' + sdDir);
+        mOutput.Lines.Add('SD directory not found: ' + sdDir);
+      end;
+      TDAIMMU(MMU).DCE.SDRoot := sdDir;
+    end
+    else begin
+      LogOpen('InitEmulator DAI DCE bus disabled');
     end;
-    sdDir := ResolveConfigPath(aConfig, sdDir, True);
-    LogOpen('InitEmulator DAI SD dir: ' + sdDir);
-    if not DirectoryExists(sdDir) then begin
-      LogOpen('InitEmulator DAI SD dir missing: ' + sdDir);
-      mOutput.Lines.Add('SD directory not found: ' + sdDir);
-    end;
-    TDAIMMU(MMU).DCE.SDRoot := sdDir;
     romCountLoaded := TDAIMMU(MMU).LoadedROMCount;
     LogOpen('InitEmulator DAI MMU created, loaded ROMs=' + IntToStr(romCountLoaded));
   end
@@ -469,6 +476,7 @@ end;
 procedure TfmDevice.ShutdownEmulator;
 begin
   LogOpen('ShutdownEmulator begin');
+  FlushSerialOutput;
   if (DAIIO <> nil) then begin
     DAIIO.OnSerialOutput := nil;
     DAIIO.OnInterruptChange := nil;
@@ -498,6 +506,7 @@ begin
     FreeAndNil(MMU);
   end;
   FreeAndNil(Hub);
+  FreeAndNil(FSerialBuffer);
   FreeAndNil(fmVideo);
   FreeAndNil(fmConsole);
   LogOpen('ShutdownEmulator done');
@@ -604,24 +613,74 @@ begin
   end;
 end;
 
-procedure TfmDevice.DAISerialOutput(const aValue: byte);
+procedure TfmDevice.FlushSerialOutput;
 var
-  s: string;
+  buf, segment: string;
+  i, start: integer;
+
+  procedure AppendToLastLine(const aText: string);
+  begin
+    if (aText = '') or (mSerial = nil) then begin
+      Exit;
+    end;
+    if (mSerial.Lines.Count = 0) then begin
+      mSerial.Lines.Add(aText);
+    end
+    else begin
+      mSerial.Lines[mSerial.Lines.Count - 1] := mSerial.Lines[mSerial.Lines.Count - 1] + aText;
+    end;
+  end;
+
+begin
+  if (FSerialBuffer = nil) or (FSerialBuffer.Size = 0) then begin
+    Exit;
+  end;
+  SetLength(buf, FSerialBuffer.Size);
+  FSerialBuffer.Position := 0;
+  FSerialBuffer.ReadBuffer(buf[1], FSerialBuffer.Size);
+  FSerialBuffer.Clear;
+  if (mSerial = nil) then begin
+    Exit;
+  end;
+  mSerial.Lines.BeginUpdate;
+  try
+    start := 1;
+    for i := 1 to Length(buf) do begin
+      if (buf[i] = #10) then begin
+        if (i > start) then begin
+          segment := Copy(buf, start, i - start);
+          AppendToLastLine(segment);
+        end;
+        mSerial.Lines.Add('');
+        start := i + 1;
+      end;
+    end;
+    if (start <= Length(buf)) then begin
+      segment := Copy(buf, start, Length(buf) - start + 1);
+      AppendToLastLine(segment);
+    end;
+  finally
+    mSerial.Lines.EndUpdate;
+  end;
+end;
+
+procedure TfmDevice.DAISerialOutput(const aValue: byte);
 begin
   if (mSerial = nil) then begin
     Exit;
   end;
   if (aValue = $0A) then begin
-    mSerial.Lines.Add('');
+    if (FSerialBuffer = nil) then begin
+      FSerialBuffer := TMemoryStream.Create;
+    end;
+    FSerialBuffer.WriteBuffer(aValue, 1);
+    FlushSerialOutput;
   end
   else if (aValue <> $0D) and (aValue >= 32) and (aValue <= 126) then begin
-    s := chr(aValue);
-    if (mSerial.Lines.Count = 0) then begin
-      mSerial.Lines.Add(s);
-    end
-    else begin
-      mSerial.Lines[mSerial.Lines.Count - 1] := mSerial.Lines[mSerial.Lines.Count - 1] + s;
+    if (FSerialBuffer = nil) then begin
+      FSerialBuffer := TMemoryStream.Create;
     end;
+    FSerialBuffer.WriteBuffer(aValue, 1);
   end;
 end;
 
@@ -676,10 +735,14 @@ begin
   FThrottleStartTick := GetTickCount64;
   FThrottleStartCycle := CPU.Cycles;
   FThrottleActive := (DAIIO <> nil) and (CPU <> nil);
+  if (MMU is TDAIMMU) and (CPU is T80xxProcessorUnit) then begin
+    T80xxProcessorUnit(CPU).cpu.rSP := DAI_STACK_TOP;
+  end;
   try
     CPU.RunCPU(addr, getVal(iSteps.Text));
   finally
     FThrottleActive := False;
+    FlushSerialOutput;
   end;
   tEnd := Now;
   elapsed := MilliSecondsBetween(tEnd, tStart) / 1000;

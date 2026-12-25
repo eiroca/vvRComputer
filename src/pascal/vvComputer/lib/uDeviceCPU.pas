@@ -110,6 +110,8 @@ type
     cpu: CPUType;
   private
     FMMU: TMMUUnit;
+  protected
+    property MMU: TMMUUnit read FMMU;
   public
     halt: boolean;
   public
@@ -154,7 +156,9 @@ type
     procedure WriteIOCall(const address: byte; const val: byte);
     procedure HaltCall;
     function CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM; override;
+    procedure ResetCPU; override;
   protected
+    procedure ApplyInitialStackPointer;
     procedure Reset; override;
   end;
 
@@ -263,10 +267,30 @@ begin
   Result := TToolkitCPM.Create(TCPU_8080(cpu), aTerm);
 end;
 
+procedure T80xxProcessorUnit.ApplyInitialStackPointer;
+var
+  sp: integer;
+begin
+  if (MMU = nil) then begin
+    Exit;
+  end;
+  sp := MMU.InitialStackPointer;
+  if (sp >= 0) then begin
+    cpu.rSP := iSize16(sp);
+  end;
+end;
+
 procedure T80xxProcessorUnit.Reset;
 begin
   inherited Reset;
   cpu.Reset;
+  ApplyInitialStackPointer;
+end;
+
+procedure T80xxProcessorUnit.ResetCPU;
+begin
+  inherited ResetCPU;
+  ApplyInitialStackPointer;
 end;
 
 { T65xxProcessorUnit }

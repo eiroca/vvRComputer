@@ -52,6 +52,7 @@ type
     procedure TearDown; override;
   published
     procedure TestMemoryMap;
+    procedure TestDAIStackPointer;
     procedure TestFastPageTable;
     procedure TestROMBankSwitch;
     procedure TestKeyboardMatrix;
@@ -61,6 +62,7 @@ type
     procedure TestTimers;
     procedure TestVBlankTiming;
     procedure TestAudio;
+    procedure TestDCEDisabled;
     procedure TestDCEBoot;
     procedure TestDCEFiles;
     procedure TestDCEFileCommands;
@@ -330,6 +332,41 @@ begin
 
     AssertEquals('out of range read', 0, mmu.readMemory($10000));
   finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDAIStackPointer;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+  addr: iSize16;
+begin
+  mmu := NewMMU;
+  cpu := nil;
+  try
+    FSerialOut := '';
+    mmu.IO.OnSerialOutput := @SerialOut;
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    cpu.FreeOnTerminate := False;
+    cpu.Start;
+    cpu.ResetCPU;
+    AssertEquals('DAI initial SP', DAI_STACK_TOP, cpu.cpu.rSP);
+    // LXI B,$1234; PUSH B; HLT
+    mmu.writeMemory($0100, $01);
+    mmu.writeMemory($0101, $34);
+    mmu.writeMemory($0102, $12);
+    mmu.writeMemory($0103, $C5);
+    mmu.writeMemory($0104, $76);
+    addr := $0100;
+    cpu.RunCPU(addr, 100);
+    AssertEquals('PUSH B high in stack SRAM', $12, mmu.readMemory($F8FF));
+    AssertEquals('PUSH B low in stack SRAM', $34, mmu.readMemory($F8FE));
+    AssertEquals('SP after PUSH B', $F8FE, cpu.cpu.rSP);
+    AssertEquals('no serial output from stack', '', FSerialOut);
+  finally
+    mmu.IO.OnSerialOutput := nil;
+    cpu.Free;
     mmu.Free;
   end;
 end;
@@ -718,6 +755,27 @@ begin
   finally
     TDAIMMU(mmu).Sound := nil;
     sound.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDCEDisabled;
+var
+  mmu: TDAIMMU;
+begin
+  mmu := TDAIMMU.Create(nil, fDir, False);
+  mmu.FreeOnTerminate := False;
+  mmu.Start;
+  try
+    AssertNull('DCE disabled', mmu.DCE);
+    AssertFalse('DCEEnabled false', mmu.DCEEnabled);
+    mmu.writeMemory($FE00, $A5);
+    mmu.writeMemory($FE03, $98);
+    mmu.writeMemory($FE02, $01);
+    AssertEquals('disabled port A fallback', $A5, mmu.readMemory($FE00));
+    AssertEquals('disabled port C fallback', $01, mmu.readMemory($FE02));
+    AssertEquals('disabled control fallback', $98, mmu.readMemory($FE03));
+  finally
     mmu.Free;
   end;
 end;

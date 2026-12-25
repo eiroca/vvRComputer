@@ -36,7 +36,8 @@ type
   $0000-$BFFF RAM; $C000-$DFFF main ROM; $E000-$EFFF 4 banked ROMs ($FD06 bits6-7);
   $F000-$F7FF optional ROM I/O; $F800-$F8FF RAM.
   $F900-$FFFF I/O: $FBxx AM9511 FPU; $FCxx 8253 PIT/audio; $FD00-$FD06 discrete I/O;
-  $FE00-$FEFF 8255/DCE (TDAIDCE); $FF00-$FFFF TMS5501 (TDAIIO).
+  $FE00-$FEFF optional 8255/DCE bus (TDAIDCE, enabled by config DCE);
+  $FF00-$FFFF TMS5501 (TDAIIO).
   Fast CPU page tables: ReadPageTable pages 0..13 (RAM + main ROM), WritePageTable
   pages 0..11 (RAM only); page 14 banked ROM is refreshed on $FD06 writes.
 }
@@ -55,12 +56,14 @@ type
     FFPU: TDAIFPU;
     FSound: TDAISoundUnit;
   private
+    function GetDCEEnabled: boolean;
     function LoadROM(const filename: string; var buf: array of byte): boolean;
   protected
     function GetWritePageTable: PMemoryPageMap; override;
+    function GetInitialStackPointer: integer; override;
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   public
-    constructor Create(aHub: TDeviceHub = nil; const aROMDir: string = '');
+    constructor Create(aHub: TDeviceHub = nil; const aROMDir: string = ''; const aEnableDCE: boolean = True);
     destructor Destroy; override;
   public
     function readMemory(const address: AddressRange): byte; override;
@@ -71,6 +74,7 @@ type
     property LoadedROMCount: integer read FLoadedROMCount;
     property IO: TDAIIO read FIO;
     property DCE: TDAIDCE read FDCE;
+    property DCEEnabled: boolean read GetDCEEnabled;
     property FPU: TDAIFPU read FFPU;
     property Sound: TDAISoundUnit read FSound write FSound;
   public
@@ -87,7 +91,7 @@ uses
 
   { TDAIMMU }
 
-constructor TDAIMMU.Create(aHub: TDeviceHub; const aROMDir: string);
+constructor TDAIMMU.Create(aHub: TDeviceHub; const aROMDir: string; const aEnableDCE: boolean);
 var
   i: integer;
 begin
@@ -103,7 +107,12 @@ begin
   //                    (which ignores ROM writes). Page 15 stays on the slow path.
   FillChar(FWritePageTable, SizeOf(FWritePageTable), 0);
   FIO := TDAIIO.Create;
-  FDCE := TDAIDCE.Create;
+  if aEnableDCE then begin
+    FDCE := TDAIDCE.Create;
+  end
+  else begin
+    FDCE := nil;
+  end;
   FFPU := TDAIFPU.Create;
   for i := 0 to 11 do begin
     FReadPageTable[i] := @FRam[i * BlockSize];
@@ -140,6 +149,11 @@ begin
   inherited Destroy;
 end;
 
+function TDAIMMU.GetDCEEnabled: boolean;
+begin
+  Result := (FDCE <> nil);
+end;
+
 function TDAIMMU.GetRAM: pbyte;
 begin
   Result := @FRam[0];
@@ -148,6 +162,11 @@ end;
 function TDAIMMU.GetWritePageTable: PMemoryPageMap;
 begin
   Result := @FWritePageTable;
+end;
+
+function TDAIMMU.GetInitialStackPointer: integer;
+begin
+  Result := DAI_STACK_TOP;
 end;
 
 function TDAIMMU.SignalReset(const p1, p2: SignalValue): SignalValue;
@@ -269,7 +288,12 @@ begin
       end;
     end
     else if (address >= $FE00) and (address <= $FEFF) then begin
-      Result := FDCE.readIO(address);
+      if (FDCE <> nil) then begin
+        Result := FDCE.readIO(address);
+      end
+      else begin
+        Result := FRam[address];
+      end;
     end
     else if (address >= $FF00) and (address <= $FFFF) then begin
       reg := address and $0F;
@@ -308,7 +332,9 @@ begin
       Exit;
     end;
     if (address >= $FE00) and (address <= $FEFF) then begin
-      FDCE.writeIO(address, v);
+      if (FDCE <> nil) then begin
+        FDCE.writeIO(address, v);
+      end;
       Exit;
     end;
     if (address >= $FD00) and (address <= $FDFF) then begin

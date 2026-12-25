@@ -38,6 +38,8 @@ Supported keys:
 - `VDU`: video device type (`Generic` or `None`)
 - `SDU` / `SPU`: sound device type (`Generic` or `None`)
 - `CPM`: enable CP/M BDOS console interception where supported
+- `DCE`: enable DAI DCE bus/8255 PIO and SD-card interface (default: 1)
+- `SDDir`: directory mapped as DAI DCE SD-card root
 - `ROMDir`: directory containing `bank_XXXX.bin` files (defaults to `ROM`)
 - `ROM` / `ROMBank` and `ROM0..N` / `ROM0Bank..NBank`: explicit ROM files
   and their banks; when the bank is omitted it is inferred from `bank_XXXX.bin`

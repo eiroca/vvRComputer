@@ -109,12 +109,14 @@ type
     FReadPageTable: TMemoryPageMap;
     function GetReadPageTable: PMemoryPageMap;
     function GetWritePageTable: PMemoryPageMap; virtual;
+    function GetInitialStackPointer: integer; virtual;
   public
     constructor Create;
     procedure DoTask; override;
   public
     property ReadPageTable: PMemoryPageMap read GetReadPageTable;
     property WritePageTable: PMemoryPageMap read GetWritePageTable;
+    property InitialStackPointer: integer read GetInitialStackPointer;
   public
     function LoadBIN(const filename: string; addr: integer): boolean;
     function LoadPRG(const filename: string): integer;
@@ -408,6 +410,11 @@ end;
 function TMMUUnit.GetPage(const page: NumBank): BlockRange;
 begin
   Result := page;
+end;
+
+function TMMUUnit.GetInitialStackPointer: integer;
+begin
+  Result := -1;
 end;
 
 procedure TMMUUnit.RegisterWrite(const reg: RegisterNum; const p: RegisterValue);

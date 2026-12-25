@@ -42,6 +42,7 @@ const
   DAI_FONT_FILE = 'nch.bin';
 
   DAI_FRAMEBUFFER_ADDR = $BFFF;
+  DAI_STACK_TOP = $F900;               // stack grows down into $F8xx SRAM
   DAI_UPDATE_INTERVAL = 1000 div DAI_FRAME_RATE;
 
   DAI_RES_COLS: array[0..3] of integer = (11, 22, 44, 66);
