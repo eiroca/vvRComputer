@@ -31,7 +31,13 @@ type
   private
     fDir: string;
     FSerialOut: string;
+    FKeyMMU: TDAIMMU;
+    FKeyCPU: T80xxProcessorUnit;
     procedure SerialOut(const aValue: byte);
+    procedure SyncKeyIRQ;
+    procedure KeyIRQChange;
+    procedure KeyCycle(const aCycles: int64);
+    procedure KeyOnIRQ(const aIrq: integer);
     procedure WriteFile(const fileName: string; size: integer; const First, last: byte);
     function NewMMU: TDAIMMU;
     function NewMemory: TDAITestMemory;
@@ -60,6 +66,8 @@ type
     procedure TestSerialPorts;
     procedure TestRandomBit;
     procedure TestTimers;
+    procedure TestTimerForwarding;
+    procedure TestKeyboardIRQ;
     procedure TestVBlankTiming;
     procedure TestAudio;
     procedure TestDCEDisabled;
@@ -73,7 +81,11 @@ type
     procedure TestDecoderGraph4Fill;
     procedure TestDecoderGraph16;
     procedure TestDecoderText4;
+    procedure TestDecoderText4MediumShared;
+    procedure TestDecoderText4MediumUnit;
     procedure TestDecoderText16;
+    procedure TestDecoderText16MediumShared;
+    procedure TestDecoderText16MediumUnit;
     procedure TestDecoderBounds;
     procedure TestDecoderFont;
     procedure TestVideoUnitRender;
@@ -109,6 +121,46 @@ end;
 procedure TTestDAI.SerialOut(const aValue: byte);
 begin
   FSerialOut := FSerialOut + chr(aValue);
+end;
+
+procedure TTestDAI.SyncKeyIRQ;
+var
+  mask: byte;
+  i: integer;
+begin
+  if (FKeyMMU = nil) or (FKeyCPU = nil) then begin
+    Exit;
+  end;
+  if FKeyMMU.IO.InterruptLineAsserted then begin
+    mask := FKeyMMU.IO.PendingInterruptMask;
+  end
+  else begin
+    mask := 0;
+  end;
+  for i := 0 to 7 do begin
+    FKeyCPU.SetIRQ(i, (mask and (1 shl i)) <> 0);
+  end;
+end;
+
+procedure TTestDAI.KeyIRQChange;
+begin
+  SyncKeyIRQ;
+end;
+
+procedure TTestDAI.KeyCycle(const aCycles: int64);
+begin
+  if (FKeyMMU <> nil) then begin
+    FKeyMMU.IO.AdvanceCycles(aCycles);
+  end;
+  SyncKeyIRQ;
+end;
+
+procedure TTestDAI.KeyOnIRQ(const aIrq: integer);
+begin
+  if (FKeyMMU <> nil) then begin
+    FKeyMMU.IO.AcknowledgeInterrupt(aIrq);
+  end;
+  SyncKeyIRQ;
 end;
 
 procedure TTestDAI.WriteFile(const fileName: string; size: integer; const First, last: byte);
@@ -661,6 +713,85 @@ begin
     AssertFalse('timer5 suppressed by XI7', io.InterruptLineAsserted);
   finally
     io.Free;
+  end;
+end;
+
+procedure TTestDAI.TestTimerForwarding;
+var
+  mmu: TDAIMMU;
+begin
+  mmu := NewMMU;
+  try
+    mmu.writeMemory($FFF4, $0C); // IA enable + XI7
+    mmu.writeMemory($FFF8, $40); // timer 4 interrupt mask
+    mmu.writeMemory($FFF7, $01); // keyboard column 0
+    AssertTrue('timer4 press H', mmu.IO.HandleKey(VK_H, True));
+    mmu.writeMemory($FFFC, $01); // timer 4 reload: 1 * 128 cycles
+    mmu.IO.AdvanceCycles(128);
+    AssertTrue('timer4 via MMU asserted', mmu.IO.InterruptLineAsserted);
+    AssertTrue('timer4 pending mask', (mmu.IO.PendingInterruptMask and $40) <> 0);
+    AssertEquals('timer4 vector', $F7, mmu.readMemory($FF02));
+    AssertEquals('timer4 keyboard H', $08, mmu.readMemory($FF01));
+    AssertFalse('timer4 acknowledged', mmu.IO.InterruptLineAsserted);
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestKeyboardIRQ;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+  addr: iSize16;
+  i: integer;
+begin
+  FKeyMMU := nil;
+  FKeyCPU := nil;
+  mmu := NewMMU;
+  cpu := nil;
+  try
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    cpu.FreeOnTerminate := False;
+    FKeyMMU := mmu;
+    FKeyCPU := cpu;
+    mmu.IO.OnInterruptChange := @KeyIRQChange;
+    cpu.SetIRQCallback(@KeyOnIRQ);
+    cpu.SetCycleCallback(128, @KeyCycle);
+    cpu.Start;
+    cpu.ResetCPU;
+    // $0100: LXI SP,$F900; timer4/keyboard setup; EI; NOPs; HLT
+    mmu.writeMemory($0100, $31); mmu.writeMemory($0101, $00); mmu.writeMemory($0102, $F9);
+    mmu.writeMemory($0103, $3E); mmu.writeMemory($0104, $0C); // MVI A,$0C (IAE+XI7)
+    mmu.writeMemory($0105, $32); mmu.writeMemory($0106, $F4); mmu.writeMemory($0107, $FF); // STA $FFF4
+    mmu.writeMemory($0108, $3E); mmu.writeMemory($0109, $40); // MVI A,$40 (timer4 mask)
+    mmu.writeMemory($010A, $32); mmu.writeMemory($010B, $F8); mmu.writeMemory($010C, $FF); // STA $FFF8
+    mmu.writeMemory($010D, $3E); mmu.writeMemory($010E, $01); // MVI A,$01 (column 0)
+    mmu.writeMemory($010F, $32); mmu.writeMemory($0110, $F7); mmu.writeMemory($0111, $FF); // STA $FFF7
+    mmu.writeMemory($0112, $32); mmu.writeMemory($0113, $FC); mmu.writeMemory($0114, $FF); // STA $FFFC (timer4)
+    mmu.writeMemory($0115, $FB); // EI
+    for i := 0 to 199 do begin
+      mmu.writeMemory($0116 + i, $00); // NOP
+    end;
+    mmu.writeMemory($01DE, $76); // HLT fallback
+    // $0030 handler: LDA $FF01; STA $0200; HLT
+    mmu.writeMemory($0030, $3A); mmu.writeMemory($0031, $01); mmu.writeMemory($0032, $FF);
+    mmu.writeMemory($0033, $32); mmu.writeMemory($0034, $00); mmu.writeMemory($0035, $02);
+    mmu.writeMemory($0036, $76);
+    AssertTrue('press H', mmu.IO.HandleKey(VK_H, True));
+    addr := $0100;
+    cpu.RunCPU(addr, 1000);
+    AssertEquals('keyboard IRQ handler read H', $08, mmu.readMemory($0200));
+    AssertEquals('CPU stopped at handler HLT', $0036, cpu.cpu.rPC);
+  finally
+    mmu.IO.OnInterruptChange := nil;
+    if (cpu <> nil) then begin
+      cpu.SetCycleCallback(0, nil);
+      cpu.SetIRQCallback(nil);
+    end;
+    FKeyMMU := nil;
+    FKeyCPU := nil;
+    cpu.Free;
+    mmu.Free;
   end;
 end;
 
@@ -1272,6 +1403,72 @@ begin
   end;
 end;
 
+procedure TTestDAI.TestDecoderText4MediumShared;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    decoder.SetFontByte(16, $01);
+    decoder.SetFontByte(32, $02);
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 1, 1, 0, True, True, 1, 15);
+    EmitDataPair(mem, addr, 1, 0);
+    EmitDataPair(mem, addr, 0, 0); // low/medium-res padding
+    EmitControlWord(mem, addr, 1, 1, 0, False, True, 1, 15);
+    EmitDataPair(mem, addr, 2, 0);
+    EmitDataPair(mem, addr, 0, 0);
+    EmitTail(mem, addr);
+
+    AssertTrue('decode text4 medium shared', decoder.Decode(@mem[0]));
+    AssertEquals('text4 medium shared line1', DAI_PALETTE[15], decoder.GetPixel(0, 0));
+    AssertEquals('text4 medium shared line2 low', DAI_PALETTE[0], decoder.GetPixel(0, 3));
+    AssertEquals('text4 medium shared line2 high', DAI_PALETTE[15], decoder.GetPixel(6, 3));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderText4MediumUnit;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr, i: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    decoder.SetFontByte(16, $01);
+    decoder.SetFontByte(32, $02);
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 1, 1, 0, True, False, 1, 15);
+    EmitDataPair(mem, addr, 1, 0);
+    for i := 1 to DAI_RES_COLS[1] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitDataPair(mem, addr, 0, 0);
+    EmitControlWord(mem, addr, 1, 1, 0, False, False, 1, 15);
+    EmitDataPair(mem, addr, 2, 0);
+    for i := 1 to DAI_RES_COLS[1] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitDataPair(mem, addr, 0, 0);
+    EmitTail(mem, addr);
+
+    AssertTrue('decode text4 medium unit', decoder.Decode(@mem[0]));
+    AssertEquals('text4 medium unit line1', DAI_PALETTE[15], decoder.GetPixel(0, 0));
+    AssertEquals('text4 medium unit line2 low', DAI_PALETTE[0], decoder.GetPixel(0, 3));
+    AssertEquals('text4 medium unit line2 high', DAI_PALETTE[15], decoder.GetPixel(6, 3));
+  finally
+    decoder.Free;
+  end;
+end;
+
 procedure TTestDAI.TestDecoderText16;
 var
   decoder: TDAIVideoDecoder;
@@ -1294,6 +1491,74 @@ begin
     AssertTrue('decode text16', decoder.Decode(@mem[0]));
     AssertEquals('text16 selected color', DAI_PALETTE[5], decoder.GetPixel(0, 0));
     AssertEquals('text16 base color', DAI_PALETTE[3], decoder.GetPixel(3, 0));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderText16MediumShared;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    decoder.SetFontByte(16, $01);
+    decoder.SetFontByte(32, $02);
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 1, 3, 0, False, True, 0, 0);
+    EmitDataPair(mem, addr, 1, $53);
+    EmitDataPair(mem, addr, 0, 0);
+    EmitControlWord(mem, addr, 1, 3, 0, False, True, 0, 0);
+    EmitDataPair(mem, addr, 2, $A7);
+    EmitDataPair(mem, addr, 0, 0);
+    EmitTail(mem, addr);
+
+    AssertTrue('decode text16 medium shared', decoder.Decode(@mem[0]));
+    AssertEquals('text16 medium shared line1 selected', DAI_PALETTE[5], decoder.GetPixel(0, 0));
+    AssertEquals('text16 medium shared line1 base', DAI_PALETTE[3], decoder.GetPixel(6, 0));
+    AssertEquals('text16 medium shared line2 base', DAI_PALETTE[7], decoder.GetPixel(0, 3));
+    AssertEquals('text16 medium shared line2 selected', DAI_PALETTE[10], decoder.GetPixel(6, 3));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderText16MediumUnit;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr, i: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    decoder.SetFontByte(16, $01);
+    decoder.SetFontByte(32, $02);
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 1, 3, 0, False, False, 0, 0);
+    EmitDataPair(mem, addr, 1, $53);
+    for i := 1 to DAI_RES_COLS[1] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitDataPair(mem, addr, 0, 0);
+    EmitControlWord(mem, addr, 1, 3, 0, False, False, 0, 0);
+    EmitDataPair(mem, addr, 2, $A7);
+    for i := 1 to DAI_RES_COLS[1] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitDataPair(mem, addr, 0, 0);
+    EmitTail(mem, addr);
+
+    AssertTrue('decode text16 medium unit', decoder.Decode(@mem[0]));
+    AssertEquals('text16 medium unit line1 selected', DAI_PALETTE[5], decoder.GetPixel(0, 0));
+    AssertEquals('text16 medium unit line1 base', DAI_PALETTE[3], decoder.GetPixel(6, 0));
+    AssertEquals('text16 medium unit line2 base', DAI_PALETTE[7], decoder.GetPixel(0, 3));
+    AssertEquals('text16 medium unit line2 selected', DAI_PALETTE[10], decoder.GetPixel(6, 3));
   finally
     decoder.Free;
   end;

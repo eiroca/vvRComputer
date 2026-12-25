@@ -13,6 +13,7 @@
 *
 *)
       end;
+      CheckCycleCallback();
       Dec(batch);
     until (state = stop) or (batch = 0);
     {$ifdef USE_LCL}

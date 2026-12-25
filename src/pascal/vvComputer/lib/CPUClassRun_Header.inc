@@ -35,7 +35,7 @@
           break;
         end;
       end;
-      if FActiveIRQs.status <> 0 then begin
+      if FActiveIRQs.Status <> 0 then begin
         if CheckIRQs() then begin
           DoFirstIRQ();
         end;

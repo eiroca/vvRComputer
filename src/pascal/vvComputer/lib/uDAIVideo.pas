@@ -195,7 +195,7 @@ function TDAIVideoDecoder.Decode(const aMemory: pbyte; const aStartAddr: integer
 var
   curAddr, curLin: integer;
   resolution, mode, repLines, colorReg, colorSel: integer;
-  enableChange, unitColor: boolean;
+  enableChange, unitColor, isChar: boolean;
   lineCols, lineDotWdt, lineDotHei, dataSize, rowCount: integer;
   b1, b2, byte1, charData: byte;
   d1, d2: array[0..DAI_MAX_RES_COLS - 1] of byte;
@@ -229,6 +229,7 @@ begin
     Dec(curAddr);
     resolution := (b1 shr 4) and 3;
     mode := (b1 shr 6) and 3;
+    isChar := (mode and 1) <> 0;
     repLines := b1 and $0F;
     enableChange := (b2 and $80) <> 0;
     unitColor := (b2 and $40) = 0;
@@ -266,6 +267,15 @@ begin
         d2[i] := aMemory[curAddr];
         Dec(curAddr);
       end;
+    end;
+    // Low/medium resolution lines include a 2-byte padding word after the
+    // character data.  Shared graphics lines have it too; high resolution
+    // and per-column graphics lines do not (see MAME dai_v.cpp).
+    if (resolution < 2) and (isChar or unitColor) then begin
+      if (curAddr < 2) then begin
+        Exit;
+      end;
+      Dec(curAddr, 2);
     end;
     for i := 0 to 3 do begin
       map4[i] := DAI_PALETTE[FColorReg[i]];

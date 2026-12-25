@@ -21,12 +21,12 @@ object fmDevice: TfmDevice
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheet4
+    ActivePage = TabSheet2
     Align = alClient
     AutoSize = True
-    TabIndex = 3
+    TabIndex = 6
     TabOrder = 1
-    OnEnter = pcComputerEnter
+    OnChange = pcComputerEnter
     object TabSheetDisplay: TTabSheet
       Caption = 'Terminal'
     end
@@ -51,7 +51,7 @@ object fmDevice: TfmDevice
           Left = 8
           Height = 19
           Top = 14
-          Width = 42
+          Width = 40
           Caption = 'Send:'
           ParentColor = False
         end
@@ -61,35 +61,45 @@ object fmDevice: TfmDevice
           Top = 8
           Width = 600
           TabOrder = 0
-          Text = ''
         end
         object btSerialSend: TButton
           Left = 664
           Height = 35
           Top = 8
-          Width = 73
+          Width = 52
           AutoSize = True
           Caption = 'Send'
           TabOrder = 1
           OnClick = btSerialSendClick
         end
-        object cbSerialNewLine: TCheckBox
-          Left = 744
+        object cbSerialCR: TCheckBox
+          Left = 724
           Height = 23
           Top = 14
-          Width = 90
-          Caption = 'Add CRLF'
+          Width = 75
+          Caption = 'Add CR'
           Checked = True
+          State = cbChecked
           TabOrder = 2
         end
+        object cbSerialLF: TCheckBox
+          Left = 802
+          Height = 23
+          Top = 14
+          Width = 75
+          Caption = 'Add LF'
+          Checked = True
+          State = cbChecked
+          TabOrder = 3
+        end
         object btSerialClear: TButton
-          Left = 844
+          Left = 884
           Height = 35
           Top = 8
-          Width = 73
+          Width = 54
           AutoSize = True
           Caption = 'Clear'
-          TabOrder = 3
+          TabOrder = 4
           OnClick = btSerialClearClick
         end
       end

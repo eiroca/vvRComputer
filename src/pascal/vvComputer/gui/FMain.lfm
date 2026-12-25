@@ -6,8 +6,12 @@ object fmMain: TfmMain
   Caption = 'Virtual Vintage Computer'
   Menu = MainMenu1
   LCLVersion = '4.8.0.0'
+  KeyPreview = True
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnKeyUp = FormKeyUp
   object MainMenu1: TMainMenu
     Left = 40
     Top = 16

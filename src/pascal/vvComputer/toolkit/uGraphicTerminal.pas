@@ -233,7 +233,7 @@ begin
   pbScreen.Canvas.Brush.Style := bsClear;
   pbScreen.Canvas.Pen.Style := psSolid;
   pbScreen.Canvas.Pen.Color := clRed;
-  pbScreen.Canvas.Rectangle(dest.Left, dest.Top, dest.Right - 1, dest.Bottom - 1);
+  pbScreen.Canvas.Rectangle(dest.Left, dest.Top, dest.Right, dest.Bottom);
 end;
 
 end.

@@ -353,7 +353,7 @@ begin
     end
     else if (address >= $FF00) and (address <= $FFFF) then begin
       reg := address and $0F;
-      if (reg >= 4) and (reg <= 8) then begin
+      if (reg >= 4) and (reg <= 13) then begin
         if (FIO <> nil) then begin
           FIO.writeIO(address, v);
         end;

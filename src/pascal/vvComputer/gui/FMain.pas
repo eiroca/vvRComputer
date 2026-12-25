@@ -36,8 +36,11 @@ type
     miAbout: TMenuItem;
     miSep2: TMenuItem;
     miExit: TMenuItem;
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure miAboutClick(Sender: TObject);
     procedure miExitClick(Sender: TObject);
     procedure miLoadConfigClick(Sender: TObject);
@@ -81,10 +84,37 @@ begin
   LogOpen('main form created');
 end;
 
+procedure TfmMain.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+begin
+  CanClose := True;
+  if (FDevice = nil) or not FDevice.ProgramRunning then begin
+    Exit;
+  end;
+  if MessageDlg('Emulated program', 'The emulated program is still running. Stop the CPU and exit?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then begin
+    CanClose := False;
+    Exit;
+  end;
+  FDevice.StopProgram;
+end;
+
 procedure TfmMain.FormDestroy(Sender: TObject);
 begin
   FreeAndNil(FDevice);
   FreeAndNil(FConfigs);
+end;
+
+procedure TfmMain.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (FDevice <> nil) and FDevice.HandleHostKey(Key, True) then begin
+    Key := 0;
+  end;
+end;
+
+procedure TfmMain.FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (FDevice <> nil) and FDevice.HandleHostKey(Key, False) then begin
+    Key := 0;
+  end;
 end;
 
 procedure TfmMain.LoadConfig(const aFileName: string; const aInteractive: boolean);

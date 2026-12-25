@@ -29,6 +29,9 @@ type
     fCPU: TCPU_8080;
     fMem: TMemory64K;
     fHalt: THaltCapture;
+    fCycleCalls: integer;
+    fLastCycle: int64;
+    procedure OnCycleCallback(const cycles: int64);
     procedure Use8080;
     procedure Use8085;
     procedure RunAt(const addr: word; const steps: integer);
@@ -46,10 +49,12 @@ type
     procedure TestRotates8080;
     procedure TestIOPorts;
     procedure TestInterrupt8080;
+    procedure TestInterruptHighIndex;
     procedure Test8085VFlagIncDec;
     procedure Test8085VFlagArithmetic;
     procedure Test8085RotatesAndCma;
     procedure TestRunWithPageTable;
+    procedure TestRunCycleCallback;
     procedure Test8080IllegalVariants;
     procedure Test8085IllegalVariants;
   end;
@@ -95,6 +100,12 @@ begin
   fCPU.WriteIO := @fMem.WriteIO;
   fCPU.OnHalt := @fHalt.Handle;
   fCPU.Reset;
+end;
+
+procedure TTestCPU808x.OnCycleCallback(const cycles: int64);
+begin
+  Inc(fCycleCalls);
+  fLastCycle := cycles;
 end;
 
 procedure TTestCPU808x.RunAt(const addr: word; const steps: integer);
@@ -338,6 +349,22 @@ begin
   AssertFalse('DI', fCPU.IRQAllowed);
 end;
 
+procedure TTestCPU808x.TestInterruptHighIndex;
+begin
+  // IRQ 6 vector at $0030 (TMS5501 timer 4/keyboard on DAI).
+  fMem.SetByte($0100, $00);
+  fMem.SetByte($0030, $76);
+
+  fCPU.IRQAllowed := True;
+  fCPU.IRQ[6] := True;
+  AssertTrue('IRQ6 active status', fCPU.Status.irqs_active.active[6]);
+  RunAt($0100, 1);
+  AssertEquals('IRQ6 vector PC', $0030, fCPU.rPC);
+  AssertEquals('IRQ6 state stops', Ord(ECPUState.stop), Ord(fCPU.State));
+  AssertEquals('IRQ6 stack SP', $FFFE, fCPU.rSP);
+  AssertFalse('IRQ6 cleared', fCPU.Status.irqs_active.active[6]);
+end;
+
 procedure TTestCPU808x.Test8085VFlagIncDec;
 begin
   Use8085;
@@ -523,6 +550,29 @@ begin
   AssertEquals('page table HLT PC', $0105, addr);
   fCPU.WriteMemPages := nil;
   fCPU.ReadMemPages := nil;
+end;
+
+procedure TTestCPU808x.TestRunCycleCallback;
+var
+  addr: iSize16;
+begin
+  // Exercise the shared concrete-CPU Run loop (CPUClassRun_Footer.inc).
+  fMem.LoadBytes($0100, [
+    $00, $00, $00, $00, $00, $00, $00, $00,
+    $00, $00, $00, $00, $00, $00, $00, $00,
+    $00, $00, $00, $00, $00, $00, $00, $00,
+    $00, $00, $00, $00, $00, $00, $00, $00,
+    $00, $00, $00, $00, $00, $00, $00, $00,
+    $76]);
+  fCycleCalls := 0;
+  fLastCycle := 0;
+  fCPU.SetCycleCallback(8, @OnCycleCallback);
+  addr := $0100;
+  fCPU.Run(addr, -1);
+  AssertTrue('cycle callback invoked', fCycleCalls >= 4);
+  AssertTrue('callback cycle positive', fLastCycle > 0);
+  AssertTrue('callback cycle bounded', fLastCycle <= fCPU.Cycles);
+  AssertEquals('HLT reached', $0128, addr);
 end;
 
 procedure TTestCPU808x.Test8080IllegalVariants;

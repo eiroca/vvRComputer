@@ -147,7 +147,7 @@ type
     rel
     );
 
-  TFlags = packed array[0..31] of boolean;
+  TFlags = bitpacked array[0..31] of boolean;
 
   TMemoryPageMap = array[0..15] of pbyte;
   PMemoryPageMap = ^TMemoryPageMap;
@@ -184,16 +184,16 @@ type
     cycle: integer;
   end;
 
-  TMaskedIRQs = record
+  TMaskedIRQs = packed record
     case boolean of
-      True: (masked: packed array[0..31] of boolean);
-      False: (status: uint32);
+      True: (masked: bitpacked array[0..31] of boolean);
+      False: (status: DWord);
   end;
 
-  TActiveIRQs = record
+  TActiveIRQs = packed record
     case boolean of
-      True: (active: packed array[0..31] of boolean);
-      False: (status: uint32);
+    True: (active: bitpacked array[0..31] of boolean);
+    False: (status: DWord);
   end;
 
   PInstruction = ^RInstuction;
@@ -654,8 +654,8 @@ begin
   with FInfo do begin
     setLength(FStatus.regs, FInfo.numRegs);
     setLength(FStatus.extras, FInfo.numExtras);
-    FActiveIRQs.status := 0;
-    FMaskedIRQs.status := 0;
+    FillChar(FActiveIRQs, SizeOf(FActiveIRQs), 0);
+    FillChar(FMaskedIRQs, SizeOf(FMaskedIRQs), 0);
   end;
 end;
 
@@ -663,7 +663,9 @@ procedure TCPU.SetIRQ(int: integer; active: boolean);
 begin
   with FInfo do begin
     if (int >= 0) and (int < numIRQs) then begin
-      FActiveIRQs.active[int] := active;
+      if (FActiveIRQs.active[int] <> active) then begin
+        FActiveIRQs.active[int] := active;
+      end;
     end;
   end;
 end;
@@ -671,7 +673,9 @@ end;
 procedure TCPU.ClearIRQ(int: integer);
 begin
   if (int >= 0) and (int < FInfo.numIRQs) then begin
-    FActiveIRQs.active[int] := False;
+    if (FActiveIRQs.active[int]) then begin
+      FActiveIRQs.active[int] := False;
+    end;
   end;
 end;
 
@@ -851,7 +855,7 @@ var
   i: integer;
 begin
   Result := False;
-  if FActiveIRQs.status = 0 then begin
+  if FActiveIRQs.Status = 0 then begin
     Exit;
   end;
   with FInfo do begin
@@ -984,7 +988,7 @@ begin
         UpdateCPUStatus();
         DecodeInst(PC, stepInst, False);
       end;
-      if FActiveIRQs.status <> 0 then begin
+      if FActiveIRQs.Status <> 0 then begin
         if CheckIRQs() = True then begin
           DoFirstIRQ();
         end;

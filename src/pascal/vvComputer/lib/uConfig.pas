@@ -41,6 +41,7 @@ type
     FSDU: string;
     FEnableCPM: boolean;
     FEnableDCE: boolean;
+    FEnableThrottle: boolean;
     FAutoStart: string;
     FHasROMDir: boolean;
     FROMDir: string;
@@ -60,6 +61,7 @@ type
     property SDU: string read FSDU write FSDU;
     property EnableCPM: boolean read FEnableCPM write FEnableCPM;
     property EnableDCE: boolean read FEnableDCE write FEnableDCE;
+    property EnableThrottle: boolean read FEnableThrottle write FEnableThrottle;
     property AutoStart: string read FAutoStart write FAutoStart;
     property HasROMDir: boolean read FHasROMDir write FHasROMDir;
     property ROMDir: string read FROMDir write FROMDir;
@@ -277,6 +279,7 @@ begin
           cfg.SDU := Trim(Ini.ReadString(section, 'SDU', Ini.ReadString(section, 'SPU', 'Generic')));
           cfg.EnableCPM := ReadBoolValue(Ini, section, 'CPM', True);
           cfg.EnableDCE := ReadBoolValue(Ini, section, 'DCE', True);
+          cfg.EnableThrottle := ReadBoolValue(Ini, section, 'Throttle', False);
           if Ini.ValueExists(section, 'AutoStart') then begin
             cfg.AutoStart := Trim(Ini.ReadString(section, 'AutoStart', ''));
           end;
@@ -330,6 +333,7 @@ begin
   FSDU := 'Generic';
   FEnableCPM := True;
   FEnableDCE := True;
+  FEnableThrottle := False;
   FAutoStart := 'autostart.prg';
   FHasROMDir := True;
   FROMDir := 'ROM';

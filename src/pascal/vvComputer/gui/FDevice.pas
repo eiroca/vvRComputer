@@ -74,7 +74,8 @@ type
     lSerialSend: TLabel;
     iSerialSend: TEdit;
     btSerialSend: TButton;
-    cbSerialNewLine: TCheckBox;
+    cbSerialCR: TCheckBox;
+    cbSerialLF: TCheckBox;
     btSerialClear: TButton;
     mSerial: TMemo;
     procedure btCPU_HardResetClick(Sender: TObject);
@@ -103,10 +104,12 @@ type
     tlkCPM: TToolkitCPM;
     fmConsole: FTextTerminal;
     fmVideo: FGraphicTerminal;
+    FThrottleEnabled: boolean;
     FThrottleActive: boolean;
     FThrottleStartTick: QWord;
     FThrottleStartCycle: int64;
     FSerialBuffer: TMemoryStream;
+    FProgramRunning: boolean;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -142,6 +145,9 @@ type
   public
     procedure InitEmulator(const aConfig: TComputerConfig);
     procedure AutoStart(const aConfig: TComputerConfig);
+    procedure StopProgram;
+    function HandleHostKey(const aKey: Word; const aPressed: boolean): boolean;
+    property ProgramRunning: boolean read FProgramRunning;
   end;
 
 var
@@ -179,6 +185,7 @@ var
 begin
   LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
   DAIIO := nil;
+  FThrottleEnabled := aConfig.EnableThrottle;
   romCountLoaded := 0;
   if not TryParseCPUModel(aConfig.CPU, model) then begin
     LogOpen('InitEmulator fail: unsupported CPU ' + aConfig.CPU);
@@ -516,6 +523,7 @@ procedure TfmDevice.FormCreate(Sender: TObject);
 var
   fn: string;
 begin
+  FProgramRunning := False;
   pcComputer.ActivePage := TabSheetDisplay;
   KeyPreview := True;
   OnKeyDown := @FormKeyDown;
@@ -527,21 +535,25 @@ begin
   mOutput.Clear;
 end;
 
+function TfmDevice.HandleHostKey(const aKey: Word; const aPressed: boolean): boolean;
+begin
+  Result := False;
+  if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
+    Result := DAIIO.HandleKey(aKey, aPressed);
+  end;
+end;
+
 procedure TfmDevice.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
-    if DAIIO.HandleKey(Key, True) then begin
-      Key := 0;
-    end;
+  if HandleHostKey(Key, True) then begin
+    Key := 0;
   end;
 end;
 
 procedure TfmDevice.FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
-    if DAIIO.HandleKey(Key, False) then begin
-      Key := 0;
-    end;
+  if HandleHostKey(Key, False) then begin
+    Key := 0;
   end;
 end;
 
@@ -694,8 +706,10 @@ begin
   for i := 1 to Length(iSerialSend.Text) do begin
     DAIIO.SerialInput(byte(iSerialSend.Text[i]));
   end;
-  if cbSerialNewLine.Checked then begin
+  if cbSerialCR.Checked then begin
     DAIIO.SerialInput($0D);
+  end;
+  if cbSerialLF.Checked then begin
     DAIIO.SerialInput($0A);
   end;
   iSerialSend.Text := '';
@@ -734,13 +748,15 @@ begin
   cyc := CPU.Cycles;
   FThrottleStartTick := GetTickCount64;
   FThrottleStartCycle := CPU.Cycles;
-  FThrottleActive := (DAIIO <> nil) and (CPU <> nil);
+  FThrottleActive := FThrottleEnabled and (DAIIO <> nil) and (CPU <> nil);
   if (MMU is TDAIMMU) and (CPU is T80xxProcessorUnit) then begin
     T80xxProcessorUnit(CPU).cpu.rSP := DAI_STACK_TOP;
   end;
+  FProgramRunning := True;
   try
     CPU.RunCPU(addr, getVal(iSteps.Text));
   finally
+    FProgramRunning := False;
     FThrottleActive := False;
     FlushSerialOutput;
   end;
@@ -758,6 +774,13 @@ begin
   end;
   mTools.Lines.Add(Format(ExtractFileName(aPath) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
   UpdateCPU_GUI();
+end;
+
+procedure TfmDevice.StopProgram;
+begin
+  if (CPU <> nil) then begin
+    CPU.CPUState := ECPUState.stop;
+  end;
 end;
 
 procedure TfmDevice.btCPU_StatusClick(Sender: TObject);
@@ -1159,7 +1182,13 @@ end;
 
 procedure TfmDevice.pcComputerEnter(Sender: TObject);
 begin
+  if (CPU = nil) then begin
+    Exit;
+  end;
   UpdateCPU_GUI();
+  if (pcComputer.ActivePage = TabSheet2) then begin
+    btCPU_StatusClick(nil);
+  end;
 end;
 
 {$ifdef USE_LCL}
