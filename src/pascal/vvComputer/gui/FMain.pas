@@ -48,6 +48,7 @@ type
     procedure CreateComputerMenu(const aError: string);
     procedure LoadConfig(const aFileName: string; const aInteractive: boolean);
     procedure OpenDevice(const aConfig: TComputerConfig);
+    procedure OpenRunConfig(const aName: string);
   public
 
   end;
@@ -59,11 +60,25 @@ implementation
 
 {$R *.lfm}
 
+procedure LogOpen(const aMsg: string);
+begin
+  WriteLn('[vvComputer] ' + aMsg);
+  Flush(Output);
+end;
+
 { TfmMain }
 
 procedure TfmMain.FormCreate(Sender: TObject);
+var
+  configFile: string;
 begin
-  LoadConfig(FindEmulatorIni(), False);
+  configFile := FindEmulatorIni();
+  LogOpen('main form create: loading ' + configFile);
+  LoadConfig(configFile, False);
+  if (FConfigs <> nil) then begin
+    OpenRunConfig(FConfigs.Run);
+  end;
+  LogOpen('main form created');
 end;
 
 procedure TfmMain.FormDestroy(Sender: TObject);
@@ -77,12 +92,16 @@ var
   err: string;
   configs: TComputerConfigList;
 begin
+  LogOpen('load config: ' + aFileName);
   if (Trim(aFileName) = '') or not FileExists(aFileName) then begin
     configs := TComputerConfigList.Create;
     err := 'emulator.ini not found';
   end
   else begin
     configs := LoadComputerConfigList(aFileName, err);
+  end;
+  if (err <> '') then begin
+    LogOpen('load config error: ' + Trim(err));
   end;
   if aInteractive and (err <> '') then begin
     MessageDlg('Load Config', Trim(err), mtError, [mbOK], 0);
@@ -93,7 +112,9 @@ begin
   end;
   FreeAndNil(FConfigs);
   FConfigs := configs;
+  LogOpen('loaded configs: ' + IntToStr(FConfigs.Count));
   CreateComputerMenu(err);
+  LogOpen('computer menu updated');
 end;
 
 procedure TfmMain.miLoadConfigClick(Sender: TObject);
@@ -153,13 +174,51 @@ end;
 
 procedure TfmMain.OpenDevice(const aConfig: TComputerConfig);
 begin
+  LogOpen('opening computer: ' + aConfig.Name);
   FreeAndNil(FDevice);
   FDevice := TfmDevice.Create(Self);
+  LogOpen('device form created');
   FDevice.Parent := Self;
   FDevice.BorderStyle := bsNone;
   FDevice.Align := alClient;
+  LogOpen('initializing emulator: ' + aConfig.Name);
   FDevice.InitEmulator(aConfig);
+  LogOpen('showing device form');
   FDevice.Show;
+  FDevice.AutoStart(aConfig);
+  LogOpen('computer opened: ' + aConfig.Name);
+end;
+
+procedure TfmMain.OpenRunConfig(const aName: string);
+var
+  i: integer;
+  runName: string;
+  cfg: TComputerConfig;
+begin
+  runName := Trim(aName);
+  if (runName = '') or (FConfigs = nil) then begin
+    Exit;
+  end;
+  cfg := nil;
+  for i := 0 to FConfigs.Count - 1 do begin
+    if SameText(Trim(FConfigs[i].Section), runName) then begin
+      cfg := FConfigs[i];
+      Break;
+    end;
+  end;
+  if (cfg = nil) then begin
+    for i := 0 to FConfigs.Count - 1 do begin
+      if SameText(Trim(FConfigs[i].Name), runName) then begin
+        cfg := FConfigs[i];
+        Break;
+      end;
+    end;
+  end;
+  if (cfg = nil) then begin
+    LogOpen('Run computer not found: ' + runName);
+    Exit;
+  end;
+  OpenDevice(cfg);
 end;
 
 procedure TfmMain.miComputerClick(Sender: TObject);

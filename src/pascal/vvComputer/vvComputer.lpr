@@ -25,20 +25,49 @@ uses
   athreads,
   {$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms, uConfig, uCPU, uCPU_65C02R, uCPU_6502, uCPU_6502U, uCPU_8080,
-  uCPU_8080U, uCPU_8085, uCPU_8085U, uDAI, uDevice, uDeviceCPU, uDeviceMMU,
-  uDeviceSDU, uDeviceVDU, uMisc, uEmuCPM, uGraphicTerminal,
-  uTextTerminal, FAboutGPL, uLCLUtils, FDevice, FMain;
+  Forms,
+  uConfig,
+  uCPU,
+  uCPU_65C02R,
+  uCPU_6502,
+  uCPU_6502U,
+  uCPU_8080,
+  uCPU_8080U,
+  uCPU_8085,
+  uCPU_8085U,
+  uDAI,
+  uDevice,
+  uDeviceCPU,
+  uDeviceMMU,
+  uDeviceSDU,
+  uDeviceVDU,
+  uMisc,
+  uEmuCPM,
+  uGraphicTerminal,
+  uTextTerminal,
+  FAboutGPL,
+  uLCLUtils,
+  FDevice,
+  FMain;
 
   {$R *.res}
 
 begin
   RequireDerivedFormResource := True;
-  Application.Scaled:=True;
+  WriteLn('[vvComputer] startup');
+  Flush(Output);
+  Application.Scaled := True;
   {$PUSH}
   {$WARN 5044 OFF}
   Application.MainFormOnTaskbar := True;
   {$POP}
+  WriteLn('[vvComputer] initializing LCL');
+  Flush(Output);
   Application.Initialize;
+  WriteLn('[vvComputer] creating main form');
+  Flush(Output);
+  Application.CreateForm(TfmMain, fmMain);
+  WriteLn('[vvComputer] entering message loop');
+  Flush(Output);
   Application.Run;
 end.

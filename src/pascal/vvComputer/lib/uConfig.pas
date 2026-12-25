@@ -40,6 +40,7 @@ type
     FVDU: string;
     FSDU: string;
     FEnableCPM: boolean;
+    FAutoStart: string;
     FHasROMDir: boolean;
     FROMDir: string;
     FROMS: array of TROMConfig;
@@ -56,6 +57,7 @@ type
     property VDU: string read FVDU write FVDU;
     property SDU: string read FSDU write FSDU;
     property EnableCPM: boolean read FEnableCPM write FEnableCPM;
+    property AutoStart: string read FAutoStart write FAutoStart;
     property HasROMDir: boolean read FHasROMDir write FHasROMDir;
     property ROMDir: string read FROMDir write FROMDir;
     property ROMCount: integer read GetROMCount;
@@ -65,9 +67,12 @@ type
   { TComputerConfigList }
 
   TComputerConfigList = class(TObjectList)
+  private
+    FRun: string;
   public
     constructor Create;
     function GetConfig(index: integer): TComputerConfig;
+    property Run: string read FRun write FRun;
     property Config[index: integer]: TComputerConfig read GetConfig; default;
   end;
 
@@ -141,6 +146,42 @@ begin
   end;
 end;
 
+function ReadGlobalIniValue(const aFileName, aIdent: string): string;
+var
+  Lines: TStringList;
+  i, sep: integer;
+  line, key, Value: string;
+begin
+  Result := '';
+  Lines := TStringList.Create;
+  try
+    Lines.LoadFromFile(aFileName);
+    for i := 0 to Lines.Count - 1 do begin
+      line := Trim(Lines[i]);
+      if (line = '') or (line[1] = ';') or (line[1] = '#') then begin
+        Continue;
+      end;
+      if (line[1] = '[') then begin
+        Break;
+      end;
+      sep := Pos('=', line);
+      if (sep = 0) then begin
+        Continue;
+      end;
+      key := Trim(Copy(line, 1, sep - 1));
+      if SameText(key, aIdent) then begin
+        Value := Trim(Copy(line, sep + 1, MaxInt));
+        if (Length(Value) > 1) and ((Value[1] = '"') or (Value[1] = '''')) and (Value[Length(Value)] = Value[1]) then begin
+          Value := Copy(Value, 2, Length(Value) - 2);
+        end;
+        Result := Value;
+      end;
+    end;
+  finally
+    Lines.Free;
+  end;
+end;
+
 function ParseROMEntries(Ini: TCustomIniFile; const aSection: string; aConfig: TComputerConfig): integer;
 var
   i, Count, bank: integer;
@@ -200,6 +241,13 @@ begin
     aError := 'emulator.ini not found';
     Exit;
   end;
+  try
+    Result.Run := ReadGlobalIniValue(aFileName, 'Run');
+  except
+    on E: Exception do begin
+      aError := aError + 'Unable to read ' + aFileName + ': ' + E.Message + LineEnding;
+    end;
+  end;
   Ini := nil;
   sectionList := TStringList.Create;
   try
@@ -224,6 +272,9 @@ begin
           cfg.VDU := Trim(Ini.ReadString(section, 'VDU', 'Generic'));
           cfg.SDU := Trim(Ini.ReadString(section, 'SDU', Ini.ReadString(section, 'SPU', 'Generic')));
           cfg.EnableCPM := ReadBoolValue(Ini, section, 'CPM', True);
+          if Ini.ValueExists(section, 'AutoStart') then begin
+            cfg.AutoStart := Trim(Ini.ReadString(section, 'AutoStart', ''));
+          end;
           cfg.HasROMDir := Ini.ValueExists(section, 'ROMDir');
           if (cfg.HasROMDir) then begin
             cfg.ROMDir := Trim(Ini.ReadString(section, 'ROMDir', ''));
@@ -267,6 +318,7 @@ begin
   FVDU := 'Generic';
   FSDU := 'Generic';
   FEnableCPM := True;
+  FAutoStart := 'autostart.prg';
   FHasROMDir := True;
   FROMDir := 'ROM';
 end;

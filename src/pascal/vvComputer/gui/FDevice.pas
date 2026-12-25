@@ -21,12 +21,12 @@ unit FDevice;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls,
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, EditBtn,
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
   FileUtil, DateUtils, AvgLvlTree,
   uLCLUtils,
   uTextTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
-  uDeviceCPU, uDeviceVDU, uDeviceSDU,
+  uDeviceCPU, uDeviceVDU, uDeviceSDU, uDAI,
   uConfig, uEmuCPM,
   Types, TypInfo;
 
@@ -40,11 +40,12 @@ type
     bCPU_Status: TButton;
     bCPU_Halt: TButton;
     bCPU_SoftReset: TButton;
+    btLoad: TButton;
     cbLog: TCheckBox;
     bnRun: TButton;
     cbTrace: TCheckBox;
     dgDevices: TDrawGrid;
-    iProgName: TEdit;
+    iProgName: TFileNameEdit;
     iAdrEnd: TMaskEdit;
     iAdrStart: TMaskEdit;
     iBlockID: TMaskEdit;
@@ -72,6 +73,7 @@ type
     procedure bCPU_HaltClick(Sender: TObject);
     procedure bCPU_SoftResetClick(Sender: TObject);
     procedure bCPU_StatusClick(Sender: TObject);
+    procedure btLoadClick(Sender: TObject);
     procedure bnRunClick(Sender: TObject);
     procedure iExecuteClick(Sender: TObject);
     procedure bnDisAssClick(Sender: TObject);
@@ -82,7 +84,7 @@ type
     procedure pcComputerEnter(Sender: TObject);
   private
     Hub: TDeviceHub;
-    MMU: TBankedMMUUnit;
+    MMU: TMMUUnit;
     CPU: TProcessorUnitBase;
     VPU: TVideoUnit;
     SPU: TSoundUnit;
@@ -105,11 +107,15 @@ type
     function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
+    function LoadProgram(out aPath: string): integer;
+    function LoadProgramFile(const aFileName: string; out aPath: string): integer;
+    function ResolveAutoStartPath(const aConfig: TComputerConfig): string;
     procedure DumpMem(addr: word; size: word);
     procedure DumpBlock(block: BlockRange);
     function breakpoint(): boolean;
   public
     procedure InitEmulator(const aConfig: TComputerConfig);
+    procedure AutoStart(const aConfig: TComputerConfig);
   end;
 
 var
@@ -125,52 +131,106 @@ uses
 const
   MemoryUsageName: array [EMemoryUsage] of string = ('Code', 'Data', 'reference', 'reference');
 
-  { TfmDevice }
+procedure LogOpen(const aMsg: string);
+begin
+  WriteLn('[vvComputer] ' + aMsg);
+  Flush(Output);
+end;
+
+{ TfmDevice }
 
 procedure TfmDevice.InitEmulator(const aConfig: TComputerConfig);
 var
   model: TCPUModel;
   romCountLoaded: integer;
+  romDir, fontPath: string;
+
+  function IsDAIName(const aName: string): boolean;
+  begin
+    Result := NormalizeConfigName(aName) = 'dai';
+  end;
+
 begin
+  LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
+  romCountLoaded := 0;
   if not TryParseCPUModel(aConfig.CPU, model) then begin
+    LogOpen('InitEmulator fail: unsupported CPU ' + aConfig.CPU);
     mOutput.Lines.Add('Unsupported CPU: ' + aConfig.CPU);
     Exit;
   end;
-  if not IsValidMMUName(aConfig.MMU) then begin
+  LogOpen('InitEmulator CPU model OK');
+  if not (IsDAIName(aConfig.MMU) or IsValidMMUName(aConfig.MMU)) then begin
+    LogOpen('InitEmulator fail: unsupported MMU ' + aConfig.MMU);
     mOutput.Lines.Add('Unsupported MMU: ' + aConfig.MMU);
     Exit;
   end;
-  if not IsValidVDUName(aConfig.VDU) then begin
+  if not (IsDAIName(aConfig.VDU) or IsValidVDUName(aConfig.VDU)) then begin
+    LogOpen('InitEmulator fail: unsupported VDU ' + aConfig.VDU);
     mOutput.Lines.Add('Unsupported VDU: ' + aConfig.VDU);
     Exit;
   end;
+  if IsDAIName(aConfig.VDU) and not IsDAIName(aConfig.MMU) then begin
+    LogOpen('InitEmulator fail: DAI VDU requires DAI MMU');
+    mOutput.Lines.Add('DAI VDU requires DAI MMU');
+    Exit;
+  end;
   if not IsValidSDUName(aConfig.SDU) then begin
+    LogOpen('InitEmulator fail: unsupported SDU ' + aConfig.SDU);
     mOutput.Lines.Add('Unsupported SDU: ' + aConfig.SDU);
     Exit;
   end;
+  LogOpen('InitEmulator config validated');
   fmConsole := FTextTerminal.Create(Self);
   fmConsole.Parent := TabSheetDisplay;
   fmConsole.BorderStyle := bsNone;
   fmConsole.Align := alClient;
   fmConsole.Show;
+  LogOpen('InitEmulator text terminal created');
   fmVideo := FGraphicTerminal.Create(Self);
   fmVideo.Parent := TabSheetVideo;
   fmVideo.BorderStyle := bsNone;
   fmVideo.Align := alClient;
   fmVideo.Show;
+  LogOpen('InitEmulator graphic terminal created');
   Hub := TDeviceHub.Create;
-  MMU := CreateMMUUnit(Hub, aConfig.MMU);
+  LogOpen('InitEmulator device hub created');
+  if IsDAIName(aConfig.MMU) then begin
+    romDir := aConfig.ROMDir;
+    if (Trim(romDir) = '') then begin
+      romDir := DAI_ROM_DIR;
+    end;
+    romDir := ResolveConfigPath(aConfig, romDir, True);
+    LogOpen('InitEmulator DAI ROM dir: ' + romDir);
+    if not DirectoryExists(romDir) then begin
+      LogOpen('InitEmulator DAI ROM dir missing: ' + romDir);
+      mOutput.Lines.Add('ROM directory not found: ' + romDir);
+    end;
+    MMU := TDAIMMU.Create(Hub, romDir);
+    MMU.FreeOnTerminate := False;
+    romCountLoaded := TDAIMMU(MMU).LoadedROMCount;
+    LogOpen('InitEmulator DAI MMU created, loaded ROMs=' + IntToStr(romCountLoaded));
+  end
+  else begin
+    LogOpen('InitEmulator creating generic MMU: ' + aConfig.MMU);
+    MMU := CreateMMUUnit(Hub, aConfig.MMU);
+    if MMU <> nil then begin
+      romCountLoaded := LoadROMs(aConfig);
+    end;
+    LogOpen('InitEmulator generic MMU created, loaded ROMs=' + IntToStr(romCountLoaded));
+  end;
   if MMU = nil then begin
+    LogOpen('InitEmulator fail: unable to create MMU');
     mOutput.Lines.Add('Unable to create MMU');
     Exit;
   end;
   {$ifdef USE_LCL}
   MMU.MessageHandler := Handle;
   {$endif}
-  romCountLoaded := LoadROMs(aConfig);
   if romCountLoaded = 0 then begin
+    LogOpen('InitEmulator warning: ROMs MISSING!');
     mOutput.Lines.Add('ROMs MISSING!');
   end;
+  LogOpen('InitEmulator creating CPU');
   CPU := CreateProcessorUnit(Hub, MMU, model);
   CPU.FreeOnTerminate := False;
   {$ifdef USE_LCL}
@@ -183,21 +243,49 @@ begin
     tlkCPM := nil;
   end;
   CPU.AddBreakPoint($0000, @breakpoint);
-  VPU := CreateVideoUnit(Hub, aConfig.VDU);
+  LogOpen('InitEmulator CPU created');
+  if IsDAIName(aConfig.VDU) then begin
+    if (Trim(aConfig.ROMDir) <> '') then begin
+      fontPath := ResolveConfigPath(aConfig, IncludeTrailingPathDelimiter(aConfig.ROMDir) + DAI_FONT_FILE, False);
+    end
+    else begin
+      fontPath := ResolveConfigPath(aConfig, DAI_ROM_DIR + PathDelim + DAI_FONT_FILE, False);
+    end;
+    if not FileExists(fontPath) then begin
+      LogOpen('InitEmulator DAI font not found at ' + fontPath + ', using auto-search');
+      fontPath := '';
+    end
+    else begin
+      LogOpen('InitEmulator DAI font: ' + fontPath);
+    end;
+    LogOpen('InitEmulator creating DAI video unit');
+    VPU := TDAIVideoUnit.Create(Hub, TDAIMMU(MMU), fmVideo, fontPath);
+  end
+  else begin
+    LogOpen('InitEmulator creating generic video unit');
+    VPU := CreateVideoUnit(Hub, aConfig.VDU);
+  end;
   if VPU <> nil then begin
+    VPU.FreeOnTerminate := False;
     {$ifdef USE_LCL}
     VPU.MessageHandler := Handle;
     {$endif}
   end;
+  LogOpen('InitEmulator video unit created: ' + BoolToStr(VPU <> nil, True));
+  LogOpen('InitEmulator creating sound unit');
   SPU := CreateSoundUnit(Hub, aConfig.SDU);
   if SPU <> nil then begin
     {$ifdef USE_LCL}
     SPU.MessageHandler := Handle;
     {$endif}
   end;
+  LogOpen('InitEmulator sound unit created: ' + BoolToStr(SPU <> nil, True));
   Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
+  LogOpen('InitEmulator starting device hub');
   Hub.Start;
+  LogOpen('InitEmulator resetting device hub');
   Hub.Reset;
+  LogOpen('InitEmulator done: ' + aConfig.Name);
 end;
 
 function TfmDevice.InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -231,7 +319,11 @@ begin
     mOutput.Lines.Add('ROM not found: ' + fileName);
     Exit;
   end;
-  Result := MMU.LoadBanks(bank, fileName);
+  if not (MMU is TBankedMMUUnit) then begin
+    mOutput.Lines.Add('Banked ROM loading requires a banked MMU');
+    Exit;
+  end;
+  Result := TBankedMMUUnit(MMU).LoadBanks(bank, fileName);
   if not Result then begin
     mOutput.Lines.Add('Unable to load ROM ' + fileName);
   end;
@@ -245,6 +337,9 @@ var
   i: integer;
 begin
   Result := 0;
+  if not (MMU is TBankedMMUUnit) then begin
+    Exit;
+  end;
   if aConfig.HasROMDir and (aConfig.ROMDir <> '') then begin
     path := ResolveConfigPath(aConfig, aConfig.ROMDir, True);
     if DirectoryExists(path) then begin
@@ -252,7 +347,7 @@ begin
       try
         for i := 0 to roms.Count - 1 do begin
           romName := roms[i];
-          if InferROMBank(romName, bankId) and MMU.LoadBanks(bankId, romName) then begin
+          if InferROMBank(romName, bankId) and TBankedMMUUnit(MMU).LoadBanks(bankId, romName) then begin
             Inc(Result);
           end;
         end;
@@ -310,6 +405,7 @@ end;
 
 procedure TfmDevice.ShutdownEmulator;
 begin
+  LogOpen('ShutdownEmulator begin');
   FreeAndNil(tlkCPM);
   if (Hub <> nil) then begin
     Hub.Stop;
@@ -329,6 +425,7 @@ begin
   FreeAndNil(Hub);
   FreeAndNil(fmVideo);
   FreeAndNil(fmConsole);
+  LogOpen('ShutdownEmulator done');
 end;
 
 procedure TfmDevice.FormCreate(Sender: TObject);
@@ -380,33 +477,111 @@ begin
   UpdateCPU_GUI();
 end;
 
-procedure TfmDevice.bnRunClick(Sender: TObject);
+procedure TfmDevice.btLoadClick(Sender: TObject);
 var
   addr: integer;
-  path, ext: string;
-  tStart, tEnd: TDateTime;
-  elapsed: double;
-  trace: boolean;
-  ope, cyc: int64;
-  mhz, mip: double;
+  path: string;
 begin
-  path := iProgName.Text;
-  if (ExtractFileExt(path) = '') then begin
-    path := path + '.prg';
+  addr := LoadProgram(path);
+  if (addr >= 0) then begin
+    iAdrStart.Text := IntToHex(addr, 4);
+    mTools.Lines.Add(Format('Loaded %s at $%s', [ExtractFileName(path), IntToHex(addr, 4)]));
+  end
+  else begin
+    mTools.Lines.Add(Format('Error %d loading file %s', [addr, path]));
   end;
-  ext := LowerCase(ExtractFileExt(path));
+end;
+
+function TfmDevice.LoadProgramFile(const aFileName: string; out aPath: string): integer;
+var
+  addr: integer;
+  ext: string;
+begin
+  aPath := aFileName;
+  if (ExtractFileExt(aPath) = '') then begin
+    aPath := aPath + '.prg';
+  end;
+  ext := LowerCase(ExtractFileExt(aPath));
   if (ext = '.prg') then begin
-    addr := MMU.LoadPRG(path);
+    addr := MMU.LoadPRG(aPath);
   end
   else if (ext = '.com') then begin
     addr := $0100;
-    if not MMU.LoadBIN(path, addr) then begin
+    if not MMU.LoadBIN(aPath, addr) then begin
       addr := -1;
     end;
   end
   else begin
     addr := -3;
   end;
+  Result := addr;
+end;
+
+function TfmDevice.LoadProgram(out aPath: string): integer;
+begin
+  Result := LoadProgramFile(iProgName.FileName, aPath);
+end;
+
+function TfmDevice.ResolveAutoStartPath(const aConfig: TComputerConfig): string;
+var
+  path: string;
+begin
+  Result := '';
+  if (aConfig = nil) or (Trim(aConfig.AutoStart) = '') then begin
+    Exit;
+  end;
+  path := ResolveConfigPath(aConfig, aConfig.AutoStart, False);
+  if FileExists(path) then begin
+    Result := path;
+    Exit;
+  end;
+  if (Trim(aConfig.ROMDir) <> '') then begin
+    path := ResolveConfigPath(aConfig, IncludeTrailingPathDelimiter(aConfig.ROMDir) + aConfig.AutoStart, False);
+    if FileExists(path) then begin
+      Result := path;
+    end;
+  end;
+end;
+
+procedure TfmDevice.AutoStart(const aConfig: TComputerConfig);
+var
+  path, loadPath: string;
+  addr: integer;
+  adr: iSize16;
+begin
+  path := ResolveAutoStartPath(aConfig);
+  if (path = '') or not FileExists(path) then begin
+    Exit;
+  end;
+  LogOpen('AutoStart: ' + path);
+  if (CPU = nil) or (MMU = nil) then begin
+    Exit;
+  end;
+  pcComputer.ActivePage := TabSheetVideo;
+  addr := LoadProgramFile(path, loadPath);
+  iProgName.FileName := loadPath;
+  if (addr < 0) then begin
+    mTools.Lines.Add(Format('Error %d loading file %s', [addr, loadPath]));
+    Exit;
+  end;
+  iAdrStart.Text := IntToHex(addr, 4);
+  adr := addr;
+  CPU.Trace(cbTrace.Checked);
+  CPU.RunCPU(adr, -1);
+  UpdateCPU_GUI();
+end;
+
+procedure TfmDevice.bnRunClick(Sender: TObject);
+var
+  addr: integer;
+  path: string;
+  tStart, tEnd: TDateTime;
+  elapsed: double;
+  trace: boolean;
+  ope, cyc: int64;
+  mhz, mip: double;
+begin
+  addr := LoadProgram(path);
   if (addr >= 0) then begin
     iAdrStart.Text := IntToHex(addr, 4);
     tStart := Now;
@@ -757,17 +932,29 @@ begin
   size := size + addr and $000F - 1;
   addr := addr and $FFF0;
   size := (size div 16) + 1;
-  for r := 1 to size do begin
-    bank := (addr and $F000) shr 12;
-    base := (addr and $0FF0);
-    B := MMU.getBlock(bank, False);
-    sb := IntToHex(addr, 4) + ':';
-    for i := 0 to 15 do begin
-      sb := sb + ' ' + IntToHex(b.Data[base], 2);
-      Inc(base);
-      Inc(addr);
+  if MMU is TBankedMMUUnit then begin
+    for r := 1 to size do begin
+      bank := (addr and $F000) shr 12;
+      base := (addr and $0FF0);
+      B := TBankedMMUUnit(MMU).getBlock(bank, False);
+      sb := IntToHex(addr, 4) + ':';
+      for i := 0 to 15 do begin
+        sb := sb + ' ' + IntToHex(b.Data[base], 2);
+        Inc(base);
+        Inc(addr);
+      end;
+      mTools.Lines.Add(sb);
     end;
-    mTools.Lines.Add(sb);
+  end
+  else begin
+    for r := 1 to size do begin
+      sb := IntToHex(addr, 4) + ':';
+      for i := 0 to 15 do begin
+        sb := sb + ' ' + IntToHex(MMU.readMemory(addr), 2);
+        Inc(addr);
+      end;
+      mTools.Lines.Add(sb);
+    end;
   end;
 end;
 
@@ -779,17 +966,34 @@ var
   r, i: integer;
   sb: string;
 begin
-  B := MMU.getBlock(block, False);
-  if (B <> nil) then begin
+  if MMU is TBankedMMUUnit then begin
+    B := TBankedMMUUnit(MMU).getBlock(block, False);
+    if (B <> nil) then begin
+      size := SizeOf(BlockData) div 32;
+      addr := block shl 12;
+      base := 0;
+      for r := 1 to size do begin
+        sb := IntToHex(addr, 8) + ':';
+        for i := 0 to 31 do begin
+          sb := sb + ' ' + IntToHex(b.Data[base], 2);
+          Inc(addr);
+          Inc(Base);
+        end;
+        mTools.Lines.Add(sb);
+      end;
+    end;
+  end
+  else begin
+    if block > $F then begin
+      Exit;
+    end;
     size := SizeOf(BlockData) div 32;
     addr := block shl 12;
-    base := 0;
     for r := 1 to size do begin
       sb := IntToHex(addr, 8) + ':';
       for i := 0 to 31 do begin
-        sb := sb + ' ' + IntToHex(b.Data[base], 2);
+        sb := sb + ' ' + IntToHex(MMU.readMemory(addr), 2);
         Inc(addr);
-        Inc(Base);
       end;
       mTools.Lines.Add(sb);
     end;

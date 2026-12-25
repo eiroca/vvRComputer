@@ -20,7 +20,8 @@ unit uGraphicTerminal;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls,
+  GraphType, IntfGraphics;
 
 type
 
@@ -40,6 +41,7 @@ type
     FBitmap: TBitmap;
     FStretch: boolean;
     FKeepAspect: boolean;
+    FUpdatingOptions: boolean;
     procedure UpdateOptionControls;
     procedure SetStretch(const aValue: boolean);
     procedure SetKeepAspect(const aValue: boolean);
@@ -47,6 +49,7 @@ type
   public
     procedure Clear(const aColor: TColor = clBlack);
     procedure SetResolution(const aWidth, aHeight: integer);
+    procedure UpdateImage(aImage: TLazIntfImage);
     procedure Redraw;
     property Bitmap: TBitmap read FBitmap;
     property SurfaceCanvas: TCanvas read GetSurfaceCanvas;
@@ -59,8 +62,8 @@ implementation
 {$R *.lfm}
 
 const
-  DEFAULT_WIDTH = 320;
-  DEFAULT_HEIGHT = 200;
+  DEFAULT_WIDTH = 640;
+  DEFAULT_HEIGHT = 400;
 
   { FGraphicTerminal }
 
@@ -68,6 +71,7 @@ procedure FGraphicTerminal.FormCreate(Sender: TObject);
 begin
   FStretch := True;
   FKeepAspect := True;
+  FUpdatingOptions := False;
   FBitmap := TBitmap.Create;
   FBitmap.SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT);
   Clear(clBlack);
@@ -79,21 +83,27 @@ begin
   FreeAndNil(FBitmap);
 end;
 
-procedure FGraphicTerminal.UpdateOptionControls;
+procedure FGraphicTerminal.UpdateOptionControls();
 begin
-  if (cbStretch <> nil) and (cbStretch.Checked <> FStretch) then begin
-    cbStretch.Checked := FStretch;
-  end;
-  if (cbKeepAspect <> nil) then begin
-    if (cbKeepAspect.Checked <> FKeepAspect) then begin
-      cbKeepAspect.Checked := FKeepAspect;
+  FUpdatingOptions := True;
+  try
+    if (cbStretch <> nil) then begin
+      cbStretch.Checked := FStretch;
     end;
-    cbKeepAspect.Enabled := FStretch;
+    if (cbKeepAspect <> nil) then begin
+      cbKeepAspect.Checked := FKeepAspect;
+      cbKeepAspect.Enabled := FStretch;
+    end;
+  finally
+    FUpdatingOptions := False;
   end;
 end;
 
 procedure FGraphicTerminal.OptionsChanged(Sender: TObject);
 begin
+  if FUpdatingOptions then begin
+    Exit;
+  end;
   if (cbStretch <> nil) then begin
     FStretch := cbStretch.Checked;
   end;
@@ -146,6 +156,18 @@ begin
   end;
   FBitmap.SetSize(aWidth, aHeight);
   Clear(clBlack);
+  Redraw;
+end;
+
+procedure FGraphicTerminal.UpdateImage(aImage: TLazIntfImage);
+begin
+  if (FBitmap = nil) or (aImage = nil) or (aImage.Width <= 0) or (aImage.Height <= 0) then begin
+    Exit;
+  end;
+  if (FBitmap.Width <> aImage.Width) or (FBitmap.Height <> aImage.Height) then begin
+    FBitmap.SetSize(aImage.Width, aImage.Height);
+  end;
+  FBitmap.LoadFromIntfImage(aImage);
   Redraw;
 end;
 
@@ -208,6 +230,10 @@ begin
   dest.Right := dest.Left + destW;
   dest.Bottom := dest.Top + destH;
   pbScreen.Canvas.StretchDraw(dest, FBitmap);
+  pbScreen.Canvas.Brush.Style := bsClear;
+  pbScreen.Canvas.Pen.Style := psSolid;
+  pbScreen.Canvas.Pen.Color := clRed;
+  pbScreen.Canvas.Rectangle(dest.Left, dest.Top, dest.Right - 1, dest.Bottom - 1);
 end;
 
 end.

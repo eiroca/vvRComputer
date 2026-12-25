@@ -24,17 +24,34 @@ uses
   uDevice, uDAI;
 
 type
+  TDAITestMemory = array of byte;
+
   TTestDAI = class(TTestCase)
   private
     fDir: string;
     procedure WriteFile(const fileName: string; size: integer; const First, last: byte);
     function NewMMU: TDAIMMU;
+    function NewMemory: TDAITestMemory;
+    procedure EmitByte(var aMem: TDAITestMemory; var aAddr: integer; const aValue: byte);
+    procedure EmitControlWord(var aMem: TDAITestMemory; var aAddr: integer; const aResolution, aMode, aRepLines: integer; const aEnableChange, aUnitColor: boolean;
+      const aColorReg, aColorSel: integer);
+    procedure EmitDataPair(var aMem: TDAITestMemory; var aAddr: integer; const aData1, aData2: byte);
+    procedure EmitTail(var aMem: TDAITestMemory; var aAddr: integer);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
   published
     procedure TestMemoryMap;
     procedure TestROMBankSwitch;
+    procedure TestROMLoading;
+    procedure TestRAMAccessor;
+    procedure TestDecoderGraph4Fill;
+    procedure TestDecoderGraph16;
+    procedure TestDecoderText4;
+    procedure TestDecoderText16;
+    procedure TestDecoderBounds;
+    procedure TestDecoderFont;
+    procedure TestVideoUnitRender;
   end;
 
 implementation
@@ -86,6 +103,51 @@ begin
   Result := TDAIMMU.Create(nil, fDir);
   Result.FreeOnTerminate := False;
   Result.Start;
+end;
+
+function TTestDAI.NewMemory: TDAITestMemory;
+begin
+  SetLength(Result, $C000);
+  FillChar(Result[0], Length(Result), 0);
+end;
+
+procedure TTestDAI.EmitByte(var aMem: TDAITestMemory; var aAddr: integer; const aValue: byte);
+begin
+  aMem[aAddr] := aValue;
+  Dec(aAddr);
+end;
+
+procedure TTestDAI.EmitControlWord(var aMem: TDAITestMemory; var aAddr: integer; const aResolution, aMode, aRepLines: integer; const aEnableChange, aUnitColor: boolean;
+  const aColorReg, aColorSel: integer);
+var
+  b1, b2: byte;
+begin
+  b1 := byte(((aMode and 3) shl 6) or ((aResolution and 3) shl 4) or (aRepLines and $0F));
+  b2 := byte((aColorSel and $0F) or ((aColorReg and 3) shl 4));
+  if (not aUnitColor) then begin
+    b2 := b2 or $40;
+  end;
+  if aEnableChange then begin
+    b2 := b2 or $80;
+  end;
+  EmitByte(aMem, aAddr, b1);
+  EmitByte(aMem, aAddr, b2);
+end;
+
+procedure TTestDAI.EmitDataPair(var aMem: TDAITestMemory; var aAddr: integer; const aData1, aData2: byte);
+begin
+  EmitByte(aMem, aAddr, aData1);
+  EmitByte(aMem, aAddr, aData2);
+end;
+
+procedure TTestDAI.EmitTail(var aMem: TDAITestMemory; var aAddr: integer);
+var
+  i: integer;
+begin
+  for i := 1 to 20 do begin
+    EmitControlWord(aMem, aAddr, 2, 0, 15, True, True, 0, 0);
+    EmitDataPair(aMem, aAddr, 0, 0);
+  end;
 end;
 
 procedure TTestDAI.TestMemoryMap;
@@ -140,6 +202,210 @@ begin
     mmu.writeMemory($FD06, $00);
     AssertEquals('back to bank 0', $10, mmu.readMemory($E000));
   finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestROMLoading;
+var
+  mmu: TDAIMMU;
+begin
+  AssertEquals('main ROM file', 'dai.bin', DAI_ROM_FILE);
+  AssertEquals('bank 0 ROM file', 'dai00.bin', DAI_ROM_BANK0_FILE);
+  AssertEquals('bank 3 ROM file', 'dai03.bin', DAI_ROM_BANK3_FILE);
+  mmu := NewMMU;
+  try
+    AssertEquals('loaded ROM count', 6, mmu.LoadedROMCount);
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestRAMAccessor;
+var
+  mmu: TDAIMMU;
+begin
+  mmu := NewMMU;
+  try
+    mmu.writeMemory($0000, $55);
+    mmu.writeMemory($BFFF, $66);
+    AssertEquals('RAM low accessor', $55, mmu.RAM[0]);
+    AssertEquals('RAM high accessor', $66, mmu.RAM[DAI_FRAMEBUFFER_ADDR]);
+  finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderGraph4Fill;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 2, 0, 0, True, True, 2, 5);
+    EmitDataPair(mem, addr, $FF, $00);
+    EmitTail(mem, addr);
+
+    AssertTrue('decode graph4 fill', decoder.Decode(@mem[0]));
+    AssertEquals('color register 2', DAI_PALETTE[5], decoder.GetPixel(0, 0));
+    AssertEquals('fill replicated', DAI_PALETTE[5], decoder.GetPixel(DAI_IMAGE_WIDTH - 1, 2));
+    AssertEquals('next control word', DAI_PALETTE[0], decoder.GetPixel(0, 3));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderGraph16;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr, i: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 2, 2, 0, False, False, 0, 0);
+    EmitDataPair(mem, addr, $80, $35);
+    for i := 1 to DAI_RES_COLS[2] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitTail(mem, addr);
+
+    AssertTrue('decode graph16', decoder.Decode(@mem[0]));
+    AssertEquals('graph16 high nibble color', DAI_PALETTE[3], decoder.GetPixel(0, 0));
+    AssertEquals('graph16 low nibble color', DAI_PALETTE[5], decoder.GetPixel(3, 0));
+    AssertEquals('graph16 second block', DAI_PALETTE[0], decoder.GetPixel(24, 0));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderText4;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr, i: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    decoder.SetFontByte(16, $01);
+    decoder.SetFontByte(17, $02);
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 2, 1, 1, True, False, 1, 15);
+    for i := 0 to DAI_RES_COLS[2] - 1 do begin
+      EmitDataPair(mem, addr, 1, 0);
+    end;
+    EmitTail(mem, addr);
+
+    AssertTrue('decode text4', decoder.Decode(@mem[0]));
+    AssertEquals('text4 first char dot', DAI_PALETTE[15], decoder.GetPixel(0, 0));
+    AssertEquals('text4 first char gap', DAI_PALETTE[0], decoder.GetPixel(3, 0));
+    AssertEquals('text4 second char row', DAI_PALETTE[0], decoder.GetPixel(0, 3));
+    AssertEquals('text4 second char dot', DAI_PALETTE[15], decoder.GetPixel(3, 5));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderText16;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr, i: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    decoder.SetFontByte(16, $01);
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    EmitControlWord(mem, addr, 2, 3, 0, False, False, 0, 0);
+    EmitDataPair(mem, addr, 1, $53);
+    for i := 1 to DAI_RES_COLS[2] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitTail(mem, addr);
+
+    AssertTrue('decode text16', decoder.Decode(@mem[0]));
+    AssertEquals('text16 selected color', DAI_PALETTE[5], decoder.GetPixel(0, 0));
+    AssertEquals('text16 base color', DAI_PALETTE[3], decoder.GetPixel(3, 0));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderBounds;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    mem := NewMemory;
+    AssertFalse('nil memory', decoder.Decode(nil));
+    AssertFalse('zero start address', decoder.Decode(@mem[0], 0));
+    AssertFalse('truncated control data', decoder.Decode(@mem[0], 1));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderFont;
+var
+  decoder: TDAIVideoDecoder;
+  fileName, path: string;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    decoder.ResetFont;
+    fileName := 'test_font_ok.bin';
+    path := IncludeTrailingPathDelimiter(fDir) + fileName;
+    WriteFile(fileName, DAI_FONT_SIZE, $12, $34);
+    try
+      AssertTrue('load valid font', decoder.LoadFont(path));
+      AssertEquals('font first byte', $12, decoder.GetFontByte(0));
+      AssertEquals('font last byte', $34, decoder.GetFontByte(DAI_FONT_SIZE - 1));
+    finally
+      DeleteFile(path);
+    end;
+
+    fileName := 'test_font_bad.bin';
+    path := IncludeTrailingPathDelimiter(fDir) + fileName;
+    WriteFile(fileName, DAI_FONT_SIZE - 1, $99, $88);
+    try
+      AssertFalse('reject short font', decoder.LoadFont(path));
+      AssertEquals('font preserved after failure', $12, decoder.GetFontByte(0));
+    finally
+      DeleteFile(path);
+    end;
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestVideoUnitRender;
+var
+  mmu: TDAIMMU;
+  vpu: TDAIVideoUnit;
+begin
+  mmu := NewMMU;
+  vpu := nil;
+  try
+    vpu := TDAIVideoUnit.Create(nil, mmu);
+    AssertEquals('default update interval', DAI_UPDATE_INTERVAL, vpu.UpdateInterval);
+    AssertTrue('render frame', vpu.RenderFrame);
+    AssertEquals('frame count', 1, vpu.FrameCount);
+    AssertEquals('first pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(0, 0));
+    AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_IMAGE_WIDTH - 1, DAI_IMAGE_LINES - 1));
+  finally
+    vpu.Free;
     mmu.Free;
   end;
 end;

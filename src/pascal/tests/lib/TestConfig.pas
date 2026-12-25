@@ -86,14 +86,15 @@ var
 begin
   fileName := TempFile('.ini');
   WriteText(fileName,
-    '[Global]' + LineEnding + 'Ignored=1' + LineEnding + '[MachineA]' + LineEnding + 'Name=Machine A' + LineEnding + 'MMU=Banked' + LineEnding +
-    'CPU=8080' + LineEnding + 'VDU=None' + LineEnding + 'SDU=Generic' + LineEnding + 'CPM=0' + LineEnding + 'ROMDir=roms' + LineEnding +
-    '[MachineB]' + LineEnding + 'CPU=6502' + LineEnding + 'ROM=bank_0004.bin' + LineEnding + 'ROM0=bank_0001.bin' + LineEnding + 'ROM0Bank=0001' +
-    LineEnding + 'ROM1=other.bin' + LineEnding + 'ROM1Bank=$0002' + LineEnding);
+    'Run = MachineA' + LineEnding + '; global comment' + LineEnding + '[Global]' + LineEnding + 'Ignored=1' + LineEnding + '[MachineA]' + LineEnding +
+    'Name=Machine A' + LineEnding + 'MMU=Banked' + LineEnding + 'CPU=8080' + LineEnding + 'VDU=None' + LineEnding + 'SDU=Generic' + LineEnding + 'CPM=0' +
+    LineEnding + 'AutoStart=start.prg' + LineEnding + 'ROMDir=roms' + LineEnding + '[MachineB]' + LineEnding + 'CPU=6502' + LineEnding + 'ROM=bank_0004.bin' +
+    LineEnding + 'ROM0=bank_0001.bin' + LineEnding + 'ROM0Bank=0001' + LineEnding + 'ROM1=other.bin' + LineEnding + 'ROM1Bank=$0002' + LineEnding);
   list := LoadComputerConfigList(fileName, err);
   try
     AssertEquals('config error', '', err);
     AssertEquals('computer count', 2, list.Count);
+    AssertEquals('run setting', 'MachineA', list.Run);
     cfg := list[0];
     AssertEquals('section', 'MachineA', cfg.Section);
     AssertEquals('name', 'Machine A', cfg.Name);
@@ -102,6 +103,7 @@ begin
     AssertEquals('vdu', 'None', cfg.VDU);
     AssertEquals('sdu', 'Generic', cfg.SDU);
     AssertFalse('cpm', cfg.EnableCPM);
+    AssertEquals('auto start', 'start.prg', cfg.AutoStart);
     AssertTrue('has rom dir', cfg.HasROMDir);
     AssertEquals('rom dir', 'roms', cfg.ROMDir);
     AssertEquals('rom count', 0, cfg.ROMCount);
@@ -111,6 +113,7 @@ begin
     AssertEquals('mmu default', 'Generic', cfg.MMU);
     AssertEquals('cpu b', '6502', cfg.CPU);
     AssertTrue('cpm default', cfg.EnableCPM);
+    AssertEquals('auto start default', 'autostart.prg', cfg.AutoStart);
     AssertFalse('explicit roms no dir', cfg.HasROMDir);
     AssertEquals('rom count b', 3, cfg.ROMCount);
     AssertEquals('rom file 0', 'bank_0004.bin', cfg[0].FileName);
