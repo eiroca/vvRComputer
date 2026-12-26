@@ -66,6 +66,47 @@ Supported keys:
 
 An example configuration is provided in `src/pascal/vvComputer/config/`.
 
+## DAI Personal Computer
+
+The emulator includes specific support for the **DAI Personal Computer**
+(8080 CPU at 2 MHz) with its own MMU, DAI video, sound and I/O devices, the
+AM9511 math processor and the DCE bus/8255 PIO with SD-card interface.
+
+![DAI Personal Computer running autostart.prg](docs/dai.png)
+
+Example configuration in `config/DAI/config.ini`:
+
+```ini
+[DAI]
+Name = DAI Personal Computer
+MMU = DAI
+CPU = 8080
+ResetAddress = $C000
+Console Mode = 0
+Speed = 2
+VDU = DAI
+SDU = DAI
+CPM = 0
+DCE = 1
+AutoStart = autostart.prg
+ROMDir = ROMS
+SDDir = Disk
+```
+
+DAI-specific notes:
+
+- `ROMDir` defaults to `ROMS` and expects `dai.bin`, `dai00..03.bin` and
+  optionally `daiio.bin`; `nch.bin` is the character font used by the DAI video
+  renderer.
+- With `Console Mode = 1` the reset is skipped at startup and the `AutoStart`
+  program is loaded and executed directly (the screenshot shows
+  `config/DAI/autostart.prg`).
+- `DCE = 1` enables the DCE bus/8255 PIO and maps `SDDir` as the SD-card root.
+- The DAI I/O map includes the AM9511 FPU (`TDAIFPU`), exposed as an `AM9511`
+  device in the Device tab and reset through the device hub.
+- `Speed = 2` sets the emulated CPU speed for the global throttle (which can be
+  toggled at runtime with the **Throttle to 2 MHz** checkbox in **Tools**).
+
 ## Logging
 
 Logs are written with Free Pascal `TEventLog` through the thread-safe rotating
