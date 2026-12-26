@@ -12,6 +12,8 @@ Video Card supported:
 Audio Card supported:
  - Generic sound device stub
 
+![vvComputer](docs/vvComputer.mp4)
+
 ## Emulator configuration
 
 Generic emulator settings are stored in an `emulator.ini` file (for example
