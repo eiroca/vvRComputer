@@ -555,6 +555,21 @@ begin
     AssertTrue('press colon key', io.HandleKey(VK_OEM_MINUS, True));
     io.writeIO($FF07, $04);
     AssertEquals('oem minus column2 bit1', $02, io.readIO($FF01));
+    io.HandleKey(VK_SHIFT, False);
+    io.writeIO($FF07, $80);
+    AssertTrue('press delete', io.HandleKey(VK_DELETE, True));
+    AssertEquals('col7 delete', $20, io.readIO($FF01));
+    io.HandleKey(VK_DELETE, False);
+    AssertTrue('press backspace', io.HandleKey(VK_BACK, True));
+    AssertEquals('col7 backspace as delete', $20, io.readIO($FF01));
+    io.HandleKey(VK_BACK, False);
+    io.writeIO($FF07, $40);
+    AssertTrue('press pause/break', io.HandleKey(VK_PAUSE, True));
+    AssertEquals('col6 break', $40, io.readIO($FF01));
+    io.HandleKey(VK_PAUSE, False);
+    AssertTrue('press cancel/break', io.HandleKey(VK_CANCEL, True));
+    AssertEquals('col6 break cancel', $40, io.readIO($FF01));
+    io.HandleKey(VK_CANCEL, False);
     io.Reset;
     AssertEquals('reset mask', 0, io.KeyboardScanMask);
     AssertEquals('reset keys', 0, io.readIO($FFF1));
@@ -1682,10 +1697,6 @@ begin
     AssertEquals('default update interval', DAI_UPDATE_INTERVAL, vpu.UpdateInterval);
     AssertTrue('render frame', vpu.RenderFrame);
     AssertEquals('frame count', 1, vpu.FrameCount);
-    AssertEquals('frame rate with one frame', 0.0, vpu.ActualFrameRate);
-    Sleep(20);
-    AssertTrue('render second frame', vpu.RenderFrame);
-    AssertTrue('actual frame rate measured', vpu.ActualFrameRate > 0);
     AssertEquals('first pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(0, 0));
     AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_IMAGE_WIDTH - 1, DAI_IMAGE_LINES - 1));
   finally

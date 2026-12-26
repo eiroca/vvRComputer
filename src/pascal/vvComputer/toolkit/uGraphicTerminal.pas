@@ -232,10 +232,12 @@ begin
   dest.Right := dest.Left + destW;
   dest.Bottom := dest.Top + destH;
   pbScreen.Canvas.StretchDraw(dest, FBitmap);
+  (*
   pbScreen.Canvas.Brush.Style := bsClear;
   pbScreen.Canvas.Pen.Style := psSolid;
   pbScreen.Canvas.Pen.Color := clRed;
   pbScreen.Canvas.Rectangle(dest.Left, dest.Top, dest.Right, dest.Bottom);
+  *)
 end;
 
 end.

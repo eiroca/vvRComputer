@@ -349,7 +349,7 @@ begin
       aColumn := 6;
       aBit := 5;
     end;
-    VK_ESCAPE: begin
+    VK_ESCAPE, VK_PAUSE, VK_CANCEL: begin
       aColumn := 6;
       aBit := 6;
     end;
@@ -374,7 +374,7 @@ begin
       aColumn := 7;
       aBit := 4;
     end;
-    VK_DELETE: begin
+    VK_DELETE, VK_BACK: begin
       aColumn := 7;
       aBit := 5;
     end;
