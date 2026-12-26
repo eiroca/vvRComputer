@@ -20,7 +20,7 @@ unit TestMisc;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry, uMisc, uDeviceMMU;
+  Classes, SysUtils, fpcunit, testregistry, uMisc, uDeviceMMU, uLog;
 
 type
   TTestMisc = class(TTestCase)
@@ -30,6 +30,7 @@ type
     procedure TestGetValHex;
     procedure TestGetVal;
     procedure TestMemory64KLoad;
+    procedure TestEventLog;
   end;
 
 implementation
@@ -100,6 +101,53 @@ begin
   finally
     DeleteFile(fileName);
     mem.Free;
+  end;
+end;
+
+procedure TTestMisc.TestEventLog;
+var
+  fileName, content: string;
+  sl: TStringList;
+begin
+  fileName := IncludeTrailingPathDelimiter(GetTempDir) + 'vvr_log_' + IntToStr(GetProcessID) + '.log';
+  DeleteFile(fileName);
+  DeleteFile(fileName + '.1');
+  try
+    InitLog(fileName, 'vvrtest', False, 256, 2);
+    AssertTrue('log active', IsLogActive);
+    LogInfo('first message');
+    LogDebug('debug message');
+    DoneLog;
+    AssertFalse('log inactive', IsLogActive);
+    AssertTrue('log file created', FileExists(fileName));
+    sl := TStringList.Create;
+    try
+      sl.LoadFromFile(fileName);
+      content := sl.Text;
+    finally
+      sl.Free;
+    end;
+    AssertTrue('info content logged', Pos('first message', content) > 0);
+    AssertTrue('debug content logged', Pos('debug message', content) > 0);
+    AssertTrue('timestamp logged', Pos('vvrtest [', content) = 1);
+
+    // A non-append logger must truncate an existing file.
+    InitLog(fileName, 'vvrtest', False, 256, 2);
+    LogWarning('fresh content');
+    DoneLog;
+    sl := TStringList.Create;
+    try
+      sl.LoadFromFile(fileName);
+      content := sl.Text;
+    finally
+      sl.Free;
+    end;
+    AssertTrue('new content logged', Pos('fresh content', content) > 0);
+    AssertTrue('old content truncated', Pos('first message', content) = 0);
+  finally
+    DoneLog;
+    DeleteFile(fileName);
+    DeleteFile(fileName + '.1');
   end;
 end;
 

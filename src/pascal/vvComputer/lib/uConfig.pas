@@ -33,15 +33,18 @@ type
   TComputerConfig = class
   private
     FConfigFile: string;
+    FConfigRoot: string;
     FSection: string;
     FName: string;
     FMMU: string;
     FCPU: string;
+    FSpeedMHz: double;
+    FResetAddress: word;
+    FConsoleMode: boolean;
     FVDU: string;
     FSDU: string;
     FEnableCPM: boolean;
     FEnableDCE: boolean;
-    FEnableThrottle: boolean;
     FAutoStart: string;
     FHasROMDir: boolean;
     FROMDir: string;
@@ -53,15 +56,18 @@ type
     constructor Create;
     procedure AddROM(const aBank: integer; const aFileName: string);
     property ConfigFile: string read FConfigFile write FConfigFile;
+    property ConfigRoot: string read FConfigRoot write FConfigRoot;
     property Section: string read FSection write FSection;
     property Name: string read FName write FName;
     property MMU: string read FMMU write FMMU;
     property CPU: string read FCPU write FCPU;
+    property SpeedMHz: double read FSpeedMHz write FSpeedMHz;
+    property ResetAddress: word read FResetAddress write FResetAddress;
+    property ConsoleMode: boolean read FConsoleMode write FConsoleMode;
     property VDU: string read FVDU write FVDU;
     property SDU: string read FSDU write FSDU;
     property EnableCPM: boolean read FEnableCPM write FEnableCPM;
     property EnableDCE: boolean read FEnableDCE write FEnableDCE;
-    property EnableThrottle: boolean read FEnableThrottle write FEnableThrottle;
     property AutoStart: string read FAutoStart write FAutoStart;
     property HasROMDir: boolean read FHasROMDir write FHasROMDir;
     property ROMDir: string read FROMDir write FROMDir;
@@ -75,10 +81,12 @@ type
   TComputerConfigList = class(TObjectList)
   private
     FRun: string;
+    FEnableThrottle: boolean;
   public
     constructor Create;
     function GetConfig(index: integer): TComputerConfig;
     property Run: string read FRun write FRun;
+    property EnableThrottle: boolean read FEnableThrottle write FEnableThrottle;
     property Config[index: integer]: TComputerConfig read GetConfig; default;
   end;
 
@@ -89,6 +97,7 @@ implementation
 
 const
   EMULATOR_INI_NAME = 'emulator.ini';
+  CONFIG_INI_NAME = 'config.ini';
 
 function FindEmulatorIni: string;
 var
@@ -109,6 +118,25 @@ begin
   candidate := ExpandFileName('config' + PathDelim + EMULATOR_INI_NAME);
   if FileExists(candidate) then begin
     Result := candidate;
+  end;
+end;
+
+function ParseSpeedValue(const aValue: string): double;
+var
+  s: string;
+  fs: TFormatSettings;
+begin
+  Result := 1.0;
+  s := Trim(aValue);
+  if (s = '') then begin
+    Exit;
+  end;
+  s := StringReplace(s, ',', '.', [rfReplaceAll]);
+  fs := DefaultFormatSettings;
+  fs.DecimalSeparator := '.';
+  Result := StrToFloatDef(s, 1.0, fs);
+  if (Result <= 0) then begin
+    Result := 1.0;
   end;
 end;
 
@@ -133,11 +161,11 @@ begin
   Result := StrToIntDef('$' + s, -1);
 end;
 
-function ReadBoolValue(Ini: TCustomIniFile; const aSection, aIdent: string; const aDefault: boolean): boolean;
+function ParseBoolValue(const aValue: string; const aDefault: boolean): boolean;
 var
   s: string;
 begin
-  s := LowerCase(Trim(Ini.ReadString(aSection, aIdent, '')));
+  s := LowerCase(Trim(aValue));
   if (s = '') then begin
     Result := aDefault;
   end
@@ -150,6 +178,11 @@ begin
   else begin
     Result := aDefault;
   end;
+end;
+
+function ReadBoolValue(Ini: TCustomIniFile; const aSection, aIdent: string; const aDefault: boolean): boolean;
+begin
+  Result := ParseBoolValue(Ini.ReadString(aSection, aIdent, ''), aDefault);
 end;
 
 function ReadGlobalIniValue(const aFileName, aIdent: string): string;
@@ -233,27 +266,14 @@ begin
   end;
 end;
 
-function LoadComputerConfigList(const aFileName: string; out aError: string): TComputerConfigList;
+procedure LoadSectionsFromFile(const aFileName, aRootDir: string; aList: TComputerConfigList; var aError: string);
 var
   Ini: TIniFile;
   sectionList: TStringList;
-  i, romCount: integer;
+  i, romCount, resetAddress: integer;
   section: string;
   cfg: TComputerConfig;
 begin
-  aError := '';
-  Result := TComputerConfigList.Create;
-  if (Trim(aFileName) = '') or not FileExists(aFileName) then begin
-    aError := 'emulator.ini not found';
-    Exit;
-  end;
-  try
-    Result.Run := ReadGlobalIniValue(aFileName, 'Run');
-  except
-    on E: Exception do begin
-      aError := aError + 'Unable to read ' + aFileName + ': ' + E.Message + LineEnding;
-    end;
-  end;
   Ini := nil;
   sectionList := TStringList.Create;
   try
@@ -268,6 +288,7 @@ begin
         cfg := TComputerConfig.Create;
         try
           cfg.ConfigFile := ExpandFileName(aFileName);
+          cfg.ConfigRoot := ExpandFileName(aRootDir);
           cfg.Section := section;
           cfg.Name := Trim(Ini.ReadString(section, 'Name', section));
           if (cfg.Name = '') then begin
@@ -275,11 +296,21 @@ begin
           end;
           cfg.MMU := Trim(Ini.ReadString(section, 'MMU', 'Generic'));
           cfg.CPU := Trim(Ini.ReadString(section, 'CPU', ''));
+          cfg.SpeedMHz := ParseSpeedValue(Ini.ReadString(section, 'Speed', ''));
+          resetAddress := ParseHexValue(Ini.ReadString(section, 'ResetAddress', ''));
+          if (resetAddress >= 0) then begin
+            cfg.ResetAddress := word(resetAddress and $FFFF);
+          end;
+          if Ini.ValueExists(section, 'Console Mode') then begin
+            cfg.ConsoleMode := ParseBoolValue(Ini.ReadString(section, 'Console Mode', ''), False);
+          end
+          else begin
+            cfg.ConsoleMode := ParseBoolValue(Ini.ReadString(section, 'ConsoleMode', ''), False);
+          end;
           cfg.VDU := Trim(Ini.ReadString(section, 'VDU', 'Generic'));
           cfg.SDU := Trim(Ini.ReadString(section, 'SDU', Ini.ReadString(section, 'SPU', 'Generic')));
           cfg.EnableCPM := ReadBoolValue(Ini, section, 'CPM', True);
           cfg.EnableDCE := ReadBoolValue(Ini, section, 'DCE', True);
-          cfg.EnableThrottle := ReadBoolValue(Ini, section, 'Throttle', False);
           if Ini.ValueExists(section, 'AutoStart') then begin
             cfg.AutoStart := Trim(Ini.ReadString(section, 'AutoStart', ''));
           end;
@@ -296,14 +327,14 @@ begin
           romCount := ParseROMEntries(Ini, section, cfg);
           if (not cfg.HasROMDir) and (romCount = 0) then begin
             cfg.HasROMDir := True;
-            cfg.ROMDir := 'ROM';
+            cfg.ROMDir := 'ROMS';
           end;
           if (cfg.CPU = '') then begin
             aError := aError + 'Section [' + section + '] has no CPU.' + LineEnding;
             cfg.Free;
           end
           else begin
-            Result.Add(cfg);
+            aList.Add(cfg);
           end;
         except
           on E: Exception do begin
@@ -323,6 +354,74 @@ begin
   end;
 end;
 
+function FindMachineConfigFiles(const aDir: string): TStringList;
+var
+  sr: TSearchRec;
+  candidate: string;
+begin
+  Result := TStringList.Create;
+  try
+    if FindFirst(IncludeTrailingPathDelimiter(aDir) + '*', faDirectory, sr) = 0 then begin
+      try
+        repeat
+          if ((sr.Attr and faDirectory) = 0) or (sr.Name = '.') or (sr.Name = '..') then begin
+            Continue;
+          end;
+          candidate := IncludeTrailingPathDelimiter(aDir) + sr.Name + PathDelim + CONFIG_INI_NAME;
+          if FileExists(candidate) then begin
+            Result.Add(candidate);
+          end;
+        until FindNext(sr) <> 0;
+      finally
+        FindClose(sr);
+      end;
+    end;
+    Result.Sort;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function LoadComputerConfigList(const aFileName: string; out aError: string): TComputerConfigList;
+var
+  rootDir: string;
+  configFiles: TStringList;
+  i: integer;
+begin
+  aError := '';
+  Result := TComputerConfigList.Create;
+  if (Trim(aFileName) = '') or not FileExists(aFileName) then begin
+    aError := 'emulator.ini not found';
+    Exit;
+  end;
+  rootDir := ExtractFileDir(ExpandFileName(aFileName));
+  try
+    Result.Run := ReadGlobalIniValue(aFileName, 'Run');
+    Result.EnableThrottle := ParseBoolValue(ReadGlobalIniValue(aFileName, 'Throttle'), False);
+  except
+    on E: Exception do begin
+      aError := aError + 'Unable to read ' + aFileName + ': ' + E.Message + LineEnding;
+    end;
+  end;
+  // Each machine is stored in a subfolder containing a config.ini file.
+  configFiles := nil;
+  try
+    try
+      configFiles := FindMachineConfigFiles(rootDir);
+      for i := 0 to configFiles.Count - 1 do begin
+        LoadSectionsFromFile(configFiles[i], rootDir, Result, aError);
+      end;
+    except
+      on E: Exception do begin
+        aError := aError + 'Unable to scan ' + rootDir + ': ' + E.Message + LineEnding;
+      end;
+    end;
+  finally
+    configFiles.Free;
+  end;
+end;
+
 { TComputerConfig }
 
 constructor TComputerConfig.Create;
@@ -331,12 +430,14 @@ begin
   FMMU := 'Generic';
   FVDU := 'Generic';
   FSDU := 'Generic';
+  FSpeedMHz := 1.0;
+  FResetAddress := $0000;
+  FConsoleMode := False;
   FEnableCPM := True;
   FEnableDCE := True;
-  FEnableThrottle := False;
   FAutoStart := 'autostart.prg';
   FHasROMDir := True;
-  FROMDir := 'ROM';
+  FROMDir := 'ROMS';
   FSDDir := 'SD';
 end;
 
@@ -362,6 +463,7 @@ end;
 constructor TComputerConfigList.Create;
 begin
   inherited Create(True);
+  FEnableThrottle := False;
 end;
 
 function TComputerConfigList.GetConfig(index: integer): TComputerConfig;

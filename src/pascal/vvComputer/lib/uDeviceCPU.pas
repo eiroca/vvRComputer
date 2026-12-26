@@ -23,7 +23,7 @@ uses
   uDevice, uDeviceMMU, uCPU, uCPU_8080, uCPU_8080U, uCPU_8085, uCPU_8085U, uCPU_6502, uCPU_6502U,
   uCPU_65C02, uCPU_65C02R, uEmuCPM, uMisc,
   LCLIntf, LCLType, LCLProc, Forms,
-  Classes, SysUtils;
+  Classes, SysUtils, Generics.Collections;
 
 const
   DU_CPU_Generic: DeviceSubType = 0;
@@ -52,6 +52,8 @@ type
 
   { TProcessorUnitBase }
 
+  TProcessorUnitClass = class of TProcessorUnitBase;
+
   TProcessorUnitBase = class(TDevice)
   private
     FTraceOn: boolean;
@@ -71,6 +73,8 @@ type
     procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall); virtual; abstract;
     procedure SoftResetCPU; virtual; abstract;
     procedure ResetCPU; virtual; abstract;
+    function GetResetAddress: iSize16; virtual; abstract;
+    procedure SetResetAddress(const aAddr: iSize16); virtual; abstract;
     function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; virtual; abstract;
   protected
     procedure Reset; virtual;
@@ -86,8 +90,22 @@ type
     property CPUState: ECPUState read GetCPUState write SetCPUState;
     property Opers: int64 read GetCPUOpers;
     property Cycles: int64 read GetCPUCycles;
+    property ResetAddress: iSize16 read GetResetAddress write SetResetAddress;
   end;
 
+  TCPUFactory = class
+  private
+  class var FMap: specialize TDictionary<string, TProcessorUnitClass>;
+    class constructor Create;
+    class destructor Destroy;
+  public
+    class procedure RegisterClass(const AName: string; AClass: TProcessorUnitClass);
+    class function Get(const AName: string): TProcessorUnitClass;
+    class function IsValid(const AName: string): boolean;
+    class function TryCreate(const AName: string; out AInstance: TProcessorUnitBase): boolean;
+  end;
+
+type
   TCPUModel = (cpu8080, cpu8080U, cpu8085, cpu8085U, cpu6502, cpu6502U, cpu65C02, cpu65C02Rockwell);
 
 const
@@ -131,6 +149,8 @@ type
     procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall); override;
     procedure SoftResetCPU; override;
     procedure ResetCPU; override;
+    function GetResetAddress: iSize16; override;
+    procedure SetResetAddress(const aAddr: iSize16); override;
     function DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer; override;
   public
     procedure WriteMemoryCall(const address: iSize16; const val: iSize8);
@@ -186,8 +206,10 @@ begin
 end;
 
 procedure TProcessorUnitBase.logTrace(Msg: string);
+{$ifdef USE_LCL}
 var
   PMessage: pchar;
+{$endif}
 begin
   {$ifdef USE_LCL}
   if MessageHandler = 0 then begin
@@ -196,7 +218,6 @@ begin
   PMessage := StrAlloc(Length(Msg) + 1);
   StrCopy(PMessage, PChar(Msg));
   PostMessage(MessageHandler, WM_CPU_TRACE, WParam(PMessage), 0);
-  DbgOutThreadLog(Msg + chr(13));
   {$endif}
 end;
 
@@ -208,6 +229,46 @@ end;
 function TProcessorUnitBase.CreateCPMToolkit(const aTerm: ITerminal): TToolkitCPM;
 begin
   Result := nil;
+end;
+
+{ TCPUFactory }
+
+class constructor TCPUFactory.Create;
+begin
+  FMap := specialize TDictionary<string, TProcessorUnitClass>.Create;
+end;
+
+class destructor TCPUFactory.Destroy;
+begin
+  FMap.Free;
+end;
+
+class procedure TCPUFactory.RegisterClass(const AName: string; AClass: TProcessorUnitClass);
+begin
+  FMap.AddOrSetValue(AName, AClass);
+end;
+
+class function TCPUFactory.Get(const AName: string): TProcessorUnitClass;
+begin
+  Result := FMap[AName];
+end;
+
+class function TCPUFactory.IsValid(const AName: string): boolean;
+begin
+  Result := FMap[AName] <> nil;
+end;
+
+class function TCPUFactory.TryCreate(const AName: string; out AInstance: TProcessorUnitBase): boolean;
+var
+  FoundClass: TProcessorUnitClass;
+begin
+  Result := FMap.TryGetValue(AName, FoundClass);
+  if Result then begin
+    AInstance := FoundClass.Create;
+  end
+  else begin
+    AInstance := nil;
+  end;
 end;
 
 { T80xxProcessorUnit }
@@ -433,6 +494,16 @@ begin
   cpu.Reset;
 end;
 
+function TProcessorUnit.GetResetAddress: iSize16;
+begin
+  Result := cpu.ResetAddress;
+end;
+
+procedure TProcessorUnit.SetResetAddress(const aAddr: iSize16);
+begin
+  cpu.ResetAddress := aAddr;
+end;
+
 function TProcessorUnit.DisassembleCPU(var addr: iSize16; const endAddr: iSize16; instList: TInstructionList; memMap: TMemoryMap; steps: integer): integer;
 begin
   Result := cpu.Disassemble(addr, endAddr, instList, memMap, steps);
@@ -539,15 +610,16 @@ begin
   end;
 end;
 
+
 function TryParseCPUModel(const aName: string; out aModel: TCPUModel): boolean;
 var
   s: string;
 begin
   s := NormalizeConfigName(aName);
   if (s = '') then begin
-    Exit(False);
-  end;
-  if (s = '8080') or (s = 'intel8080') or (s = 't8080') or (s = 'cpu8080') then begin
+    Result := False;
+  end
+  else if (s = '8080') or (s = 'intel8080') or (s = 't8080') or (s = 'cpu8080') then begin
     aModel := cpu8080;
     Result := True;
   end
@@ -595,4 +667,5 @@ begin
   end;
 end;
 
+initialization
 end.

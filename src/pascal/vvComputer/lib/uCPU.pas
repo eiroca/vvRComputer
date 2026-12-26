@@ -192,8 +192,8 @@ type
 
   TActiveIRQs = packed record
     case boolean of
-    True: (active: bitpacked array[0..31] of boolean);
-    False: (status: DWord);
+      True: (active: bitpacked array[0..31] of boolean);
+      False: (status: DWord);
   end;
 
   PInstruction = ^RInstuction;
@@ -319,6 +319,8 @@ type
     PC: AddrType;
     procedure WriteFlag(i: integer; v: boolean); inline;
     function GetFlag(i: integer): boolean; inline;
+    function GetResetAddress(): AddrType; virtual;
+    procedure SetResetAddress(const addr: AddrType); virtual;
   public
     constructor Create;
   protected
@@ -369,6 +371,7 @@ type
     procedure ClearCodeHooks();
     function AddCodeHook(const addr: AddrType; call: CodeHookCall): TCodeHook;
   public
+    property ResetAddress: AddrType read GetResetAddress write SetResetAddress;
     property Opers: int64 read FOpers;
     property Cycles: int64 read FCycles;
   end;
@@ -385,6 +388,7 @@ type
     // 16 bits address bus
   private
     // Emulator hooks
+    FResetAddress: iSize16;
     FReadMem: Read8Memory16Call;
     FWriteMem: Write8Memory16Call;
     FReadMemPages: PMemoryPageMap;
@@ -396,10 +400,12 @@ type
     procedure WriteMemFast(const address: iSize16; const val: iSize8); inline;
   public
     constructor Create;
-    property ReadMem: Read8Memory16Call read FReadMem write FReadMem;
-    property WriteMem: Write8Memory16Call read FWriteMem write FWriteMem;
     property ReadMemPages: PMemoryPageMap read FReadMemPages write SetReadMemPages;
     property WriteMemPages: PMemoryPageMap read FWriteMemPages write SetWriteMemPages;
+    property ReadMem: Read8Memory16Call read FReadMem write FReadMem;
+    property WriteMem: Write8Memory16Call read FWriteMem write FWriteMem;
+    function GetResetAddress(): iSize16; override;
+    procedure SetResetAddress(const addr: iSize16); override;
   public
     function ExecuteOpcode: POpcode; override;
     procedure DecodeInst(var addr: iSize16; var inst: RInstuction; incAddr: boolean = True); override;
@@ -638,6 +644,16 @@ begin
   Result := F[i];
 end;
 
+function TCPU.GetResetAddress(): AddrType;
+begin
+  Result := $0000;
+end;
+
+procedure TCPU.SetResetAddress(const addr: AddrType);
+begin
+  ;
+end;
+
 constructor TCPU.Create;
 begin
   FBreakPoints := nil;
@@ -847,6 +863,7 @@ end;
 procedure TCPU.Reset();
 begin
   State := active;
+  PC := ResetAddress;
 end;
 
 function TCPU.CheckIRQs(): boolean;
@@ -1026,6 +1043,7 @@ end;
 constructor TCPU_ClassA.Create;
 begin
   inherited Create;
+  FResetAddress := $0000;
   FReadMemPages := @EmptyMemPageMap;
   FWriteMemPages := @EmptyMemPageMap;
 end;
@@ -1074,6 +1092,16 @@ begin
   else begin
     FWriteMem(address, val);
   end;
+end;
+
+function TCPU_ClassA.GetResetAddress(): iSize16;
+begin
+  Result := FResetAddress;
+end;
+
+procedure TCPU_ClassA.SetResetAddress(const addr: iSize16);
+begin
+  FResetAddress := addr;
 end;
 
 function TCPU_ClassA.ExecuteOpcode: POpcode;

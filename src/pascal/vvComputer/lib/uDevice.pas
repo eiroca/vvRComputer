@@ -26,7 +26,7 @@ uses
   {$ifdef USE_LCL}
   Forms, LMessages, LCLIntf, LCLType, LCLProc,
   {$endif}
-  Classes, SysUtils;
+  Classes, SysUtils, Generics.Collections, uLog;
 
   {$ifdef USE_LCL}
 const
@@ -65,6 +65,7 @@ const
   DU_CPU: DeviceIDType = 1;
   DU_VDU: DeviceIDType = 2;
   DU_SDU: DeviceIDType = 3;
+  DU_FPU: DeviceIDType = 4;
 
   EIROCA: VendorType = (Ord('e'), Ord('I'), Ord('r'), Ord('O'), Ord('c'), Ord('A'));
 
@@ -77,7 +78,7 @@ const
   CMD_COPY_BANK = 1;
 
 const
-  DeviceTypeName: array[0..3] of string = ('MMU', 'CPU', 'VDU', 'SDU');
+  DeviceTypeName: array[0..4] of string = ('MMU', 'CPU', 'VDU', 'SDU', 'FPU');
 
 type
   DeviceConfType = packed record
@@ -145,7 +146,7 @@ type
     devices: array[DeviceRange] of TDevice;
     function GetDevice(index: DeviceRange): TDevice;
   public
-    constructor Create;
+    constructor Create();
     function AddDevice(aDevice: TDevice): DeviceRange;
     property Device[index: DeviceRange]: TDevice read GetDevice; default;
   public
@@ -157,6 +158,9 @@ type
     procedure Reset;
     procedure Start;
     procedure Stop;
+  end;
+
+  TComputer = class(TDeviceHub)
   end;
 
   { TDevice }
@@ -187,7 +191,7 @@ type
     property Conf: DeviceConfType read getDeviceConf;
     property Status: DeviceStatus read FStatus;
   public
-    constructor Create;
+    constructor Create; virtual;
     procedure Execute; override;
     function Wait: RegisterValue; virtual;
     procedure DoTask; virtual;
@@ -281,7 +285,7 @@ var
 begin
   for d := low(DeviceRange) to High(DeviceRange) do begin
     if Assigned(devices[d]) then begin
-      devices[d].DoSignal(SIGNAL_RESET, 0, 0);
+      devices[d].DeviceSignal(SIGNAL_RESET, 0, 0);
     end;
   end;
 end;
@@ -419,6 +423,9 @@ end;
 destructor TDevice.Destroy;
 begin
   Terminate;
+  if Suspended then begin
+    Start;
+  end;
   if (not Finished) and (ThreadID <> GetCurrentThreadID) then begin
     WaitFor;
   end;
@@ -427,23 +434,27 @@ begin
 end;
 
 procedure TDevice.logMessage(Msg: string);
-{$ifdef USE_LCL}
 var
+  LogMsg: string;
+  {$ifdef USE_LCL}
   PMessage: pchar;
   size: integer;
-{$endif}
+  {$endif}
 begin
+  LogMsg := IntToStr(GetThreadID) + ' - ' + Msg;
+  LogDebug(LogMsg);
   {$ifdef USE_LCL}
   if MessageHandler = 0 then begin
     Exit;
   end;
-  Msg := IntToStr(GetThreadID) + ' - ' + Msg;
-  size := Length(Msg) + 1;
+  size := Length(LogMsg) + 1;
   PMessage := StrAlloc(size);
-  StrCopy(PMessage, PChar(Msg));
+  StrCopy(PMessage, PChar(LogMsg));
   PostMessage(MessageHandler, WM_DEVICE_MESSAGE, WParam(PMessage), 0);
   {$else}
-  Writeln(StdErr, Msg);
+  if not IsLogActive then begin
+    Writeln(StdErr, LogMsg);
+  end;
   {$endif}
 end;
 

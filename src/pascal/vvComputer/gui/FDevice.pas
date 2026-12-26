@@ -28,7 +28,7 @@ uses
   uTextTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU, uDAI,
   uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo,
-  uConfig, uEmuCPM,
+  uConfig, uLog, uEmuCPM,
   Types, TypInfo;
 
 type
@@ -43,6 +43,7 @@ type
     btCPU_SoftReset: TButton;
     btLoad: TButton;
     cbLog: TCheckBox;
+    cbThrottle: TCheckBox;
     btRun: TButton;
     cbTrace: TCheckBox;
     dgDevices: TDrawGrid;
@@ -90,12 +91,13 @@ type
     procedure btDumpClick(Sender: TObject);
     procedure btSerialSendClick(Sender: TObject);
     procedure btSerialClearClick(Sender: TObject);
+    procedure cbThrottleChange(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure pcComputerEnter(Sender: TObject);
   private
-    Hub: TDeviceHub;
+    Hub: TComputer;
     MMU: TMMUUnit;
     DAIIO: TDAIIO;
     CPU: TProcessorUnitBase;
@@ -105,6 +107,7 @@ type
     fmConsole: FTextTerminal;
     fmVideo: FGraphicTerminal;
     FThrottleEnabled: boolean;
+    FThrottleSpeedMHz: double;
     FThrottleActive: boolean;
     FThrottleStartTick: QWord;
     FThrottleStartCycle: int64;
@@ -137,13 +140,14 @@ type
     procedure SyncDAIIRQ;
     function DoLoadProgram(const aFileName: string; out aPath: string): integer;
     procedure ExecuteProgram(const aPath: string);
+    procedure ExecuteAt(const aAddr: iSize16; const aLabel: string);
     function LoadProgramFile(const aFileName: string; out aPath: string): integer;
     function ResolveAutoStartPath(const aConfig: TComputerConfig): string;
     procedure DumpMem(addr: word; size: word);
     procedure DumpBlock(block: BlockRange);
     function breakpoint(): boolean;
   public
-    procedure InitEmulator(const aConfig: TComputerConfig);
+    procedure InitEmulator(const aConfig: TComputerConfig; const aEnableThrottle: boolean = False);
     procedure AutoStart(const aConfig: TComputerConfig);
     procedure StopProgram;
     function HandleHostKey(const aKey: Word; const aPressed: boolean): boolean;
@@ -165,17 +169,17 @@ const
 
 procedure LogOpen(const aMsg: string);
 begin
-  WriteLn('[vvComputer] ' + aMsg);
-  Flush(Output);
+  LogInfo(aMsg);
 end;
 
 { TfmDevice }
 
-procedure TfmDevice.InitEmulator(const aConfig: TComputerConfig);
+procedure TfmDevice.InitEmulator(const aConfig: TComputerConfig; const aEnableThrottle: boolean);
 var
   model: TCPUModel;
   romCountLoaded: integer;
   romDir, sdDir, fontPath: string;
+  fs: TFormatSettings;
 
   function IsDAIName(const aName: string): boolean;
   begin
@@ -185,7 +189,15 @@ var
 begin
   LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
   DAIIO := nil;
-  FThrottleEnabled := aConfig.EnableThrottle;
+  FThrottleEnabled := aEnableThrottle;
+  cbThrottle.Checked := FThrottleEnabled;
+  FThrottleSpeedMHz := aConfig.SpeedMHz;
+  if (FThrottleSpeedMHz <= 0) then begin
+    FThrottleSpeedMHz := 1.0;
+  end;
+  fs := DefaultFormatSettings;
+  fs.DecimalSeparator := '.';
+  cbThrottle.Caption := 'Throttle to ' + FormatFloat('0.###', FThrottleSpeedMHz, fs) + ' MHz';
   romCountLoaded := 0;
   if not TryParseCPUModel(aConfig.CPU, model) then begin
     LogOpen('InitEmulator fail: unsupported CPU ' + aConfig.CPU);
@@ -234,7 +246,7 @@ begin
   fmVideo.OnKeyUp := @FormKeyUp;
   fmVideo.Show;
   LogOpen('InitEmulator graphic terminal created');
-  Hub := TDeviceHub.Create;
+  Hub := TComputer.Create;
   LogOpen('InitEmulator device hub created');
   if IsDAIName(aConfig.MMU) then begin
     romDir := aConfig.ROMDir;
@@ -294,7 +306,13 @@ begin
   end;
   LogOpen('InitEmulator creating CPU');
   CPU := CreateProcessorUnit(Hub, MMU, model);
+  if (CPU = nil) then begin
+    LogOpen('InitEmulator fail: unable to create CPU');
+    mOutput.Lines.Add('Unable to create CPU');
+    Exit;
+  end;
   CPU.FreeOnTerminate := False;
+  CPU.ResetAddress := aConfig.ResetAddress;
   {$ifdef USE_LCL}
   CPU.MessageHandler := Handle;
   {$endif}
@@ -360,8 +378,13 @@ begin
   Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
   LogOpen('InitEmulator starting device hub');
   Hub.Start;
-  LogOpen('InitEmulator resetting device hub');
-  Hub.Reset;
+  if aConfig.ConsoleMode then begin
+    LogOpen('InitEmulator console mode: skipping reset');
+  end
+  else begin
+    LogOpen('InitEmulator resetting device hub (reset address $' + IntToHex(aConfig.ResetAddress, 4) + ')');
+    Hub.Reset;
+  end;
   LogOpen('InitEmulator done: ' + aConfig.Name);
 end;
 
@@ -446,8 +469,9 @@ end;
 
 function TfmDevice.ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
 var
-  candidates: array[0..2] of string;
+  candidates: array[0..3] of string;
   i: integer;
+  rootDir: string;
 
   function Exists(const aName: string): boolean;
   begin
@@ -468,9 +492,14 @@ begin
     Result := aPath;
     Exit;
   end;
-  candidates[0] := IncludeTrailingPathDelimiter(ExtractFileDir(aConfig.ConfigFile)) + aPath;
-  candidates[1] := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))) + aPath;
-  candidates[2] := IncludeTrailingPathDelimiter(GetCurrentDir) + aPath;
+  rootDir := Trim(aConfig.ConfigRoot);
+  if (rootDir = '') then begin
+    rootDir := ExtractFileDir(aConfig.ConfigFile);
+  end;
+  candidates[0] := IncludeTrailingPathDelimiter(rootDir) + aPath;
+  candidates[1] := IncludeTrailingPathDelimiter(ExtractFileDir(aConfig.ConfigFile)) + aPath;
+  candidates[2] := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))) + aPath;
+  candidates[3] := IncludeTrailingPathDelimiter(GetCurrentDir) + aPath;
   for i := low(candidates) to high(candidates) do begin
     if Exists(candidates[i]) then begin
       Result := candidates[i];
@@ -562,14 +591,14 @@ var
   targetMs, elapsedMs: int64;
   waitMs: cardinal;
 begin
-  if not FThrottleActive then begin
+  if not (FThrottleActive and FThrottleEnabled) then begin
     Exit;
   end;
   if (aCycles <= FThrottleStartCycle) then begin
     Exit;
   end;
-  // DAI CPU runs at 2 MHz: 2000 cycles per millisecond.
-  targetMs := (aCycles - FThrottleStartCycle) div 2000;
+  // Speed is expressed in MHz: 1000 cycles per millisecond per MHz.
+  targetMs := (aCycles - FThrottleStartCycle) div Round(FThrottleSpeedMHz * 1000);
   elapsedMs := int64(GetTickCount64 - FThrottleStartTick);
   if (targetMs > elapsedMs + 1) then begin
     waitMs := cardinal(targetMs - elapsedMs - 1);
@@ -721,6 +750,18 @@ begin
   iSerialSend.Clear;
 end;
 
+procedure TfmDevice.cbThrottleChange(Sender: TObject);
+begin
+  FThrottleEnabled := cbThrottle.Checked;
+  if FProgramRunning then begin
+    FThrottleActive := FThrottleEnabled and (DAIIO <> nil) and (CPU <> nil);
+    if FThrottleActive then begin
+      FThrottleStartTick := GetTickCount64;
+      FThrottleStartCycle := CPU.Cycles;
+    end;
+  end;
+end;
+
 procedure TfmDevice.btExecuteClick(Sender: TObject);
 begin
   ExecuteProgram(iProgName.FileName);
@@ -728,19 +769,25 @@ end;
 
 procedure TfmDevice.ExecuteProgram(const aPath: string);
 var
+  adrStart: integer;
+begin
+  adrStart := getValHex(iAdrStart.Text);
+  if (adrStart = -1) then begin
+    Exit;
+  end;
+  ExecuteAt(adrStart, aPath);
+end;
+
+procedure TfmDevice.ExecuteAt(const aAddr: iSize16; const aLabel: string);
+var
   addr: iSize16;
-  adrStart: iSize16;
   tStart, tEnd: TDateTime;
   elapsed: double;
   trace: boolean;
   ope, cyc: int64;
   mhz, mip: double;
 begin
-  adrStart := getValHex(iAdrStart.Text);
-  if (adrStart = -1) then begin
-    Exit;
-  end;
-  addr := adrStart;
+  addr := aAddr;
   tStart := Now;
   trace := cbTrace.Checked;
   CPU.Trace(trace);
@@ -772,7 +819,7 @@ begin
     mhz := 0;
     mip := 0;
   end;
-  mTools.Lines.Add(Format(ExtractFileName(aPath) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
+  mTools.Lines.Add(Format(ExtractFileName(aLabel) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
   UpdateCPU_GUI();
 end;
 
@@ -877,24 +924,32 @@ var
   path, loadPath: string;
   addr: integer;
 begin
-  path := ResolveAutoStartPath(aConfig);
-  if (path = '') or not FileExists(path) then begin
-    Exit;
-  end;
-  LogOpen('AutoStart: ' + path);
-  if (CPU = nil) or (MMU = nil) then begin
+  if (CPU = nil) or (MMU = nil) or (aConfig = nil) then begin
     Exit;
   end;
   pcComputer.ActivePage := TabSheetVideo;
   if (fmVideo <> nil) then begin
     fmVideo.SetFocus;
   end;
-  addr := DoLoadProgram(path, loadPath);
-  if (addr < 0) then begin
-    Exit;
+  if aConfig.ConsoleMode then begin
+    path := ResolveAutoStartPath(aConfig);
+    if (path = '') or not FileExists(path) then begin
+      LogOpen('AutoStart: console mode enabled but no autostart program found');
+      Exit;
+    end;
+    LogOpen('AutoStart: console mode, loading ' + path);
+    addr := DoLoadProgram(path, loadPath);
+    if (addr < 0) then begin
+      Exit;
+    end;
+    iProgName.FileName := loadPath;
+    ExecuteProgram(loadPath);
+  end
+  else begin
+    LogOpen('AutoStart: starting from reset address $' + IntToHex(aConfig.ResetAddress, 4));
+    iAdrStart.Text := IntToHex(aConfig.ResetAddress, 4);
+    ExecuteAt(aConfig.ResetAddress, 'reset');
   end;
-  iProgName.FileName := loadPath;
-  ExecuteProgram(loadPath);
 end;
 
 procedure TfmDevice.btRunClick(Sender: TObject);
@@ -1152,6 +1207,9 @@ begin
               else if ((devType = DU_SDU) and (devSubType <= high(SDUSubTypeName))) then begin
                 drawLeft(dgDevices.Canvas, aRect, SDUSubTypeName[devSubType]);
               end
+              else if ((devType = DU_FPU) and (devSubType <= high(FPUSubTypeName))) then begin
+                drawLeft(dgDevices.Canvas, aRect, FPUSubTypeName[devSubType]);
+              end
               else begin
                 drawLeft(dgDevices.Canvas, aRect, IntToHex(devSubType, 2));
               end;
@@ -1214,7 +1272,7 @@ begin
     mTools.Lines.Add(MsgPasStr);
   end
   else begin
-    DbgOutThreadLog(MsgPasStr + chr(13));
+    LogDebug(MsgPasStr);
   end;
   StrDispose(MsgStr);
 end;

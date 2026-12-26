@@ -27,6 +27,7 @@ uses
   uCPU_8085,
   uEmuCPM,
   uMisc,
+  uLog,
   uDeviceMMU;
 
 const
@@ -46,11 +47,8 @@ type
   private
     FCPU: TCPU_8080;
     FLevel: integer;
-    FStream: TFileStream;
-    procedure WriteLine(const s: string);
   public
-    constructor Create(const fileName: string; const aLevel: integer; const aCPU: TCPU_8080);
-    destructor Destroy; override;
+    constructor Create(const aLevel: integer; const aCPU: TCPU_8080);
     procedure HandleTrace(const trace: RCPUStatus);
     function breakpoint(): boolean;
   end;
@@ -84,35 +82,20 @@ type
     end;
   end;
 
-  constructor TTraceLogger.Create(const fileName: string; const aLevel: integer; const aCPU: TCPU_8080);
+  constructor TTraceLogger.Create(const aLevel: integer; const aCPU: TCPU_8080);
   begin
     inherited Create;
     FCPU := aCPU;
     FLevel := aLevel;
-    FStream := TFileStream.Create(fileName, fmCreate);
-  end;
-
-  destructor TTraceLogger.Destroy;
-  begin
-    FStream.Free;
-    inherited Destroy;
-  end;
-
-  procedure TTraceLogger.WriteLine(const s: string);
-  var
-    line: string;
-  begin
-    line := s + LineEnding;
-    FStream.WriteBuffer(line[1], Length(line));
   end;
 
   procedure TTraceLogger.HandleTrace(const trace: RCPUStatus);
   begin
     if FLevel >= 2 then begin
-      WriteLine(CreateTrace(FCPU.Info, trace, nil));
+      LogDebug(CreateTrace(FCPU.Info, trace, nil));
     end
     else begin
-      WriteLine(FormatInstruction(FCPU.Info, trace));
+      LogDebug(FormatInstruction(FCPU.Info, trace));
     end;
   end;
 
@@ -242,9 +225,11 @@ begin
       end;
     end;
     try
-      logger := TTraceLogger.Create('execution.log', verbosity, cpu);
+      InitLog('execution.log', 'cpmemu', False);
+      logger := TTraceLogger.Create(verbosity, cpu);
     except
       on E: Exception do begin
+        DoneLog;
         Fail('cannot create execution.log: ' + E.Message);
       end;
     end;
@@ -257,6 +242,7 @@ begin
     end;
   finally
     FreeAndNil(logger);
+    DoneLog;
     FreeAndNil(toolkit);
     FreeAndNil(cpu);
     FreeAndNil(mem);

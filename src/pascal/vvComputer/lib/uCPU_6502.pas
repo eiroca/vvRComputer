@@ -289,7 +289,7 @@ begin
   Y := $00;
   S := $00;
   Z := $00;
-  PC := $0000;
+  PC := ResetAddress;
   F[Flag_C] := False;
   F[Flag_Z] := True;
   F[Flag_I] := True;

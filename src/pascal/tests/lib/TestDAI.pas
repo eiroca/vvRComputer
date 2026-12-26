@@ -59,6 +59,7 @@ type
   published
     procedure TestMemoryMap;
     procedure TestDAIStackPointer;
+    procedure TestDAIResetAddress;
     procedure TestFastPageTable;
     procedure TestROMBankSwitch;
     procedure TestKeyboardMatrix;
@@ -76,6 +77,7 @@ type
     procedure TestDCEFileCommands;
     procedure TestDCEDirAbout;
     procedure TestFPU;
+    procedure TestFPUHub;
     procedure TestROMLoading;
     procedure TestRAMAccessor;
     procedure TestDecoderGraph4Fill;
@@ -418,6 +420,32 @@ begin
     AssertEquals('no serial output from stack', '', FSerialOut);
   finally
     mmu.IO.OnSerialOutput := nil;
+    cpu.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDAIResetAddress;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+begin
+  mmu := NewMMU;
+  cpu := nil;
+  try
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    cpu.FreeOnTerminate := False;
+    cpu.Start;
+    cpu.ResetAddress := DAI_RESET_ADDR;
+    AssertEquals('reset address property', DAI_RESET_ADDR, cpu.ResetAddress);
+    cpu.ResetCPU;
+    AssertEquals('DAI reset PC', DAI_RESET_ADDR, cpu.cpu.rPC);
+    AssertEquals('DAI reset SP', DAI_STACK_TOP, cpu.cpu.rSP);
+    cpu.ResetAddress := $1234;
+    cpu.DeviceSignal(SIGNAL_RESET, 0, 0);
+    AssertEquals('processor signal reset PC', $1234, cpu.cpu.rPC);
+    AssertEquals('processor signal reset SP', DAI_STACK_TOP, cpu.cpu.rSP);
+  finally
     cpu.Free;
     mmu.Free;
   end;
@@ -1295,6 +1323,35 @@ begin
   end;
 end;
 
+procedure TTestDAI.TestFPUHub;
+var
+  hub: TDeviceHub;
+  mmu: TDAIMMU;
+begin
+  hub := TDeviceHub.Create;
+  try
+    mmu := TDAIMMU.Create(hub, fDir, False);
+    try
+      AssertSame('MMU hub slot', mmu, hub.Device[0]);
+      AssertSame('FPU registered in hub', mmu.FPU, hub.Device[1]);
+      AssertEquals('FPU type', Ord(DU_FPU), Ord(mmu.FPU.Conf.devID));
+      AssertEquals('FPU subtype', Ord(DU_FPU_AM9511), Ord(mmu.FPU.Conf.devSubType));
+      hub.Start;
+      // Build a stack entry, then reset through the hub.
+      mmu.writeMemory($FB00, $AA);
+      AssertEquals('FPU stack before reset', 1, mmu.FPU.StackPointer);
+      hub.Reset;
+      AssertEquals('FPU stack after hub reset', 0, mmu.FPU.StackPointer);
+      AssertEquals('FPU status after hub reset', 0, mmu.FPU.Status);
+    finally
+      hub.Stop;
+      mmu.Free;
+    end;
+  finally
+    hub.Free;
+  end;
+end;
+
 procedure TTestDAI.TestROMLoading;
 var
   mmu: TDAIMMU;
@@ -1625,6 +1682,10 @@ begin
     AssertEquals('default update interval', DAI_UPDATE_INTERVAL, vpu.UpdateInterval);
     AssertTrue('render frame', vpu.RenderFrame);
     AssertEquals('frame count', 1, vpu.FrameCount);
+    AssertEquals('frame rate with one frame', 0.0, vpu.ActualFrameRate);
+    Sleep(20);
+    AssertTrue('render second frame', vpu.RenderFrame);
+    AssertTrue('actual frame rate measured', vpu.ActualFrameRate > 0);
     AssertEquals('first pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(0, 0));
     AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_IMAGE_WIDTH - 1, DAI_IMAGE_LINES - 1));
   finally

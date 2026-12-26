@@ -21,7 +21,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, FAboutGPL, Menus,
-  uConfig, FDevice;
+  uConfig, uLog, FDevice;
 
 type
 
@@ -45,9 +45,12 @@ type
     procedure miExitClick(Sender: TObject);
     procedure miLoadConfigClick(Sender: TObject);
     procedure miComputerClick(Sender: TObject);
+    procedure miNewClick(Sender: TObject);
   private
     FDevice: TfmDevice;
     FConfigs: TComputerConfigList;
+    FPendingStartConfig: TComputerConfig;
+    procedure AsyncStartDevice(Data: PtrInt);
     procedure CreateComputerMenu(const aError: string);
     procedure LoadConfig(const aFileName: string; const aInteractive: boolean);
     procedure OpenDevice(const aConfig: TComputerConfig);
@@ -65,8 +68,7 @@ implementation
 
 procedure LogOpen(const aMsg: string);
 begin
-  WriteLn('[vvComputer] ' + aMsg);
-  Flush(Output);
+  LogInfo(aMsg);
 end;
 
 { TfmMain }
@@ -99,6 +101,7 @@ end;
 
 procedure TfmMain.FormDestroy(Sender: TObject);
 begin
+  FPendingStartConfig := nil;
   FreeAndNil(FDevice);
   FreeAndNil(FConfigs);
 end;
@@ -131,7 +134,7 @@ begin
     configs := LoadComputerConfigList(aFileName, err);
   end;
   if (err <> '') then begin
-    LogOpen('load config error: ' + Trim(err));
+    LogError('load config error: ' + Trim(err));
   end;
   if aInteractive and (err <> '') then begin
     MessageDlg('Load Config', Trim(err), mtError, [mbOK], 0);
@@ -212,11 +215,24 @@ begin
   FDevice.BorderStyle := bsNone;
   FDevice.Align := alClient;
   LogOpen('initializing emulator: ' + aConfig.Name);
-  FDevice.InitEmulator(aConfig);
+  FDevice.InitEmulator(aConfig, (FConfigs <> nil) and FConfigs.EnableThrottle);
   LogOpen('showing device form');
   FDevice.Show;
-  FDevice.AutoStart(aConfig);
+  FPendingStartConfig := aConfig;
+  Application.QueueAsyncCall(@AsyncStartDevice, 0);
   LogOpen('computer opened: ' + aConfig.Name);
+end;
+
+procedure TfmMain.AsyncStartDevice(Data: PtrInt);
+var
+  cfg: TComputerConfig;
+begin
+  cfg := FPendingStartConfig;
+  FPendingStartConfig := nil;
+  if (FDevice <> nil) and (cfg <> nil) then begin
+    LogOpen('starting computer: ' + cfg.Name);
+    FDevice.AutoStart(cfg);
+  end;
 end;
 
 procedure TfmMain.OpenRunConfig(const aName: string);
@@ -245,7 +261,7 @@ begin
     end;
   end;
   if (cfg = nil) then begin
-    LogOpen('Run computer not found: ' + runName);
+    LogWarning('Run computer not found: ' + runName);
     Exit;
   end;
   OpenDevice(cfg);
@@ -261,6 +277,11 @@ begin
       OpenDevice(FConfigs[idx]);
     end;
   end;
+end;
+
+procedure TfmMain.miNewClick(Sender: TObject);
+begin
+
 end;
 
 procedure TfmMain.miAboutClick(Sender: TObject);

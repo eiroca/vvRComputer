@@ -47,8 +47,6 @@ type
 
   TCPU_8080 = class(TCPU_ClassA)
   protected
-  protected
-  protected
     procedure UpdateZPS(const t: iSize8); inline;
     procedure UpdateFlag_INC(const t: iSize8); inline;
     procedure UpdateFlag_DCR(const t: iSize8); inline;
@@ -368,7 +366,7 @@ begin
   H := 0;
   L := 0;
   SP := 0;
-  PC := 0;
+  PC := ResetAddress;
   FlagsFromByte(%00000010);
   state := active;
   FIRQAllowed := False;

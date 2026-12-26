@@ -30,6 +30,38 @@ uses
   uDAI,
   uDAIMMU;
 
+const
+  DAI_FRAME_CYCLES = DAI_CPU_CLOCK div DAI_FRAME_RATE; // 40000 CPU cycles
+  DAI_SCAN_LINES = 288 * 2;            // 2 TV scans per logical pixel row
+  DAI_VBLANK_CYCLES = 5000;            // 2500 us vertical blanking at 2 MHz
+
+  DAI_IMAGE_WIDTH = 3 * 352;
+  DAI_IMAGE_LINES = 3 * DAI_SCAN_LINES div 2; // 288 visible logical rows *  3 to keep form factor
+  DAI_FRAME_SIZE = DAI_IMAGE_WIDTH * DAI_IMAGE_LINES;
+  DAI_FONT_SIZE = 4 * 1024;
+
+  DAI_FRAMEBUFFER_ADDR = $BFFF;
+  DAI_UPDATE_INTERVAL = 1000 div DAI_FRAME_RATE;
+
+const
+  DAI_RES_COLS: array[0..3] of integer = (11, 22, 44, 66);
+  DAI_MAX_RES_COLS = 66;
+  DAI_RES_DOT: array[0..3] of integer = (12, 6, 3, 2);
+
+type
+  TDAIPixel = DWord;
+  PDAIPixel = ^TDAIPixel;
+
+const
+  DAI_PALETTE: array[0..15] of TDAIPixel = (
+    $FF000000, $FF00008B, $FFB10095, $FFFF0000,
+    $FF752E50, $FF00B238, $FF986200, $FFAE7A00,
+    $FF898989, $FFA16FFF, $FFFFA500, $FFFF99FF,
+    $FF9EF4FF, $FFB3FFBB, $FFFFFF28, $FFFFFFFF);
+
+type
+  TDAIFrameEvent = procedure(const aPixels: Pointer; const aWidth, aHeight: integer) of object;
+
 type
   { TDAIVideoDecoder }
 
@@ -67,6 +99,9 @@ type
     FEnabled: boolean;
     FFrameCount: int64;
     FEmulatedFrames: int64;
+    FMeasuredFrames: int64;
+    FMeasureStartTick: QWord;
+    FMeasureLastTick: QWord;
     FCycleLast: int64;
     FCycleInFrame: int64;
     FInVBlank: boolean;
@@ -77,6 +112,7 @@ type
     procedure SetTerminal(aValue: FGraphicTerminal);
     procedure SetOnFrame(aValue: TDAIFrameEvent);
     procedure SetUpdateInterval(const aValue: integer);
+    function GetActualFrameRate: double;
     procedure ScheduleRefresh;
     procedure DoRefreshFrame;
     procedure SyncVBlank(const aActive: boolean);
@@ -97,6 +133,7 @@ type
     property Enabled: boolean read FEnabled write FEnabled;
     property FrameCount: int64 read FFrameCount;
     property EmulatedFrames: int64 read FEmulatedFrames;
+    property ActualFrameRate: double read GetActualFrameRate;
     property InVBlank: boolean read FInVBlank;
   end;
 
@@ -395,6 +432,10 @@ begin
   FEnabled := True;
   FFrameCount := 0;
   FEmulatedFrames := 0;
+  FMeasuredFrames := 0;
+  FMeasureStartTick := 0;
+  FMeasureLastTick := 0;
+  FMeasureLastTick := 0;
   FCycleLast := -1;
   FCycleInFrame := 0;
   FInVBlank := False;
@@ -486,6 +527,29 @@ begin
   end;
 end;
 
+function TDAIVideoUnit.GetActualFrameRate: double;
+var
+  frames: int64;
+  startTick, lastTick: QWord;
+begin
+  Result := 0;
+  if (FFrameLock = nil) then begin
+    Exit;
+  end;
+  FFrameLock.LockList;
+  try
+    frames := FMeasuredFrames;
+    startTick := FMeasureStartTick;
+    lastTick := FMeasureLastTick;
+  finally
+    FFrameLock.UnlockList;
+  end;
+  if (frames < 2) or (lastTick <= startTick) then begin
+    Exit;
+  end;
+  Result := (frames - 1) * 1000.0 / (lastTick - startTick);
+end;
+
 function TDAIVideoUnit.LoadFont(const aFileName: string): boolean;
 begin
   FDecodeLock.LockList;
@@ -532,7 +596,6 @@ var
 begin
   FFrameLock.LockList;
   try
-    FRefreshPending := False;
     callback := FOnFrame;
     term := FTerminal;
     if (FDecodeLock <> nil) and ((callback <> nil) or (term <> nil)) then begin
@@ -561,6 +624,7 @@ begin
       end;
     end;
   finally
+    FRefreshPending := False;
     FFrameLock.UnlockList;
   end;
 end;
@@ -608,6 +672,8 @@ begin
 end;
 
 function TDAIVideoUnit.RenderFrame: boolean;
+var
+  frameTick: QWord;
 begin
   Result := False;
   if (FDecodeLock = nil) or (FDecoder = nil) then begin
@@ -623,8 +689,14 @@ begin
     FDecodeLock.UnlockList;
   end;
   if Result then begin
+    frameTick := GetTickCount64;
     FFrameLock.LockList;
     try
+      if (FMeasuredFrames = 0) then begin
+        FMeasureStartTick := frameTick;
+      end;
+      FMeasureLastTick := frameTick;
+      Inc(FMeasuredFrames);
       Inc(FFrameCount);
     finally
       FFrameLock.UnlockList;
@@ -637,8 +709,19 @@ procedure TDAIVideoUnit.DoTask;
 var
   startTick, elapsed: QWord;
   waitTime: cardinal;
+  pending: boolean;
 begin
   if (not FEnabled) then begin
+    Sleep(FUpdateInterval);
+    Exit;
+  end;
+  FFrameLock.LockList;
+  try
+    pending := FRefreshPending;
+  finally
+    FFrameLock.UnlockList;
+  end;
+  if pending then begin
     Sleep(FUpdateInterval);
     Exit;
   end;
@@ -670,6 +753,9 @@ begin
   FCycleLast := -1;
   FCycleInFrame := 0;
   FEmulatedFrames := 0;
+  FMeasuredFrames := 0;
+  FMeasureStartTick := 0;
+  FMeasureLastTick := 0;
   if FInVBlank then begin
     FInVBlank := False;
     SyncVBlank(False);

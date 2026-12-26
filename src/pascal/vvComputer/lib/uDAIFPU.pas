@@ -79,6 +79,11 @@ const
   AM_ERR_UND = $04;
   AM_ERR_OVF = $02;
 
+const
+  DU_FPU_AM9511: DeviceSubType = 0;
+
+  FPUSubTypeName: array[0..0] of string = ('AM9511');
+
 type
 {
   TDAIFPU - emulated AMD AM9511A math processor on DAI I/O map.
@@ -136,7 +141,7 @@ type
   protected
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   public
-    constructor Create;
+    constructor Create(aHub: TDeviceHub = nil);
     destructor Destroy; override;
     procedure DoTask; override;
     procedure Reset;
@@ -154,10 +159,16 @@ uses
 
   { TDAIFPU }
 
-constructor TDAIFPU.Create;
+constructor TDAIFPU.Create(aHub: TDeviceHub);
 begin
   inherited Create;
   FreeOnTerminate := False;
+  devDef.conf.devID := DU_FPU;
+  devDef.conf.devSubType := DU_FPU_AM9511;
+  devDef.conf.vendor := EIROCA;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
+  end;
   Reset;
 end;
 

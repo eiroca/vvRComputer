@@ -96,6 +96,7 @@ var
   i: integer;
 begin
   inherited Create;
+  FreeOnTerminate := False;
   FillChar(FRam, SizeOf(FRam), 0);
   FillChar(rom, SizeOf(rom), 0);
   FillChar(rom_banks, SizeOf(rom_banks), 0);
@@ -113,7 +114,10 @@ begin
   else begin
     FDCE := nil;
   end;
-  FFPU := TDAIFPU.Create;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
+  end;
+  FFPU := TDAIFPU.Create(aHub);
   for i := 0 to 11 do begin
     FReadPageTable[i] := @FRam[i * BlockSize];
     FWritePageTable[i] := @FRam[i * BlockSize];
@@ -136,9 +140,6 @@ begin
   LoadROM(DAI_ROM_BANK3_FILE, rom_banks[3]);
   LoadROM(DAI_ROM_IO_FILE, rom_io);
   rom_bank := 0;
-  if (aHub <> nil) then begin
-    devNum := aHub.AddDevice(Self);
-  end;
 end;
 
 destructor TDAIMMU.Destroy;

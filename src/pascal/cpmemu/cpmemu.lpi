@@ -40,7 +40,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="../vvComputer/lib;../vvComputer/lib/macro;../vvComputer/toolkit;$(ProjOutDir)"/>
-      <OtherUnitFiles Value="../vvComputer/lib;../vvComputer/toolkit;."/>
+      <OtherUnitFiles Value="../vvComputer/lib;../vvComputer/toolkit;../vvComputer/ext;."/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <CodeGeneration>

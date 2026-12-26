@@ -40,6 +40,7 @@ type
   published
     procedure TestUpdateCPUInfo;
     procedure TestResetState;
+    procedure TestResetAddress;
     procedure TestAdcBinaryFlags;
     procedure TestAdcDecimal;
     procedure TestSbcBinaryFlags;
@@ -146,6 +147,16 @@ begin
   AssertTrue('U', Flag(Flag_U));
   AssertFalse('V', Flag(Flag_V));
   AssertFalse('N', Flag(Flag_N));
+end;
+
+procedure TTestCPU6502.TestResetAddress;
+begin
+  fCPU.ResetAddress := $C000;
+  fCPU.Reset;
+  AssertEquals('custom reset PC', $C000, Reg(4));
+  fCPU.ResetAddress := $0000;
+  fCPU.Reset;
+  AssertEquals('default reset PC', 0, Reg(4));
 end;
 
 procedure TTestCPU6502.TestAdcBinaryFlags;

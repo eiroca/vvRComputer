@@ -168,7 +168,9 @@ begin
     FBitmap.SetSize(aImage.Width, aImage.Height);
   end;
   FBitmap.LoadFromIntfImage(aImage);
-  Redraw;
+  if (pbScreen <> nil) then begin
+    pbScreen.Repaint;
+  end;
 end;
 
 procedure FGraphicTerminal.Redraw;

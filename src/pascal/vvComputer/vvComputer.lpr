@@ -48,6 +48,7 @@ uses
   uDeviceSDU,
   uDeviceVDU,
   uMisc,
+  uLog,
   uEmuCPM,
   uGraphicTerminal,
   uTextTerminal,
@@ -59,21 +60,18 @@ uses
   {$R *.res}
 
 begin
+  InitLog('vvComputer.log', 'vvComputer');
   RequireDerivedFormResource := True;
-  WriteLn('[vvComputer] startup');
-  Flush(Output);
+  LogInfo('startup');
   Application.Scaled := True;
   {$PUSH}
   {$WARN 5044 OFF}
   Application.MainFormOnTaskbar := True;
   {$POP}
-  WriteLn('[vvComputer] initializing LCL');
-  Flush(Output);
+  LogInfo('initializing LCL');
   Application.Initialize;
-  WriteLn('[vvComputer] creating main form');
-  Flush(Output);
+  LogInfo('creating main form');
   Application.CreateForm(TfmMain, fmMain);
-  WriteLn('[vvComputer] entering message loop');
-  Flush(Output);
+  LogInfo('entering message loop');
   Application.Run;
 end.

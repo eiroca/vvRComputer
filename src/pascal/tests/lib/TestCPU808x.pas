@@ -42,6 +42,7 @@ type
   published
     procedure TestCPUInfo;
     procedure TestReset;
+    procedure TestResetAddress;
     procedure TestBasicProgram;
     procedure TestCallRetStack;
     procedure TestStackPushPull;
@@ -169,6 +170,18 @@ begin
   AssertFalse('S', Flag(Flag_S));
   AssertFalse('IRQ allowed', fCPU.IRQAllowed);
   AssertEquals('state active', Ord(ECPUState.active), Ord(fCPU.State));
+end;
+
+procedure TTestCPU808x.TestResetAddress;
+begin
+  fCPU.ResetAddress := $C000;
+  AssertEquals('reset address property', $C000, fCPU.ResetAddress);
+  fCPU.rPC := $1234;
+  fCPU.Reset;
+  AssertEquals('custom reset PC', $C000, fCPU.rPC);
+  fCPU.ResetAddress := $0000;
+  fCPU.Reset;
+  AssertEquals('default reset PC', 0, fCPU.rPC);
 end;
 
 procedure TTestCPU808x.TestBasicProgram;

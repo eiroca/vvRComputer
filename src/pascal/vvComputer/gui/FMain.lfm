@@ -4,9 +4,9 @@ object fmMain: TfmMain
   Top = 212
   Width = 1067
   Caption = 'Virtual Vintage Computer'
+  KeyPreview = True
   Menu = MainMenu1
   LCLVersion = '4.8.0.0'
-  KeyPreview = True
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
@@ -23,6 +23,7 @@ object fmMain: TfmMain
       end
       object miNew: TMenuItem
         Caption = 'Start a ...'
+        OnClick = miNewClick
       end
       object miSep1: TMenuItem
         Caption = '-'

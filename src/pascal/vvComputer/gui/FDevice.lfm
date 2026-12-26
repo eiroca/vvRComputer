@@ -21,10 +21,10 @@ object fmDevice: TfmDevice
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheet2
+    ActivePage = TabSheet4
     Align = alClient
     AutoSize = True
-    TabIndex = 6
+    TabIndex = 4
     TabOrder = 1
     OnChange = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -35,7 +35,7 @@ object fmDevice: TfmDevice
     end
     object TabSheetSerial: TTabSheet
       Caption = 'Serial'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object pnSerialTop: TPanel
         Left = 0
@@ -76,7 +76,7 @@ object fmDevice: TfmDevice
           Left = 724
           Height = 23
           Top = 14
-          Width = 75
+          Width = 78
           Caption = 'Add CR'
           Checked = True
           State = cbChecked
@@ -124,7 +124,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object mOutput: TMemo
         Left = 0
@@ -142,7 +142,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet4: TTabSheet
       Caption = 'Tools'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object mTools: TMemo
         Left = 0
@@ -369,11 +369,25 @@ object fmDevice: TfmDevice
           Caption = 'To file'
           TabOrder = 11
         end
+        object cbThrottle: TCheckBox
+          AnchorSideLeft.Control = cbLog
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = cbLog
+          AnchorSideTop.Side = asrCenter
+          Left = 541
+          Height = 23
+          Top = 15
+          Width = 128
+          BorderSpacing.Left = 8
+          Caption = 'Throttle to 1 MHz'
+          OnChange = cbThrottleChange
+          TabOrder = 12
+        end
       end
     end
     object TabSheet3: TTabSheet
       Caption = 'Device'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object dgDevices: TDrawGrid
         Left = 0
@@ -464,7 +478,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet2: TTabSheet
       Caption = 'CPU'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object pnMenu: TPanel
         Left = 949

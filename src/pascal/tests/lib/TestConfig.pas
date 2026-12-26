@@ -27,13 +27,17 @@ type
   TTestConfig = class(TTestCase)
   private
     fFiles: TStringList;
+    fDirs: TStringList;
     function TempFile(const suffix: string): string;
+    function TempDir(const suffix: string): string;
+    function TempSubDir(const aParent, aName: string): string;
     procedure WriteText(const fileName, content: string);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
   published
     procedure TestLoadConfig;
+    procedure TestLoadConfigFolders;
     procedure TestMissingConfig;
     procedure TestCPUModelNames;
     procedure TestOptionalDevices;
@@ -45,6 +49,7 @@ procedure TTestConfig.SetUp;
 begin
   inherited;
   fFiles := TStringList.Create;
+  fDirs := TStringList.Create;
 end;
 
 procedure TTestConfig.TearDown;
@@ -54,7 +59,11 @@ begin
   for i := 0 to fFiles.Count - 1 do begin
     DeleteFile(fFiles[i]);
   end;
+  for i := fDirs.Count - 1 downto 0 do begin
+    RemoveDir(fDirs[i]);
+  end;
   FreeAndNil(fFiles);
+  FreeAndNil(fDirs);
   inherited;
 end;
 
@@ -63,6 +72,25 @@ begin
   Result := IncludeTrailingPathDelimiter(GetTempDir) + 'vvr_cfg_' + IntToStr(GetProcessID) + '_' + IntToStr(fFiles.Count) + suffix;
   fFiles.Add(Result);
   DeleteFile(Result);
+end;
+
+function TTestConfig.TempDir(const suffix: string): string;
+begin
+  Result := IncludeTrailingPathDelimiter(GetTempDir) + 'vvr_dir_' + IntToStr(GetProcessID) + '_' + IntToStr(fDirs.Count) + suffix;
+  fDirs.Add(Result);
+  RemoveDir(Result);
+  if not CreateDir(Result) then begin
+    raise Exception.Create('Unable to create temp dir: ' + Result);
+  end;
+end;
+
+function TTestConfig.TempSubDir(const aParent, aName: string): string;
+begin
+  Result := IncludeTrailingPathDelimiter(aParent) + aName;
+  fDirs.Add(Result);
+  if not CreateDir(Result) then begin
+    raise Exception.Create('Unable to create temp dir: ' + Result);
+  end;
 end;
 
 procedure TTestConfig.WriteText(const fileName, content: string);
@@ -80,31 +108,63 @@ end;
 
 procedure TTestConfig.TestLoadConfig;
 var
-  fileName, err: string;
+  rootDir, emulatorFile, machineDir, fileName, err: string;
   list: TComputerConfigList;
   cfg: TComputerConfig;
 begin
-  fileName := TempFile('.ini');
+  rootDir := TempDir('.cfg');
+  emulatorFile := IncludeTrailingPathDelimiter(rootDir) + 'emulator.ini';
+  fFiles.Add(emulatorFile);
+  WriteText(emulatorFile,
+    'Run = MachineA' + LineEnding + //-
+    'Throttle = 1' + LineEnding + //-
+    '; global comment' + LineEnding);
+  machineDir := TempSubDir(rootDir, 'MachineA');
+  fileName := IncludeTrailingPathDelimiter(machineDir) + 'config.ini';
+  fFiles.Add(fileName);
   WriteText(fileName,
-    'Run = MachineA' + LineEnding + '; global comment' + LineEnding + '[Global]' + LineEnding + 'Ignored=1' + LineEnding + '[MachineA]' + LineEnding +
-    'Name=Machine A' + LineEnding + 'MMU=Banked' + LineEnding + 'CPU=8080' + LineEnding + 'VDU=None' + LineEnding + 'SDU=Generic' + LineEnding + 'CPM=0' + LineEnding + 'DCE=0' + LineEnding + 'Throttle=1' +
-    LineEnding + 'AutoStart=start.prg' + LineEnding + 'ROMDir=roms' + LineEnding + '[MachineB]' + LineEnding + 'CPU=6502' + LineEnding + 'ROM=bank_0004.bin' +
-    LineEnding + 'ROM0=bank_0001.bin' + LineEnding + 'ROM0Bank=0001' + LineEnding + 'ROM1=other.bin' + LineEnding + 'ROM1Bank=$0002' + LineEnding);
-  list := LoadComputerConfigList(fileName, err);
+    '[MachineA]' + LineEnding + //-
+    'Name=Machine A' + LineEnding + //-
+    'MMU=Banked' + LineEnding + //-
+    'CPU=8080' + LineEnding + //-
+    'Speed=2.5' + LineEnding + //-
+    'ResetAddress=$C000' + LineEnding + //-
+    'Console Mode=1' + LineEnding + //-
+    'VDU=None' + LineEnding + //-
+    'SDU=Generic' + LineEnding + //-
+    'CPM=0' + LineEnding + //-
+    'DCE=0' + LineEnding + //-
+    'AutoStart=start.prg' + LineEnding + //-
+    'ROMDir=roms' + LineEnding);
+  machineDir := TempSubDir(rootDir, 'MachineB');
+  fileName := IncludeTrailingPathDelimiter(machineDir) + 'config.ini';
+  fFiles.Add(fileName);
+  WriteText(fileName,
+    '[MachineB]' + LineEnding + //-
+    'CPU=6502' + LineEnding + //-
+    'ROM=bank_0004.bin' + LineEnding + //-
+    'ROM0=bank_0001.bin' + LineEnding + //-
+    'ROM0Bank=0001' + LineEnding + //-
+    'ROM1=other.bin' + LineEnding + //-
+    'ROM1Bank=$0002' + LineEnding);
+  list := LoadComputerConfigList(emulatorFile, err);
   try
     AssertEquals('config error', '', err);
     AssertEquals('computer count', 2, list.Count);
     AssertEquals('run setting', 'MachineA', list.Run);
+    AssertTrue('throttle global', list.EnableThrottle);
     cfg := list[0];
     AssertEquals('section', 'MachineA', cfg.Section);
     AssertEquals('name', 'Machine A', cfg.Name);
     AssertEquals('mmu', 'Banked', cfg.MMU);
     AssertEquals('cpu', '8080', cfg.CPU);
+    AssertEquals('speed', 2.5, cfg.SpeedMHz, 0.0001);
+    AssertEquals('reset address', $C000, cfg.ResetAddress);
+    AssertTrue('console mode', cfg.ConsoleMode);
     AssertEquals('vdu', 'None', cfg.VDU);
     AssertEquals('sdu', 'Generic', cfg.SDU);
     AssertFalse('cpm', cfg.EnableCPM);
     AssertFalse('dce', cfg.EnableDCE);
-    AssertTrue('throttle', cfg.EnableThrottle);
     AssertEquals('auto start', 'start.prg', cfg.AutoStart);
     AssertTrue('has rom dir', cfg.HasROMDir);
     AssertEquals('rom dir', 'roms', cfg.ROMDir);
@@ -114,9 +174,11 @@ begin
     AssertEquals('name default', 'MachineB', cfg.Name);
     AssertEquals('mmu default', 'Generic', cfg.MMU);
     AssertEquals('cpu b', '6502', cfg.CPU);
+    AssertEquals('speed default', 1.0, cfg.SpeedMHz, 0.0001);
+    AssertEquals('reset address default', 0, cfg.ResetAddress);
+    AssertFalse('console mode default', cfg.ConsoleMode);
     AssertTrue('cpm default', cfg.EnableCPM);
     AssertTrue('dce default', cfg.EnableDCE);
-    AssertFalse('throttle default', cfg.EnableThrottle);
     AssertEquals('auto start default', 'autostart.prg', cfg.AutoStart);
     AssertFalse('explicit roms no dir', cfg.HasROMDir);
     AssertEquals('rom count b', 3, cfg.ROMCount);
@@ -131,6 +193,66 @@ begin
   end;
 end;
 
+procedure TTestConfig.TestLoadConfigFolders;
+var
+  rootDir, emulatorFile, machineDir, fileName, err: string;
+  list: TComputerConfigList;
+  cfg: TComputerConfig;
+begin
+  rootDir := TempDir('.cfg');
+  emulatorFile := IncludeTrailingPathDelimiter(rootDir) + 'emulator.ini';
+  fFiles.Add(emulatorFile);
+  WriteText(emulatorFile,
+    'Run = DAI' + LineEnding + //-
+    'Throttle = 1' + LineEnding + //-
+    '[InlineIgnored]' + LineEnding + //-
+    'CPU = 8080' + LineEnding);
+  // Folder without config.ini must be ignored.
+  TempSubDir(rootDir, 'Empty');
+  machineDir := TempSubDir(rootDir, 'DAI');
+  fileName := IncludeTrailingPathDelimiter(machineDir) + 'config.ini';
+  fFiles.Add(fileName);
+  WriteText(fileName,
+    '[DAI]' + LineEnding + //-
+    'Name = DAI Personal Computer' + LineEnding + //-
+    'MMU = DAI' + LineEnding + //-
+    'CPU = 8080' + LineEnding + //-
+    'Speed = 2' + LineEnding + //-
+    'ResetAddress = $C000' + LineEnding + //-
+    'ConsoleMode = 1' + LineEnding + //-
+    'VDU = DAI' + LineEnding + //-
+    'SDU = DAI' + LineEnding + //-
+    'ROMDir = DAI' + LineEnding);
+  machineDir := TempSubDir(rootDir, 'MachineB');
+  fileName := IncludeTrailingPathDelimiter(machineDir) + 'config.ini';
+  fFiles.Add(fileName);
+  WriteText(fileName,
+    '[MachineB]' + LineEnding + //-
+    'CPU = 6502' + LineEnding);
+  list := LoadComputerConfigList(emulatorFile, err);
+  try
+    AssertEquals('folder config error', '', err);
+    AssertEquals('folder computer count', 2, list.Count);
+    AssertEquals('folder run setting', 'DAI', list.Run);
+    AssertTrue('folder throttle global', list.EnableThrottle);
+    cfg := list[0];
+    AssertEquals('folder DAI section', 'DAI', cfg.Section);
+    AssertEquals('folder DAI name', 'DAI Personal Computer', cfg.Name);
+    AssertEquals('folder DAI cpu', '8080', cfg.CPU);
+    AssertEquals('folder DAI speed', 2.0, cfg.SpeedMHz, 0.0001);
+    AssertEquals('folder DAI reset address', $C000, cfg.ResetAddress);
+    AssertTrue('folder DAI console mode alias', cfg.ConsoleMode);
+    AssertEquals('folder DAI file', ExpandFileName(IncludeTrailingPathDelimiter(rootDir) + 'DAI' + PathDelim + 'config.ini'), cfg.ConfigFile);
+    AssertEquals('folder DAI root', ExpandFileName(rootDir), cfg.ConfigRoot);
+    cfg := list[1];
+    AssertEquals('folder MachineB section', 'MachineB', cfg.Section);
+    AssertEquals('folder MachineB name', 'MachineB', cfg.Name);
+    AssertEquals('folder MachineB cpu', '6502', cfg.CPU);
+  finally
+    list.Free;
+  end;
+end;
+
 procedure TTestConfig.TestMissingConfig;
 var
   err: string;
@@ -139,6 +261,7 @@ begin
   list := LoadComputerConfigList(TempFile('.ini'), err);
   try
     AssertEquals('missing config count', 0, list.Count);
+    AssertFalse('missing throttle default', list.EnableThrottle);
     AssertTrue('missing config error', err <> '');
   finally
     list.Free;

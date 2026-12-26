@@ -23,3 +23,12 @@ src/pascal/vvComputer/config/DAI/dai02.bin
 src/pascal/vvComputer/config/DAI/dai03.bin
 src/pascal/vvComputer/crt.out
 src/pascal/vvComputer/config/DAI/daiio.bin
+src/pascal/vvComputer/config/DAI/ROMS/dai.bin
+src/pascal/vvComputer/config/DAI/ROMS/dai00.bin
+src/pascal/vvComputer/config/DAI/ROMS/dai01.bin
+src/pascal/vvComputer/config/DAI/ROMS/dai02.bin
+src/pascal/vvComputer/config/DAI/ROMS/dai03.bin
+src/pascal/vvComputer/config/DAI/ROMS/daiio.bin
+vvComputer.log
+vvComputer.log.*
+execution.log.*
