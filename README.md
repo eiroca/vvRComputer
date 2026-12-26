@@ -12,8 +12,6 @@ Video Card supported:
 Audio Card supported:
  - Generic sound device stub
 
-![vvComputer](docs/vvComputer.mp4)
-
 ## Emulator configuration
 
 Generic emulator settings are stored in an `emulator.ini` file (for example
@@ -109,19 +107,9 @@ DAI-specific notes:
 - `Speed = 2` sets the emulated CPU speed for the global throttle (which can be
   toggled at runtime with the **Throttle to 2 MHz** checkbox in **Tools**).
 
-## Logging
-
-Logs are written with Free Pascal `TEventLog` through the thread-safe rotating
-wrapper `TSafeRotatingLogger` (`src/pascal/vvComputer/ext/SafeRotatingLog.pas`).
-The GUI writes `vvComputer.log` in the current directory, while `cpmemu` writes
-its CPU trace to `execution.log` in the current directory. Rotated backups use
-numeric suffixes (`.1`, `.2`, ...).
-
-## Display
-
-The emulator device form has an embedded **Display** text terminal.
-
 ## Features
+
+![Small video](docs/vvComputer.mp4)
 
 ### Tracing
 

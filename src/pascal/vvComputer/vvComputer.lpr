@@ -26,8 +26,14 @@ uses
   {$ENDIF}
   Interfaces, // this includes the LCL widgetset
   Forms,
+  FAboutGPL,
+  SafeRotatingLog,
+  uLCLUtils,
+  FDevice,
+  FMain,
   uConfig,
   uCPU,
+  uCPU_65C02,
   uCPU_65C02R,
   uCPU_6502,
   uCPU_6502U,
@@ -36,9 +42,9 @@ uses
   uCPU_8085,
   uCPU_8085U,
   uDAI,
-  uDAIIO,
   uDAIDCE,
   uDAIFPU,
+  uDAIIO,
   uDAIMMU,
   uDAISound,
   uDAIVideo,
@@ -47,15 +53,11 @@ uses
   uDeviceMMU,
   uDeviceSDU,
   uDeviceVDU,
-  uMisc,
   uLog,
+  uMisc,
   uEmuCPM,
   uGraphicTerminal,
-  uTextTerminal,
-  FAboutGPL,
-  uLCLUtils,
-  FDevice,
-  FMain;
+  uTextTerminal;
 
   {$R *.res}
 

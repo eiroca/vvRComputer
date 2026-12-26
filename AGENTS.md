@@ -24,6 +24,10 @@
 - `TDevice` is a `TThread` with `FreeOnTerminate := True` by default: set it to `False` (as `uDeviceCPU`/`uDeviceMMU` factories do) when owning/freeing devices manually. Under `-dUSE_LCL`, device/CPU logs are posted as `WM_DEVICE_MESSAGE`/`WM_CPU_TRACE`; without it they go to stderr. `TDevice.Wait` drives synchronous register/signal calls.
 - MMU memory is 4 KB blocks (`BlockSize = 4096`): `TBankedMMUUnit` precreates RAM blocks 0..23, ROM blocks `65528..65535` (`0xFFF8..0xFFFF`), and identity pages 0..15. `LoadBanks` requires a file size that is a multiple of 4 KB and loads sequential blocks from a starting bank; `LoadPRG` reads the 2-byte LE load address; `LoadBIN` writes at a fixed address.
 
+## Logging
+Logs are written with Free Pascal `TEventLog` through the thread-safe rotating wrapper `TSafeRotatingLogger` (`src/pascal/vvComputer/ext/SafeRotatingLog.pas`).
+The GUI writes `vvComputer.log` in the current directory, while `cpmemu` writes its CPU trace to `execution.log` in the current directory. Rotated backups use numeric suffixes (`.1`, `.2`, ...).
+
 ## Runtime gotchas
 - `FindEmulatorIni` checks only exe dir, exe dir/config, then cwd/config. To use the bundled config, launch the GUI with cwd `src/pascal/vvComputer` (or copy/place `emulator.ini` beside the binary or in `config/` beside it). Relative ROM entries resolve against the config root dir, machine config dir, exe dir, then cwd.
 - `ROMDir` is scanned non-recursively for `bank_????.bin`; bank is inferred from the `XXXX` hex in the filename, and `LoadBanks` loads 4 KB per bank. Missing ROMs/ROM dir only log `ROMs MISSING!` (no crash); no ROM data is checked in.
