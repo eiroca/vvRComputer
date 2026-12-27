@@ -132,8 +132,10 @@ begin
     'Console Mode=1' + LineEnding + //-
     'VDU=None' + LineEnding + //-
     'SDU=Generic' + LineEnding + //-
-    'CPM=0' + LineEnding + //-
+    'CPM_emulation=0' + LineEnding + //-
     'DCE=0' + LineEnding + //-
+    'FPU=0' + LineEnding + //-
+    'video_mode=test' + LineEnding + //-
     'AutoStart=start.prg' + LineEnding + //-
     'ROMDir=roms' + LineEnding);
   machineDir := TempSubDir(rootDir, 'MachineB');
@@ -165,6 +167,8 @@ begin
     AssertEquals('sdu', 'Generic', cfg.SDU);
     AssertFalse('cpm', cfg.EnableCPM);
     AssertFalse('dce', cfg.EnableDCE);
+    AssertFalse('fpu', cfg.EnableFPU);
+    AssertEquals('video mode', 'test', cfg.VideoMode);
     AssertEquals('auto start', 'start.prg', cfg.AutoStart);
     AssertTrue('has rom dir', cfg.HasROMDir);
     AssertEquals('rom dir', 'roms', cfg.ROMDir);
@@ -179,6 +183,8 @@ begin
     AssertFalse('console mode default', cfg.ConsoleMode);
     AssertTrue('cpm default', cfg.EnableCPM);
     AssertTrue('dce default', cfg.EnableDCE);
+    AssertTrue('fpu default', cfg.EnableFPU);
+    AssertEquals('video mode default', 'graphic', cfg.VideoMode);
     AssertEquals('auto start default', 'autostart.prg', cfg.AutoStart);
     AssertFalse('explicit roms no dir', cfg.HasROMDir);
     AssertEquals('rom count b', 3, cfg.ROMCount);

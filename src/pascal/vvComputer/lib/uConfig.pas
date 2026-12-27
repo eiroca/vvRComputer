@@ -45,6 +45,8 @@ type
     FSDU: string;
     FEnableCPM: boolean;
     FEnableDCE: boolean;
+    FEnableFPU: boolean;
+    FVideoMode: string;
     FAutoStart: string;
     FHasROMDir: boolean;
     FROMDir: string;
@@ -68,6 +70,8 @@ type
     property SDU: string read FSDU write FSDU;
     property EnableCPM: boolean read FEnableCPM write FEnableCPM;
     property EnableDCE: boolean read FEnableDCE write FEnableDCE;
+    property EnableFPU: boolean read FEnableFPU write FEnableFPU;
+    property VideoMode: string read FVideoMode write FVideoMode;
     property AutoStart: string read FAutoStart write FAutoStart;
     property HasROMDir: boolean read FHasROMDir write FHasROMDir;
     property ROMDir: string read FROMDir write FROMDir;
@@ -309,8 +313,13 @@ begin
           end;
           cfg.VDU := Trim(Ini.ReadString(section, 'VDU', 'Generic'));
           cfg.SDU := Trim(Ini.ReadString(section, 'SDU', Ini.ReadString(section, 'SPU', 'Generic')));
-          cfg.EnableCPM := ReadBoolValue(Ini, section, 'CPM', True);
+          cfg.EnableCPM := ReadBoolValue(Ini, section, 'CPM_emulation', True);
           cfg.EnableDCE := ReadBoolValue(Ini, section, 'DCE', True);
+          cfg.EnableFPU := ReadBoolValue(Ini, section, 'FPU', True);
+          cfg.VideoMode := LowerCase(Trim(Ini.ReadString(section, 'video_mode', 'graphic')));
+          if (cfg.VideoMode = '') then begin
+            cfg.VideoMode := 'graphic';
+          end;
           if Ini.ValueExists(section, 'AutoStart') then begin
             cfg.AutoStart := Trim(Ini.ReadString(section, 'AutoStart', ''));
           end;
@@ -435,6 +444,8 @@ begin
   FConsoleMode := False;
   FEnableCPM := True;
   FEnableDCE := True;
+  FEnableFPU := True;
+  FVideoMode := 'graphic';
   FAutoStart := 'autostart.prg';
   FHasROMDir := True;
   FROMDir := 'ROMS';

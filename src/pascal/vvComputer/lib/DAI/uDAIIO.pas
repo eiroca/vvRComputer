@@ -25,6 +25,11 @@ uses
   uDevice,
   uCPU;
 
+const
+  DU_IO_DAI: DeviceSubType = 0;
+
+  IOSubTypeName: array[0..0] of string = ('DAI IO');
+
 type
   { TDAIIO }
 
@@ -83,7 +88,7 @@ type
     procedure ExpireTimer(const aIndex: integer);
     function GetSerialInputCount: integer;
   public
-    constructor Create;
+    constructor Create(aHub: TDeviceHub = nil);
     destructor Destroy; override;
     procedure DoTask; override;
   public
@@ -392,10 +397,16 @@ begin
   end;
 end;
 
-constructor TDAIIO.Create;
+constructor TDAIIO.Create(aHub: TDeviceHub);
 begin
   inherited Create;
   FreeOnTerminate := False;
+  devDef.conf.devID := DU_IO;
+  devDef.conf.devSubType := DU_IO_DAI;
+  devDef.conf.vendor := EIROCA;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
+  end;
   FRandomState := DWord(GetTickCount64) xor $9E3779B9;
   if FRandomState = 0 then begin
     FRandomState := $A5A55A5A;

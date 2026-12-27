@@ -230,7 +230,22 @@ begin
     mOutput.Lines.Add('DAI SDU requires DAI MMU');
     Exit;
   end;
-  LogOpen('InitEmulator config validated');
+  if (aConfig.VideoMode <> 'graphic') and (aConfig.VideoMode <> 'test') then begin
+    LogOpen('InitEmulator fail: unsupported video_mode ' + aConfig.VideoMode);
+    mOutput.Lines.Add('Unsupported video_mode: ' + aConfig.VideoMode);
+    Exit;
+  end;
+  if aConfig.VideoMode = 'test' then begin
+    TabSheetDisplay.TabVisible := True;
+    TabSheetVideo.TabVisible := False;
+    pcComputer.ActivePage := TabSheetDisplay;
+  end
+  else begin
+    TabSheetDisplay.TabVisible := False;
+    TabSheetVideo.TabVisible := True;
+    pcComputer.ActivePage := TabSheetVideo;
+  end;
+  LogOpen('InitEmulator config validated, video_mode=' + aConfig.VideoMode);
   fmConsole := FTextTerminal.Create(Self);
   fmConsole.Parent := TabSheetDisplay;
   fmConsole.BorderStyle := bsNone;
@@ -259,7 +274,7 @@ begin
       LogOpen('InitEmulator DAI ROM dir missing: ' + romDir);
       mOutput.Lines.Add('ROM directory not found: ' + romDir);
     end;
-    MMU := TDAIMMU.Create(Hub, romDir, aConfig.EnableDCE);
+    MMU := TDAIMMU.Create(Hub, romDir, aConfig.EnableDCE, aConfig.EnableFPU);
     MMU.FreeOnTerminate := False;
     DAIIO := TDAIMMU(MMU).IO;
     if (DAIIO <> nil) then begin
@@ -280,6 +295,12 @@ begin
     end
     else begin
       LogOpen('InitEmulator DAI DCE bus disabled');
+    end;
+    if TDAIMMU(MMU).FPUEnabled then begin
+      LogOpen('InitEmulator DAI AM9511A FPU enabled');
+    end
+    else begin
+      LogOpen('InitEmulator DAI AM9511A FPU disabled');
     end;
     romCountLoaded := TDAIMMU(MMU).LoadedROMCount;
     LogOpen('InitEmulator DAI MMU created, loaded ROMs=' + IntToStr(romCountLoaded));
@@ -1210,6 +1231,12 @@ begin
               else if ((devType = DU_FPU) and (devSubType <= high(FPUSubTypeName))) then begin
                 drawLeft(dgDevices.Canvas, aRect, FPUSubTypeName[devSubType]);
               end
+              else if ((devType = DU_IO) and (devSubType <= high(IOSubTypeName))) then begin
+                drawLeft(dgDevices.Canvas, aRect, IOSubTypeName[devSubType]);
+              end
+              else if ((devType = DU_DCE) and (devSubType <= high(DCESubTypeName))) then begin
+                drawLeft(dgDevices.Canvas, aRect, DCESubTypeName[devSubType]);
+              end
               else begin
                 drawLeft(dgDevices.Canvas, aRect, IntToHex(devSubType, 2));
               end;
@@ -1225,6 +1252,14 @@ begin
             end;
             6: begin
               drawLeft(dgDevices.Canvas, aRect, GetEnumName(TypeInfo(d.Status), Ord(d.Status)));
+            end;
+            7: begin
+              if (d.ThreadID <> 0) then begin
+                drawLeft(dgDevices.Canvas, aRect, d.ClassName + ' [' + IntToStr(d.ThreadID) + ']');
+              end
+              else begin
+                drawLeft(dgDevices.Canvas, aRect, d.ClassName);
+              end;
             end;
           end;
         end;

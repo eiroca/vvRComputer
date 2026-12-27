@@ -21,10 +21,10 @@ object fmDevice: TfmDevice
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheet4
+    ActivePage = TabSheet3
     Align = alClient
     AutoSize = True
-    TabIndex = 4
+    TabIndex = 5
     TabOrder = 1
     OnChange = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -35,7 +35,7 @@ object fmDevice: TfmDevice
     end
     object TabSheetSerial: TTabSheet
       Caption = 'Serial'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object pnSerialTop: TPanel
         Left = 0
@@ -124,7 +124,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object mOutput: TMemo
         Left = 0
@@ -142,7 +142,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet4: TTabSheet
       Caption = 'Tools'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object mTools: TMemo
         Left = 0
@@ -377,17 +377,17 @@ object fmDevice: TfmDevice
           Left = 541
           Height = 23
           Top = 15
-          Width = 128
+          Width = 145
           BorderSpacing.Left = 8
           Caption = 'Throttle to 1 MHz'
-          OnChange = cbThrottleChange
           TabOrder = 12
+          OnChange = cbThrottleChange
         end
       end
     end
     object TabSheet3: TTabSheet
       Caption = 'Device'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object dgDevices: TDrawGrid
         Left = 0
@@ -395,7 +395,7 @@ object fmDevice: TfmDevice
         Top = 0
         Width = 1057
         Align = alClient
-        ColCount = 7
+        ColCount = 8
         Columns = <        
           item
             Title.Alignment = taCenter
@@ -467,6 +467,18 @@ object fmDevice: TfmDevice
             Title.Font.Quality = fqDraft
             Title.Font.Style = [fsBold, fsItalic]
             Title.Caption = 'Status'
+          end
+          item
+            Title.Alignment = taCenter
+            Title.Font.CharSet = ANSI_CHARSET
+            Title.Font.Color = clBlack
+            Title.Font.Height = -12
+            Title.Font.Name = 'Segoe UI'
+            Title.Font.Pitch = fpVariable
+            Title.Font.Quality = fqDraft
+            Title.Font.Style = [fsBold]
+            Title.Caption = 'Thread'
+            Width = 160
           end>
         ExtendedSelect = False
         FixedCols = 0
@@ -478,7 +490,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet2: TTabSheet
       Caption = 'CPU'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object pnMenu: TPanel
         Left = 949

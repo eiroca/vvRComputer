@@ -25,8 +25,9 @@ uses
 
 const
   DU_VDU_Generic: DeviceSubType = 0;
+  DU_VDU_DAI: DeviceSubType = 1;
 
-  VDUSubTypeName: array[0..0] of string = ('Generic');
+  VDUSubTypeName: array[0..1] of string = ('Generic', 'DAI Video');
 
 type
 

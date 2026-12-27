@@ -35,7 +35,7 @@ type
   TDAIMMU - DAI memory map and I/O dispatcher.
   $0000-$BFFF RAM; $C000-$DFFF main ROM; $E000-$EFFF 4 banked ROMs ($FD06 bits6-7);
   $F000-$F7FF optional ROM I/O; $F800-$F8FF RAM.
-  $F900-$FFFF I/O: $FBxx AM9511 FPU; $FCxx 8253 PIT/audio; $FD00-$FD06 discrete I/O;
+  $F900-$FFFF I/O: $FBxx AM9511 FPU (optional, config FPU); $FCxx 8253 PIT/audio; $FD00-$FD06 discrete I/O;
   $FE00-$FEFF optional 8255/DCE bus (TDAIDCE, enabled by config DCE);
   $FF00-$FFFF TMS5501 (TDAIIO).
   Fast CPU page tables: ReadPageTable pages 0..13 (RAM + main ROM), WritePageTable
@@ -57,13 +57,14 @@ type
     FSound: TDAISoundUnit;
   private
     function GetDCEEnabled: boolean;
+    function GetFPUEnabled: boolean;
     function LoadROM(const filename: string; var buf: array of byte): boolean;
   protected
     function GetWritePageTable: PMemoryPageMap; override;
     function GetInitialStackPointer: integer; override;
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   public
-    constructor Create(aHub: TDeviceHub = nil; const aROMDir: string = ''; const aEnableDCE: boolean = True);
+    constructor Create(aHub: TDeviceHub = nil; const aROMDir: string = ''; const aEnableDCE: boolean = True; const aEnableFPU: boolean = True);
     destructor Destroy; override;
   public
     function readMemory(const address: AddressRange): byte; override;
@@ -75,6 +76,7 @@ type
     property IO: TDAIIO read FIO;
     property DCE: TDAIDCE read FDCE;
     property DCEEnabled: boolean read GetDCEEnabled;
+    property FPUEnabled: boolean read GetFPUEnabled;
     property FPU: TDAIFPU read FFPU;
     property Sound: TDAISoundUnit read FSound write FSound;
   public
@@ -91,7 +93,7 @@ uses
 
   { TDAIMMU }
 
-constructor TDAIMMU.Create(aHub: TDeviceHub; const aROMDir: string; const aEnableDCE: boolean);
+constructor TDAIMMU.Create(aHub: TDeviceHub; const aROMDir: string; const aEnableDCE: boolean; const aEnableFPU: boolean);
 var
   i: integer;
 begin
@@ -107,17 +109,22 @@ begin
   //   WriteMemPages -> RAM pages 0..11 only; ROM pages 12..14 fall back to writeMemory
   //                    (which ignores ROM writes). Page 15 stays on the slow path.
   FillChar(FWritePageTable, SizeOf(FWritePageTable), 0);
-  FIO := TDAIIO.Create;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
+  end;
+  if aEnableFPU then begin
+    FFPU := TDAIFPU.Create(aHub);
+  end
+  else begin
+    FFPU := nil;
+  end;
+  FIO := TDAIIO.Create(aHub);
   if aEnableDCE then begin
-    FDCE := TDAIDCE.Create;
+    FDCE := TDAIDCE.Create(aHub);
   end
   else begin
     FDCE := nil;
   end;
-  if (aHub <> nil) then begin
-    devNum := aHub.AddDevice(Self);
-  end;
-  FFPU := TDAIFPU.Create(aHub);
   for i := 0 to 11 do begin
     FReadPageTable[i] := @FRam[i * BlockSize];
     FWritePageTable[i] := @FRam[i * BlockSize];
@@ -153,6 +160,11 @@ end;
 function TDAIMMU.GetDCEEnabled: boolean;
 begin
   Result := (FDCE <> nil);
+end;
+
+function TDAIMMU.GetFPUEnabled: boolean;
+begin
+  Result := (FFPU <> nil);
 end;
 
 function TDAIMMU.GetRAM: pbyte;
@@ -270,7 +282,12 @@ var
 begin
   if (address >= 0) and (address <= $FFFF) then begin
     if (address >= $FB00) and (address <= $FBFF) then begin
-      Result := FFPU.readIO(address);
+      if (FFPU <> nil) then begin
+        Result := FFPU.readIO(address);
+      end
+      else begin
+        Result := FRam[address];
+      end;
     end
     else if (address >= $FC00) and (address <= $FCFF) then begin
       if (FSound <> nil) then begin
@@ -323,7 +340,9 @@ begin
     v := byte(val);
     FRam[address] := v;
     if (address >= $FB00) and (address <= $FBFF) then begin
-      FFPU.writeIO(address, v);
+      if (FFPU <> nil) then begin
+        FFPU.writeIO(address, v);
+      end;
       Exit;
     end;
     if (address >= $FC00) and (address <= $FCFF) then begin

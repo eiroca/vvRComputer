@@ -101,6 +101,9 @@ constructor TDAISoundUnit.Create(aHub: TDeviceHub);
 begin
   inherited Create(aHub);
   FreeOnTerminate := False;
+  devDef.conf.devID := DU_SDU;
+  devDef.conf.devSubType := DU_SDU_DAI;
+  devDef.conf.vendor := EIROCA;
   FRandomState := DWord(GetTickCount64) xor $6C8E9CF5;
   if FRandomState = 0 then begin
     FRandomState := $12345679;

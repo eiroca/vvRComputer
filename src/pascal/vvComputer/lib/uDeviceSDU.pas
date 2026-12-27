@@ -25,8 +25,9 @@ uses
 
 const
   DU_SDU_Generic: DeviceSubType = 0;
+  DU_SDU_DAI: DeviceSubType = 1;
 
-  SDUSubTypeName: array[0..0] of string = ('Generic');
+  SDUSubTypeName: array[0..1] of string = ('Generic', 'DAI Sound');
 
 type
 

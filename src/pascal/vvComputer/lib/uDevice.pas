@@ -66,6 +66,8 @@ const
   DU_VDU: DeviceIDType = 2;
   DU_SDU: DeviceIDType = 3;
   DU_FPU: DeviceIDType = 4;
+  DU_DCE: DeviceIDType = 5;
+  DU_IO: DeviceIDType = 6;
 
   EIROCA: VendorType = (Ord('e'), Ord('I'), Ord('r'), Ord('O'), Ord('c'), Ord('A'));
 
@@ -78,7 +80,7 @@ const
   CMD_COPY_BANK = 1;
 
 const
-  DeviceTypeName: array[0..4] of string = ('MMU', 'CPU', 'VDU', 'SDU', 'FPU');
+  DeviceTypeName: array[0..6] of string = ('MMU', 'CPU', 'VDU', 'SDU', 'FPU', 'DCE', 'IO');
 
 type
   DeviceConfType = packed record

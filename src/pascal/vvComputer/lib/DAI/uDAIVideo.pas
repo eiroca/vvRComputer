@@ -418,6 +418,9 @@ constructor TDAIVideoUnit.Create(aHub: TDeviceHub; aMMU: TDAIMMU; aTerminal: FGr
 begin
   inherited Create(aHub);
   FreeOnTerminate := False;
+  devDef.conf.devID := DU_VDU;
+  devDef.conf.devSubType := DU_VDU_DAI;
+  devDef.conf.vendor := EIROCA;
   FDecoder := TDAIVideoDecoder.Create;
   FDecodeLock := TThreadList.Create;
   FFrameLock := TThreadList.Create;

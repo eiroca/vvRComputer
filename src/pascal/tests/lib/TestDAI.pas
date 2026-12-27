@@ -77,6 +77,7 @@ type
     procedure TestDCEFileCommands;
     procedure TestDCEDirAbout;
     procedure TestFPU;
+    procedure TestFPUDisabled;
     procedure TestFPUHub;
     procedure TestROMLoading;
     procedure TestRAMAccessor;
@@ -1338,6 +1339,25 @@ begin
   end;
 end;
 
+procedure TTestDAI.TestFPUDisabled;
+var
+  mmu: TDAIMMU;
+begin
+  mmu := TDAIMMU.Create(nil, fDir, True, False);
+  mmu.FreeOnTerminate := False;
+  mmu.Start;
+  try
+    AssertNull('FPU disabled', mmu.FPU);
+    AssertFalse('FPUEnabled false', mmu.FPUEnabled);
+    mmu.writeMemory($FB00, $AA);
+    AssertEquals('disabled FPU read fallback', $AA, mmu.readMemory($FB00));
+    mmu.writeMemory($FB02, AM_FADD);
+    AssertEquals('disabled FPU status fallback', AM_FADD, mmu.readMemory($FB02));
+  finally
+    mmu.Free;
+  end;
+end;
+
 procedure TTestDAI.TestFPUHub;
 var
   hub: TDeviceHub;
@@ -1351,6 +1371,9 @@ begin
       AssertSame('FPU registered in hub', mmu.FPU, hub.Device[1]);
       AssertEquals('FPU type', Ord(DU_FPU), Ord(mmu.FPU.Conf.devID));
       AssertEquals('FPU subtype', Ord(DU_FPU_AM9511), Ord(mmu.FPU.Conf.devSubType));
+      AssertSame('IO registered in hub', mmu.IO, hub.Device[2]);
+      AssertEquals('IO type', Ord(DU_IO), Ord(mmu.IO.Conf.devID));
+      AssertEquals('IO subtype', Ord(DU_IO_DAI), Ord(mmu.IO.Conf.devSubType));
       hub.Start;
       // Build a stack entry, then reset through the hub.
       mmu.writeMemory($FB00, $AA);

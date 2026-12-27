@@ -28,7 +28,7 @@ MMU = Generic
 CPU = 8080
 VDU = Generic
 SDU = Generic
-CPM = 1
+CPM_emulation = 1
 ROMDir = ROMS
 ```
 
@@ -57,7 +57,8 @@ Supported keys:
 - `AutoStart`: program loaded and run when `Console Mode = 1` (default: `autostart.prg`; empty disables)
 - `VDU`: video device type (`Generic` or `None`)
 - `SDU` / `SPU`: sound device type (`Generic` or `None`)
-- `CPM`: enable CP/M BDOS console interception where supported
+- `CPM_emulation`: enable CP/M BDOS console interception where supported
+- `video_mode`: `graphic` (default) or `test`; shows only the Video or Terminal tab
 - `DCE`: enable DAI DCE bus/8255 PIO and SD-card interface (default: 1)
 - `SDDir`: directory mapped as DAI DCE SD-card root
 - `ROMDir`: directory containing `bank_XXXX.bin` files (defaults to `ROMS`)
@@ -86,7 +87,7 @@ Console Mode = 0
 Speed = 2
 VDU = DAI
 SDU = DAI
-CPM = 0
+CPM_emulation = 0
 DCE = 1
 AutoStart = autostart.prg
 ROMDir = ROMS

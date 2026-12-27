@@ -25,6 +25,11 @@ uses
   uDevice,
   uCPU;
 
+const
+  DU_DCE_DAI: DeviceSubType = 0;
+
+  DCESubTypeName: array[0..0] of string = ('DAI DCE');
+
 type
   { TDAIDCE }
 
@@ -186,6 +191,9 @@ constructor TDAIDCE.Create(aHub: TDeviceHub = nil; const aSDRoot: string = '');
 begin
   inherited Create;
   FreeOnTerminate := False;
+  devDef.conf.devID := DU_DCE;
+  devDef.conf.devSubType := DU_DCE_DAI;
+  devDef.conf.vendor := EIROCA;
   FSDRoot := aSDRoot;
   FLines := TStringList.Create;
   if (aHub <> nil) then begin
