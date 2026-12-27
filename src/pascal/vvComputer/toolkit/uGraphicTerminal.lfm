@@ -11,37 +11,55 @@ object FGraphicTerminal: FGraphicTerminal
   OnDestroy = FormDestroy
   object pnlOptions: TPanel
     Left = 0
-    Height = 32
+    Height = 39
     Top = 0
     Width = 600
     Align = alTop
+    AutoSize = True
     BevelOuter = bvNone
-    ClientHeight = 32
+    ClientHeight = 39
     ClientWidth = 600
     TabOrder = 0
-    object cbStretch: TCheckBox
+    object cbShowFrame: TCheckBox
+      AnchorSideLeft.Control = pnlOptions
+      AnchorSideTop.Control = pnlOptions
+      AnchorSideBottom.Control = pnlOptions
+      AnchorSideBottom.Side = asrBottom
       Left = 8
       Height = 23
-      Top = 5
-      Width = 76
-      Caption = 'Stretch'
+      Top = 8
+      Width = 161
+      Anchors = [akTop, akLeft, akBottom]
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 8
+      BorderSpacing.Bottom = 8
+      Caption = 'Show Frame Buffer'
       TabOrder = 0
       OnChange = OptionsChanged
     end
-    object cbKeepAspect: TCheckBox
-      Left = 96
+    object cbCRTFilter: TCheckBox
+      AnchorSideLeft.Control = cbShowFrame
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = pnlOptions
+      AnchorSideBottom.Control = pnlOptions
+      AnchorSideBottom.Side = asrBottom
+      Left = 184
       Height = 23
-      Top = 5
-      Width = 149
-      Caption = 'Keep aspect ratio'
+      Top = 8
+      Width = 92
+      Anchors = [akTop, akLeft, akBottom]
+      BorderSpacing.Left = 15
+      BorderSpacing.Top = 8
+      BorderSpacing.Bottom = 8
+      Caption = 'CRT filter'
       TabOrder = 1
       OnChange = OptionsChanged
     end
   end
   object pbScreen: TPaintBox
     Left = 0
-    Height = 368
-    Top = 32
+    Height = 361
+    Top = 39
     Width = 600
     Align = alClient
     OnPaint = pbScreenPaint

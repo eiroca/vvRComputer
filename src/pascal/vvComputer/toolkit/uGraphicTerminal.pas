@@ -21,7 +21,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls,
-  GraphType, IntfGraphics;
+  GraphType, IntfGraphics, uCRTFilter;
 
 type
 
@@ -29,8 +29,8 @@ type
 
   FGraphicTerminal = class(TForm)
     pnlOptions: TPanel;
-    cbStretch: TCheckBox;
-    cbKeepAspect: TCheckBox;
+    cbShowFrame: TCheckBox;
+    cbCRTFilter: TCheckBox;
     pbScreen: TPaintBox;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -38,13 +38,14 @@ type
     procedure pbScreenPaint(Sender: TObject);
     procedure pbScreenResize(Sender: TObject);
   private
+    CRT: TCRTFilter;
     FBitmap: TBitmap;
-    FStretch: boolean;
-    FKeepAspect: boolean;
+    FShowFrame: boolean;
+    FCRTFilter: boolean;
     FUpdatingOptions: boolean;
     procedure UpdateOptionControls;
-    procedure SetStretch(const aValue: boolean);
-    procedure SetKeepAspect(const aValue: boolean);
+    procedure SetShowFrame(const aValue: boolean);
+    procedure SetCRTFilter(const aValue: boolean);
     function GetSurfaceCanvas: TCanvas;
   public
     procedure Clear(const aColor: TColor = clBlack);
@@ -53,13 +54,16 @@ type
     procedure Redraw;
     property Bitmap: TBitmap read FBitmap;
     property SurfaceCanvas: TCanvas read GetSurfaceCanvas;
-    property Stretch: boolean read FStretch write SetStretch;
-    property KeepAspect: boolean read FKeepAspect write SetKeepAspect;
+    property ShowFrame: boolean read FShowFrame write SetShowFrame;
+    property CRTFilter: boolean read FCRTFilter write SetCRTFilter;
   end;
 
 implementation
 
 {$R *.lfm}
+
+uses
+  LazCanvas, FPCanvas, uDAIVideo;
 
 const
   DEFAULT_WIDTH = 640;
@@ -69,9 +73,16 @@ const
 
 procedure FGraphicTerminal.FormCreate(Sender: TObject);
 begin
-  FStretch := True;
-  FKeepAspect := True;
+  FShowFrame := False;
+  FCRTFilter := False;
   FUpdatingOptions := False;
+  CRT := TCRTFilter.Create;
+  CRT.Curvature := 0.01;         // Curvatura schermo (0.0 = piatto)
+  CRT.ChromaticShift := 2;       // Spostamento RGB in pixel
+  CRT.BrightnessBoost := 1.3;    // Più luminoso (default 1.28)
+  CRT.ScanlineIntensity := 0.85; // Scanline delicate (default 0.85)
+  CRT.MaskType := mtApertureGrille;
+  CRT.VignetteIntensity := 0.1;
   FBitmap := TBitmap.Create;
   FBitmap.SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT);
   Clear(clBlack);
@@ -81,18 +92,15 @@ end;
 procedure FGraphicTerminal.FormDestroy(Sender: TObject);
 begin
   FreeAndNil(FBitmap);
+  FreeAndNil(CRT);
 end;
 
 procedure FGraphicTerminal.UpdateOptionControls();
 begin
   FUpdatingOptions := True;
   try
-    if (cbStretch <> nil) then begin
-      cbStretch.Checked := FStretch;
-    end;
-    if (cbKeepAspect <> nil) then begin
-      cbKeepAspect.Checked := FKeepAspect;
-      cbKeepAspect.Enabled := FStretch;
+    if (cbShowFrame <> nil) then begin
+      cbShowFrame.Checked := FShowFrame;
     end;
   finally
     FUpdatingOptions := False;
@@ -104,32 +112,28 @@ begin
   if FUpdatingOptions then begin
     Exit;
   end;
-  if (cbStretch <> nil) then begin
-    FStretch := cbStretch.Checked;
-  end;
-  if (cbKeepAspect <> nil) then begin
-    FKeepAspect := cbKeepAspect.Checked;
-  end;
+  FShowFrame := cbShowFrame.Checked;
+  FCRTFilter := cbCRTFilter.Checked;
   UpdateOptionControls();
   Redraw;
 end;
 
-procedure FGraphicTerminal.SetStretch(const aValue: boolean);
+procedure FGraphicTerminal.SetShowFrame(const aValue: boolean);
 begin
-  if (FStretch = aValue) then begin
+  if (FShowFrame = aValue) then begin
     Exit;
   end;
-  FStretch := aValue;
+  FShowFrame := aValue;
   UpdateOptionControls();
   Redraw;
 end;
 
-procedure FGraphicTerminal.SetKeepAspect(const aValue: boolean);
+procedure FGraphicTerminal.SetCRTFilter(const aValue: boolean);
 begin
-  if (FKeepAspect = aValue) then begin
+  if (FCRTFilter = aValue) then begin
     Exit;
   end;
-  FKeepAspect := aValue;
+  FCRTFilter := aValue;
   UpdateOptionControls();
   Redraw;
 end;
@@ -189,6 +193,10 @@ procedure FGraphicTerminal.pbScreenPaint(Sender: TObject);
 var
   dest: TRect;
   pw, ph, bw, bh, destW, destH: integer;
+  Bmp, src: TBitmap;
+var
+  SrcIntf, DestIntf: TLazIntfImage;
+  DestCanvas: TLazCanvas;
 begin
   pbScreen.Canvas.Brush.Style := bsSolid;
   pbScreen.Canvas.Brush.Color := clBlack;
@@ -198,17 +206,18 @@ begin
   end;
   pw := pbScreen.ClientWidth;
   ph := pbScreen.ClientHeight;
-  if (pw <= 0) or (ph <= 0) then begin
-    Exit;
-  end;
-  bw := FBitmap.Width;
-  bh := FBitmap.Height;
-  if not FStretch then begin
-    destW := bw;
-    destH := bh;
+  Assert(pw > 0);
+  Assert(ph > 0);
+  src := FBitmap;
+  if FShowFrame then begin
+    destW := FBitmap.Width;
+    destH := FBitmap.Height;
   end
-  else if FKeepAspect then begin
-    if (pw * bh) <= (ph * bw) then begin
+  else begin
+    // compute streching with correct aspect ration
+    bw := src.Width;
+    bh := 3 * src.Height;
+    if (pw * DAI_SCREEN_HEIGHT) <= (ph * DAI_SCREEN_WIDTH) then begin
       destW := pw;
       destH := (pw * bh) div bw;
     end
@@ -222,22 +231,37 @@ begin
     if (destH < 1) then begin
       destH := 1;
     end;
-  end
-  else begin
-    destW := pw;
-    destH := ph;
   end;
   dest.Left := (pw - destW) div 2;
   dest.Top := (ph - destH) div 2;
   dest.Right := dest.Left + destW;
   dest.Bottom := dest.Top + destH;
-  pbScreen.Canvas.StretchDraw(dest, FBitmap);
-  (*
-  pbScreen.Canvas.Brush.Style := bsClear;
-  pbScreen.Canvas.Pen.Style := psSolid;
-  pbScreen.Canvas.Pen.Color := clRed;
-  pbScreen.Canvas.Rectangle(dest.Left, dest.Top, dest.Right, dest.Bottom);
-  *)
+  if (FCRTFilter) then begin   // High quality rescale
+    begin
+      SrcIntf := FBitmap.CreateIntfImage;
+      DestIntf := nil;
+      DestCanvas := nil;
+      try
+        DestIntf := TLazIntfImage.CreateCompatible(SrcIntf, destW, destH);
+        DestCanvas := TLazCanvas.Create(DestIntf);
+        DestCanvas.StretchDraw(0, 0, destW, destH, SrcIntf);
+        CRT.RenderToCanvas(DestIntf, pbScreen.Canvas, dest);
+      finally
+        if (DestCanvas <> nil) then  begin
+          DestCanvas.Free;
+        end;
+        if (DestIntf <> nil) then  begin
+          DestIntf.Free;
+        end;
+        if (SrcIntf <> nil) then  begin
+          SrcIntf.Free;
+        end;
+      end;
+    end;
+  end
+  else begin
+    pbScreen.Canvas.StretchDraw(dest, src);
+  end;
 end;
 
 end.

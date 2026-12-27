@@ -137,34 +137,6 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="lib/uDAI.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uDAIIO.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uDAIDCE.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uDAIFPU.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uDAIMMU.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uDAISound.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="lib/uDAIVideo.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
         <Filename Value="lib/macro/data_imm8.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit>
@@ -316,6 +288,38 @@
         <Filename Value="lib/macro/data_dpY.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAI.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAIDCE.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAIFPU.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAIIO.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAIMMU.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAISound.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/DAI/uDAIVideo.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="toolkit/uCRTFilter.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
@@ -325,7 +329,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir);lib;lib/macro"/>
-      <OtherUnitFiles Value=".;lib;toolkit;gui;ext"/>
+      <OtherUnitFiles Value=".;lib;toolkit;gui;ext;lib/DAI"/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <CodeGeneration>

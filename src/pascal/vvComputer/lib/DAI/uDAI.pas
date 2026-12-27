@@ -33,7 +33,6 @@ const
   DAI_SD_DIR = 'SD';
 
   DAI_CPU_CLOCK = 2000000;             // 2 MHz 8080
-  DAI_FRAME_RATE = 50;                 // PAL TV, 20 ms per frame
   DAI_STACK_TOP = $F900;               // stack grows down into $F8xx SRAM
   DAI_RESET_ADDR = $C000;
 

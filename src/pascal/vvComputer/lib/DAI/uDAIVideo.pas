@@ -31,17 +31,23 @@ uses
   uDAIMMU;
 
 const
+  DAI_FRAME_RATE = 50;                 // PAL TV, 20 ms per frame
   DAI_FRAME_CYCLES = DAI_CPU_CLOCK div DAI_FRAME_RATE; // 40000 CPU cycles
-  DAI_SCAN_LINES = 302 * 2;            // 2 TV scans per logical pixel row
   DAI_VBLANK_CYCLES = 5000;            // 2500 us vertical blanking at 2 MHz
 
-  DAI_IMAGE_WIDTH = 3 * 352;
-  DAI_IMAGE_LINES = 3 * DAI_SCAN_LINES div 2; // 288 visible logical rows *  3 to keep form factor
-  DAI_FRAME_SIZE = DAI_IMAGE_WIDTH * DAI_IMAGE_LINES;
+  DAI_SCREEN_WIDTH = 352;
+  DAI_SCREEN_HEIGHT = 288; // 288 visible logical rows
+  DAI_SCAN_LINES = 302;
+
+  DAI_FRAME_WIDTH = 3 * 352;
+  DAI_FRAME_HEIGTH = DAI_SCAN_LINES;
+  DAI_FRAME_SIZE = DAI_FRAME_WIDTH * DAI_FRAME_HEIGTH;
+
   DAI_FONT_SIZE = 4 * 1024;
 
   DAI_FRAMEBUFFER_ADDR = $BFFF;
-  DAI_UPDATE_INTERVAL = 1000 div DAI_FRAME_RATE;
+
+  DAI_UPDATE_INTERVAL = 1000 div (DAI_FRAME_RATE);
 
 const
   DAI_RES_COLS: array[0..3] of integer = (11, 22, 44, 66);
@@ -145,7 +151,7 @@ var
 begin
   inherited Create;
   FImage := TLazIntfImage.Create(0, 0);
-  desc.Init_BPP32_B8G8R8A8_BIO_TTB(DAI_IMAGE_WIDTH, DAI_IMAGE_LINES);
+  desc.Init_BPP32_B8G8R8A8_BIO_TTB(DAI_FRAME_WIDTH, DAI_FRAME_HEIGTH);
   FImage.DataDescription := desc;
   Reset;
   ResetFont;
@@ -210,12 +216,12 @@ end;
 
 function TDAIVideoDecoder.GetWidth: integer;
 begin
-  Result := DAI_IMAGE_WIDTH;
+  Result := DAI_FRAME_WIDTH;
 end;
 
 function TDAIVideoDecoder.GetHeight: integer;
 begin
-  Result := DAI_IMAGE_LINES;
+  Result := DAI_FRAME_HEIGTH;
 end;
 
 function TDAIVideoDecoder.GetPixel(const aX, aY: integer): TDAIPixel;
@@ -232,7 +238,7 @@ var
   b1, b2, byte1, charData: byte;
   d1, d2: array[0..DAI_MAX_RES_COLS - 1] of byte;
   map4: array[0..3] of TDAIPixel;
-  i, j, k, s, posX, colIdx, c1, c2, charRow, rowY: integer;
+  i, j, k, s, posX, colIdx, c1, c2, charRow: integer;
   pixel: TDAIPixel;
   line, dstLine: PDAIPixel;
 begin
@@ -245,13 +251,13 @@ begin
   end;
   FillChar(d1, SizeOf(d1), 0);
   FillChar(d2, SizeOf(d2), 0);
-  for i := 0 to DAI_IMAGE_LINES - 1 do begin
+  for i := 0 to DAI_FRAME_HEIGTH - 1 do begin
     line := PDAIPixel(FImage.GetDataLineStart(i));
-    FillDWord(line[0], DAI_IMAGE_WIDTH, DAI_PALETTE[0]);
+    FillDWord(line[0], DAI_FRAME_WIDTH, DAI_PALETTE[0]);
   end;
   curAddr := aStartAddr;
   curLin := 0;
-  while (curLin < DAI_IMAGE_LINES) do begin
+  while (curLin < DAI_FRAME_HEIGTH) do begin
     if (curAddr < 1) then begin
       Exit;
     end;
@@ -272,7 +278,7 @@ begin
     end;
     lineCols := DAI_RES_COLS[resolution];
     lineDotWdt := DAI_RES_DOT[resolution];
-    lineDotHei := (repLines + 1) * 3;
+    lineDotHei := (repLines + 1);
     if unitColor then begin
       dataSize := 2;
     end
@@ -312,8 +318,8 @@ begin
     for i := 0 to 3 do begin
       map4[i] := DAI_PALETTE[FColorReg[i]];
     end;
-    if ((curLin + lineDotHei) > DAI_IMAGE_LINES) then begin
-      rowCount := DAI_IMAGE_LINES - curLin;
+    if ((curLin + lineDotHei) > DAI_FRAME_HEIGTH) then begin
+      rowCount := DAI_FRAME_HEIGTH - curLin;
     end
     else begin
       rowCount := lineDotHei;
@@ -346,13 +352,13 @@ begin
       end;
       for j := 1 to rowCount - 1 do begin
         dstLine := PDAIPixel(FImage.GetDataLineStart(curLin + j));
-        Move(line[0], dstLine[0], DAI_IMAGE_WIDTH * SizeOf(TDAIPixel));
+        Move(line[0], dstLine[0], DAI_FRAME_WIDTH * SizeOf(TDAIPixel));
       end;
     end
     else begin
       j := 0;
       while (j < rowCount) do begin
-        charRow := j div 3;
+        charRow := j;
         line := PDAIPixel(FImage.GetDataLineStart(curLin + j));
         posX := 0;
         for i := 0 to lineCols - 1 do begin
@@ -379,15 +385,7 @@ begin
             end;
           end;
         end;
-        rowY := j + 2;
-        if (rowY >= rowCount) then begin
-          rowY := rowCount - 1;
-        end;
-        for k := j + 1 to rowY do begin
-          dstLine := PDAIPixel(FImage.GetDataLineStart(curLin + k));
-          Move(line[0], dstLine[0], DAI_IMAGE_WIDTH * SizeOf(TDAIPixel));
-        end;
-        Inc(j, 3);
+        Inc(j);
       end;
     end;
     Inc(curLin, lineDotHei);
@@ -577,7 +575,7 @@ begin
         if (image <> nil) then begin
           try
             if (callback <> nil) then begin
-              callback(PDAIPixel(image.GetDataLineStart(0)), DAI_IMAGE_WIDTH, DAI_IMAGE_LINES);
+              callback(PDAIPixel(image.GetDataLineStart(0)), DAI_FRAME_WIDTH, DAI_FRAME_HEIGTH);
             end
             else if (term <> nil) then begin
               term.UpdateImage(image);
