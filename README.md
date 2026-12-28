@@ -108,6 +108,42 @@ DAI-specific notes:
 - `Speed = 2` sets the emulated CPU speed for the global throttle (which can be
   toggled at runtime with the **Throttle to 2 MHz** checkbox in **Tools**).
 
+### Cassette tapes (`.dai` and `.wav`)
+
+The DAI cassette deck is emulated through `$FD00` bit 7 (cassette input) and
+`$FD06` (output bit and motor control). The emulator accepts raw `.dai` tape
+images and WAV recordings in the format used by DAI-Tools (16-bit mono PCM,
+44100 Hz). The firmware drives the motor and decodes the tape bit by bit.
+
+To load `helloworld.dai`:
+
+1. Start the emulator from `src/pascal/vvComputer` so that the bundled DAI
+   configuration and ROMs are found:
+
+   ```sh
+   cd src/pascal/vvComputer
+   ./vvComputer/Default/vvComputer
+   ```
+
+2. Start the DAI (with `Run = DAI` in `emulator.ini`, or from
+   **File > Start a ...**). At the DAI start screen press **Space** to reach
+   the BASIC prompt.
+3. Open the **Cassette** tab, choose `../../../examples/DAI/helloworld.dai`
+   (or use the file picker) and click **Load**. The status line shows the
+   loaded file and its duration.
+4. With the default configuration (`DCE = 1` and `daiio.bin` present), the DAI
+   starts with SD-DOS active and uses the SD-card routines for `LOAD`. At the
+   BASIC prompt type `TAP` and press **Return** to select the cassette routines
+   (`SDC` switches back to the SD card). If `DCE = 0` is set in
+   `config/DAI/config.ini`, skip this step and use the plain firmware.
+5. Type `LOAD` and press **Return**. The firmware starts the cassette motor,
+   searches for the leader and reads the file; this takes a few seconds.
+6. When the load has finished, type `RUN` and press **Return** to execute the
+   program.
+
+**Rewind** returns the tape to the beginning, and **Eject** unloads it. The
+same procedure works with `examples/DAI/helloworld.wav`.
+
 ## Features
 
 ![Small video](docs/vvComputer.mp4)

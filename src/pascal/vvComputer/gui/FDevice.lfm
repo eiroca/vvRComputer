@@ -24,7 +24,7 @@ object fmDevice: TfmDevice
     ActivePage = TabSheet3
     Align = alClient
     AutoSize = True
-    TabIndex = 5
+    TabIndex = 6
     TabOrder = 1
     OnChange = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -35,7 +35,7 @@ object fmDevice: TfmDevice
     end
     object TabSheetSerial: TTabSheet
       Caption = 'Serial'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object pnSerialTop: TPanel
         Left = 0
@@ -122,9 +122,86 @@ object fmDevice: TfmDevice
         WordWrap = False
       end
     end
+    object TabSheetCassette: TTabSheet
+      Caption = 'Cassette'
+      ClientHeight = 489
+      ClientWidth = 1057
+      object pnTapeTop: TPanel
+        Left = 0
+        Height = 96
+        Top = 0
+        Width = 1057
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 96
+        ClientWidth = 1057
+        TabOrder = 0
+        object lTapeFile: TLabel
+          Left = 8
+          Height = 19
+          Top = 14
+          Width = 59
+          Caption = 'Tape file:'
+          ParentColor = False
+        end
+        object iTapeFile: TFileNameEdit
+          Left = 75
+          Height = 36
+          Top = 8
+          Width = 620
+          DialogTitle = 'Select DAI tape file'
+          Filter = 'DAI tape (*.dai;*.wav)|*.dai;*.wav|All files (*.*)|*.*'
+          FilterIndex = 0
+          DefaultExt = '.dai'
+          HideDirectories = False
+          ButtonWidth = 23
+          NumGlyphs = 1
+          MaxLength = 0
+          TabOrder = 0
+        end
+        object btTapeLoad: TButton
+          Left = 703
+          Height = 35
+          Top = 9
+          Width = 60
+          AutoSize = True
+          Caption = 'Load'
+          TabOrder = 1
+          OnClick = btTapeLoadClick
+        end
+        object btTapeRewind: TButton
+          Left = 771
+          Height = 35
+          Top = 9
+          Width = 80
+          AutoSize = True
+          Caption = 'Rewind'
+          TabOrder = 2
+          OnClick = btTapeRewindClick
+        end
+        object btTapeEject: TButton
+          Left = 859
+          Height = 35
+          Top = 9
+          Width = 70
+          AutoSize = True
+          Caption = 'Eject'
+          TabOrder = 3
+          OnClick = btTapeEjectClick
+        end
+        object lTapeStatus: TLabel
+          Left = 8
+          Height = 19
+          Top = 56
+          Width = 98
+          Caption = 'No tape loaded'
+          ParentColor = False
+        end
+      end
+    end
     object TabSheet1: TTabSheet
       Caption = 'Logs'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object mOutput: TMemo
         Left = 0
@@ -142,7 +219,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet4: TTabSheet
       Caption = 'Tools'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object mTools: TMemo
         Left = 0
@@ -387,7 +464,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet3: TTabSheet
       Caption = 'Device'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object dgDevices: TDrawGrid
         Left = 0
@@ -467,7 +544,7 @@ object fmDevice: TfmDevice
             Title.Font.Quality = fqDraft
             Title.Font.Style = [fsBold, fsItalic]
             Title.Caption = 'Status'
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -490,7 +567,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet2: TTabSheet
       Caption = 'CPU'
-      ClientHeight = 492
+      ClientHeight = 489
       ClientWidth = 1057
       object pnMenu: TPanel
         Left = 949

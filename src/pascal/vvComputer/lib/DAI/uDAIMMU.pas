@@ -365,9 +365,12 @@ begin
         end;
         Exit;
       end;
-      if address = $FD06 then begin
+      if reg = 6 then begin
         rom_bank := (v and %11000000) shr 6;
         FReadPageTable[14] := @rom_banks[rom_bank][0];
+        if (FIO <> nil) then begin
+          FIO.writeIO(address, v);
+        end;
         Exit;
       end;
     end

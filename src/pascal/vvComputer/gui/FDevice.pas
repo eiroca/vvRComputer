@@ -27,7 +27,7 @@ uses
   uLCLUtils,
   uTextTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU, uDAI,
-  uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo,
+  uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo, uDAICassette,
   uConfig, uLog, uEmuCPM,
   Types, TypInfo;
 
@@ -79,6 +79,14 @@ type
     cbSerialLF: TCheckBox;
     btSerialClear: TButton;
     mSerial: TMemo;
+    TabSheetCassette: TTabSheet;
+    pnTapeTop: TPanel;
+    lTapeFile: TLabel;
+    iTapeFile: TFileNameEdit;
+    btTapeLoad: TButton;
+    btTapeRewind: TButton;
+    btTapeEject: TButton;
+    lTapeStatus: TLabel;
     procedure btCPU_HardResetClick(Sender: TObject);
     procedure btCPU_ResumeClick(Sender: TObject);
     procedure btCPU_HaltClick(Sender: TObject);
@@ -91,6 +99,9 @@ type
     procedure btDumpClick(Sender: TObject);
     procedure btSerialSendClick(Sender: TObject);
     procedure btSerialClearClick(Sender: TObject);
+    procedure btTapeLoadClick(Sender: TObject);
+    procedure btTapeRewindClick(Sender: TObject);
+    procedure btTapeEjectClick(Sender: TObject);
     procedure cbThrottleChange(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure FormCreate(Sender: TObject);
@@ -129,10 +140,12 @@ type
     function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
-    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure FormKeyUp(Sender: TObject; var Key: word; Shift: TShiftState);
     procedure DAISerialOutput(const aValue: byte);
     procedure FlushSerialOutput;
+    function GetCurrentCycles: int64;
+    procedure UpdateTapeInfo;
     procedure CPUOnCycle(const aCycles: int64);
     procedure UpdateThrottle(const aCycles: int64);
     procedure CPUOnIRQ(const aIrq: integer);
@@ -150,7 +163,7 @@ type
     procedure InitEmulator(const aConfig: TComputerConfig; const aEnableThrottle: boolean = False);
     procedure AutoStart(const aConfig: TComputerConfig);
     procedure StopProgram;
-    function HandleHostKey(const aKey: Word; const aPressed: boolean): boolean;
+    function HandleHostKey(const aKey: word; const aPressed: boolean): boolean;
     property ProgramRunning: boolean read FProgramRunning;
   end;
 
@@ -279,6 +292,7 @@ begin
     DAIIO := TDAIMMU(MMU).IO;
     if (DAIIO <> nil) then begin
       DAIIO.OnSerialOutput := @DAISerialOutput;
+      DAIIO.OnGetCycles := @GetCurrentCycles;
     end;
     if TDAIMMU(MMU).DCEEnabled then begin
       sdDir := aConfig.SDDir;
@@ -406,6 +420,7 @@ begin
     LogOpen('InitEmulator resetting device hub (reset address $' + IntToHex(aConfig.ResetAddress, 4) + ')');
     Hub.Reset;
   end;
+  UpdateTapeInfo;
   LogOpen('InitEmulator done: ' + aConfig.Name);
 end;
 
@@ -537,6 +552,7 @@ begin
   if (DAIIO <> nil) then begin
     DAIIO.OnSerialOutput := nil;
     DAIIO.OnInterruptChange := nil;
+    DAIIO.OnGetCycles := nil;
   end;
   DAIIO := nil;
   if (CPU <> nil) then begin
@@ -585,7 +601,7 @@ begin
   mOutput.Clear;
 end;
 
-function TfmDevice.HandleHostKey(const aKey: Word; const aPressed: boolean): boolean;
+function TfmDevice.HandleHostKey(const aKey: word; const aPressed: boolean): boolean;
 begin
   Result := False;
   if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
@@ -593,14 +609,14 @@ begin
   end;
 end;
 
-procedure TfmDevice.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+procedure TfmDevice.FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
 begin
   if HandleHostKey(Key, True) then begin
     Key := 0;
   end;
 end;
 
-procedure TfmDevice.FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+procedure TfmDevice.FormKeyUp(Sender: TObject; var Key: word; Shift: TShiftState);
 begin
   if HandleHostKey(Key, False) then begin
     Key := 0;
@@ -769,6 +785,75 @@ procedure TfmDevice.btSerialClearClick(Sender: TObject);
 begin
   mSerial.Clear;
   iSerialSend.Clear;
+end;
+
+function TfmDevice.GetCurrentCycles: int64;
+begin
+  if (CPU <> nil) then begin
+    Result := CPU.Cycles;
+  end
+  else begin
+    Result := 0;
+  end;
+end;
+
+procedure TfmDevice.UpdateTapeInfo;
+var
+  status: string;
+begin
+  if (lTapeStatus = nil) then begin
+    Exit;
+  end;
+  if (DAIIO = nil) or (DAIIO.Cassette = nil) or not DAIIO.Cassette.Loaded then begin
+    lTapeStatus.Caption := 'No tape loaded';
+    Exit;
+  end;
+  status := Format('Loaded %s (%s, %.2f s)', [ExtractFileName(DAIIO.Cassette.FileName), DAIIO.Cassette.Kind, DAIIO.Cassette.DurationSeconds]);
+  lTapeStatus.Caption := status;
+end;
+
+procedure TfmDevice.btTapeLoadClick(Sender: TObject);
+var
+  path: string;
+begin
+  if (DAIIO = nil) or (DAIIO.Cassette = nil) then begin
+    mTools.Lines.Add('Cassette device unavailable');
+    Exit;
+  end;
+  path := Trim(iTapeFile.FileName);
+  if (path = '') then begin
+    mTools.Lines.Add('No tape file selected');
+    Exit;
+  end;
+  if (DAIIO.Cassette.LoadFile(path)) then begin
+    mTools.Lines.Add(Format('Cassette loaded %s (%s, %.2f s)', [ExtractFileName(path), DAIIO.Cassette.Kind, DAIIO.Cassette.DurationSeconds]));
+    LogInfo('Cassette loaded: ' + path);
+  end
+  else begin
+    mTools.Lines.Add(Format('Error loading tape %s: %s', [path, DAIIO.Cassette.LastError]));
+    LogWarning('Cassette load failed: ' + path + ' - ' + DAIIO.Cassette.LastError);
+  end;
+  UpdateTapeInfo;
+end;
+
+procedure TfmDevice.btTapeRewindClick(Sender: TObject);
+begin
+  if (DAIIO = nil) or (DAIIO.Cassette = nil) then begin
+    Exit;
+  end;
+  DAIIO.Cassette.Rewind;
+  mTools.Lines.Add('Cassette rewound');
+  UpdateTapeInfo;
+end;
+
+procedure TfmDevice.btTapeEjectClick(Sender: TObject);
+begin
+  if (DAIIO = nil) or (DAIIO.Cassette = nil) then begin
+    Exit;
+  end;
+  DAIIO.Cassette.Unload;
+  mTools.Lines.Add('Cassette ejected');
+  UpdateTapeInfo;
 end;
 
 procedure TfmDevice.cbThrottleChange(Sender: TObject);

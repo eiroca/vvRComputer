@@ -29,7 +29,7 @@ Logs are written with Free Pascal `TEventLog` through the thread-safe rotating w
 The GUI writes `vvComputer.log` in the current directory, while `cpmemu` writes its CPU trace to `execution.log` in the current directory. Rotated backups use numeric suffixes (`.1`, `.2`, ...).
 
 ## Runtime gotchas
-- `FindEmulatorIni` checks only exe dir, exe dir/config, then cwd/config. To use the bundled config, launch the GUI with cwd `src/pascal/vvComputer` (or copy/place `emulator.ini` beside the binary or in `config/` beside it). Relative ROM entries resolve against the config root dir, machine config dir, exe dir, then cwd.
+- `FindEmulatorIni` checks exe dir, then cwd/config, then exe dir/config. Launching the GUI with cwd `src/pascal/vvComputer` therefore uses the bundled config even if an older copy exists beside the binary. Relative ROM entries resolve against the config root dir, machine config dir, exe dir, then cwd.
 - `ROMDir` is scanned non-recursively for `bank_????.bin`; bank is inferred from the `XXXX` hex in the filename, and `LoadBanks` loads 4 KB per bank. Missing ROMs/ROM dir only log `ROMs MISSING!` (no crash); no ROM data is checked in.
 - GUI Run accepts `.PRG` (embedded load address) or `.COM` (loaded at `$0100`). `TScreenTerminal.Create` writes `crt.out` in cwd; the GUI writes rotating `vvComputer.log` in cwd. `cpmemu` always creates/truncates `execution.log` in cwd (empty unless `-v`/`-vv`, trace lines in `TEventLog` format) and rotates it at 50 MB. Root `execution.log` is tracked in git, so avoid committing trace noise.
 - `fonts/` holds fonts required by some video drivers; install/consult `fonts/README.md` for licenses.

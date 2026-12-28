@@ -23,7 +23,8 @@ uses
   Classes,
   SysUtils,
   uDevice,
-  uCPU;
+  uCPU,
+  uDAICassette;
 
 const
   DU_IO_DAI: DeviceSubType = 0;
@@ -58,6 +59,7 @@ type
 }
   TDAISerialOutputEvent = procedure(const aValue: byte) of object;
   TDAIInterruptEvent = procedure() of object;
+  TDAICycleQuery = function(): int64 of object;
 
   TDAIIO = class(TDevice)
   private
@@ -79,6 +81,10 @@ type
     FRandomState: DWord;
     FOnSerialOutput: TDAISerialOutputEvent;
     FOnInterruptChange: TDAIInterruptEvent;
+    FOnGetCycles: TDAICycleQuery;
+    FCassette: TDAICassette;
+    function GetCassette: TDAICassette;
+    function GetCurrentCycle: int64;
     function ReadKeyboard: byte;
     function ReadInterruptVector: byte;
     function NextRandomBit: byte;
@@ -109,6 +115,8 @@ type
     property VideoBlank: boolean read FVideoBlank;
     property OnSerialOutput: TDAISerialOutputEvent read FOnSerialOutput write FOnSerialOutput;
     property OnInterruptChange: TDAIInterruptEvent read FOnInterruptChange write FOnInterruptChange;
+    property OnGetCycles: TDAICycleQuery read FOnGetCycles write FOnGetCycles;
+    property Cassette: TDAICassette read GetCassette;
   public
     function readIO(const address: iSize16): iSize8;
     procedure writeIO(const address: iSize16; const val: iSize8);
@@ -411,6 +419,7 @@ begin
   if FRandomState = 0 then begin
     FRandomState := $A5A55A5A;
   end;
+  FCassette := TDAICassette.Create;
   Reset;
 end;
 
@@ -420,7 +429,23 @@ begin
   if Suspended then begin
     Start;
   end;
+  FreeAndNil(FCassette);
   inherited Destroy;
+end;
+
+function TDAIIO.GetCassette: TDAICassette;
+begin
+  Result := FCassette;
+end;
+
+function TDAIIO.GetCurrentCycle: int64;
+begin
+  if Assigned(FOnGetCycles) then begin
+    Result := FOnGetCycles();
+  end
+  else begin
+    Result := FLastCycle;
+  end;
 end;
 
 procedure TDAIIO.DoTask;
@@ -445,6 +470,11 @@ begin
   FillChar(FTimerActive, SizeOf(FTimerActive), 0);
   FillChar(FTimerRemaining, SizeOf(FTimerRemaining), 0);
   SetLength(FSerialRX, 0);
+  if (FCassette <> nil) then begin
+    FCassette.SetMotor(False);
+    FCassette.SetOutput(False);
+    FCassette.Rewind;
+  end;
   UpdateInterrupt;
 end;
 
@@ -511,6 +541,9 @@ var
   i: integer;
   changed: boolean;
 begin
+  if (FCassette <> nil) then begin
+    FCassette.AdvanceCycles(aCycles);
+  end;
   if (aCycles < FLastCycle) then begin
     FLastCycle := aCycles;
     FVideoBlank := False;
@@ -641,14 +674,20 @@ begin
   Result := 0;
   if (address >= $FD00) and (address <= $FDFF) then begin
     if (address and $0F) = $00 then begin
+      if (FCassette <> nil) then begin
+        FCassette.AdvanceCycles(GetCurrentCycle());
+      end;
       // PORI: PIDTR (serial output ready) is always high, PIPGE is vblank,
-      // PIRPI is random.
+      // PIRPI is random, PICAI is cassette input data.
       Result := $08;
       if FVideoBlank then begin
         Result := Result or $04;
       end;
       if (NextRandomBit() <> 0) then begin
         Result := Result or $40;
+      end;
+      if (FCassette <> nil) and FCassette.InputBit then begin
+        Result := Result or $80;
       end;
     end;
     Exit;
@@ -707,6 +746,13 @@ var
   idx: integer;
 begin
   if (address >= $FD00) and (address <= $FDFF) then begin
+    if ((address and $0F) = $06) and (FCassette <> nil) then begin
+      FCassette.AdvanceCycles(GetCurrentCycle());
+      FCassette.SetOutput((byte(val) and $01) <> 0);
+      // POCM1/POCM2: 0 = motor run. With a single loaded deck, either motor
+      // running moves the tape.
+      FCassette.SetMotor(((byte(val) and $10) = 0) or ((byte(val) and $20) = 0));
+    end;
     Exit;
   end;
   if (address >= $FF00) and (address <= $FFFF) then begin

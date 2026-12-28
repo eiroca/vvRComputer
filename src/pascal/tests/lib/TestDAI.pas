@@ -22,7 +22,7 @@ interface
 uses
   Classes, SysUtils, fpcunit, testregistry, LCLType,
   uCPU, uCPU_8080, uDevice, uDeviceMMU, uDeviceCPU, uDAI,
-  uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo;
+  uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo, uDAICassette;
 
 type
   TDAITestMemory = array of byte;
@@ -39,6 +39,8 @@ type
     procedure KeyCycle(const aCycles: int64);
     procedure KeyOnIRQ(const aIrq: integer);
     procedure WriteFile(const fileName: string; size: integer; const First, last: byte);
+    procedure WriteBytes(const fileName: string; const aData: array of byte);
+    procedure WriteWav(const fileName: string; const aSamples: array of smallint);
     function NewMMU: TDAIMMU;
     function NewMemory: TDAITestMemory;
     procedure DCEWByte(const aIO: TDAIDCE; const aValue: byte);
@@ -92,6 +94,9 @@ type
     procedure TestDecoderBounds;
     procedure TestDecoderFont;
     procedure TestVideoUnitRender;
+    procedure TestCassetteDAI;
+    procedure TestCassetteWAV;
+    procedure TestCassettePorts;
   end;
 
 implementation
@@ -178,6 +183,79 @@ begin
   stream := TFileStream.Create(IncludeTrailingPathDelimiter(fDir) + fileName, fmCreate);
   try
     stream.WriteBuffer(Data[0], size);
+  finally
+    stream.Free;
+  end;
+end;
+
+procedure TTestDAI.WriteBytes(const fileName: string; const aData: array of byte);
+var
+  stream: TFileStream;
+begin
+  stream := TFileStream.Create(IncludeTrailingPathDelimiter(fDir) + fileName, fmCreate);
+  try
+    if Length(aData) > 0 then begin
+      stream.WriteBuffer(aData[0], Length(aData));
+    end;
+  finally
+    stream.Free;
+  end;
+end;
+
+procedure TTestDAI.WriteWav(const fileName: string; const aSamples: array of smallint);
+var
+  stream: TFileStream;
+  dataSize, riffSize: DWord;
+  i: integer;
+  v: word;
+
+  procedure WriteTag(const aTag: string);
+  begin
+    stream.WriteBuffer(aTag[1], 4);
+  end;
+
+  procedure WriteLE16(const aValue: word);
+  var
+    b: array[0..1] of byte;
+  begin
+    b[0] := byte(aValue and $FF);
+    b[1] := byte(aValue shr 8);
+    stream.WriteBuffer(b, 2);
+  end;
+
+  procedure WriteLE32(const aValue: DWord);
+  var
+    b: array[0..3] of byte;
+  begin
+    b[0] := byte(aValue and $FF);
+    b[1] := byte((aValue shr 8) and $FF);
+    b[2] := byte((aValue shr 16) and $FF);
+    b[3] := byte((aValue shr 24) and $FF);
+    stream.WriteBuffer(b, 4);
+  end;
+
+begin
+  dataSize := Length(aSamples) * 2;
+  riffSize := 36 + dataSize;
+  stream := TFileStream.Create(IncludeTrailingPathDelimiter(fDir) + fileName, fmCreate);
+  try
+    WriteTag('RIFF');
+    WriteLE32(riffSize);
+    WriteTag('WAVE');
+    WriteTag('fmt ');
+    WriteLE32(16);
+    WriteLE16(1);
+    WriteLE16(1);
+    WriteLE32(44100);
+    WriteLE32(44100 * 2);
+    WriteLE16(2);
+    WriteLE16(16);
+    WriteTag('data');
+    WriteLE32(dataSize);
+    for i := low(aSamples) to high(aSamples) do begin
+      v := word(aSamples[i]);
+      WriteLE16(v);
+    end;
   finally
     stream.Free;
   end;
@@ -804,22 +882,39 @@ begin
     cpu.Start;
     cpu.ResetCPU;
     // $0100: LXI SP,$F900; timer4/keyboard setup; EI; NOPs; HLT
-    mmu.writeMemory($0100, $31); mmu.writeMemory($0101, $00); mmu.writeMemory($0102, $F9);
-    mmu.writeMemory($0103, $3E); mmu.writeMemory($0104, $0C); // MVI A,$0C (IAE+XI7)
-    mmu.writeMemory($0105, $32); mmu.writeMemory($0106, $F4); mmu.writeMemory($0107, $FF); // STA $FFF4
-    mmu.writeMemory($0108, $3E); mmu.writeMemory($0109, $40); // MVI A,$40 (timer4 mask)
-    mmu.writeMemory($010A, $32); mmu.writeMemory($010B, $F8); mmu.writeMemory($010C, $FF); // STA $FFF8
-    mmu.writeMemory($010D, $3E); mmu.writeMemory($010E, $01); // MVI A,$01 (column 0)
-    mmu.writeMemory($010F, $32); mmu.writeMemory($0110, $F7); mmu.writeMemory($0111, $FF); // STA $FFF7
-    mmu.writeMemory($0112, $32); mmu.writeMemory($0113, $FC); mmu.writeMemory($0114, $FF); // STA $FFFC (timer4)
+    mmu.writeMemory($0100, $31);
+    mmu.writeMemory($0101, $00);
+    mmu.writeMemory($0102, $F9);
+    mmu.writeMemory($0103, $3E);
+    mmu.writeMemory($0104, $0C); // MVI A,$0C (IAE+XI7)
+    mmu.writeMemory($0105, $32);
+    mmu.writeMemory($0106, $F4);
+    mmu.writeMemory($0107, $FF); // STA $FFF4
+    mmu.writeMemory($0108, $3E);
+    mmu.writeMemory($0109, $40); // MVI A,$40 (timer4 mask)
+    mmu.writeMemory($010A, $32);
+    mmu.writeMemory($010B, $F8);
+    mmu.writeMemory($010C, $FF); // STA $FFF8
+    mmu.writeMemory($010D, $3E);
+    mmu.writeMemory($010E, $01); // MVI A,$01 (column 0)
+    mmu.writeMemory($010F, $32);
+    mmu.writeMemory($0110, $F7);
+    mmu.writeMemory($0111, $FF); // STA $FFF7
+    mmu.writeMemory($0112, $32);
+    mmu.writeMemory($0113, $FC);
+    mmu.writeMemory($0114, $FF); // STA $FFFC (timer4)
     mmu.writeMemory($0115, $FB); // EI
     for i := 0 to 199 do begin
       mmu.writeMemory($0116 + i, $00); // NOP
     end;
     mmu.writeMemory($01DE, $76); // HLT fallback
     // $0030 handler: LDA $FF01; STA $0200; HLT
-    mmu.writeMemory($0030, $3A); mmu.writeMemory($0031, $01); mmu.writeMemory($0032, $FF);
-    mmu.writeMemory($0033, $32); mmu.writeMemory($0034, $00); mmu.writeMemory($0035, $02);
+    mmu.writeMemory($0030, $3A);
+    mmu.writeMemory($0031, $01);
+    mmu.writeMemory($0032, $FF);
+    mmu.writeMemory($0033, $32);
+    mmu.writeMemory($0034, $00);
+    mmu.writeMemory($0035, $02);
     mmu.writeMemory($0036, $76);
     AssertTrue('press H', mmu.IO.HandleKey(VK_H, True));
     addr := $0100;
@@ -1002,7 +1097,7 @@ end;
 
 procedure TTestDAI.TestDCEFiles;
 const
-  DATA = 'ABC';
+  Data = 'ABC';
 var
   io: TDAIDCE;
   sd: string;
@@ -1059,9 +1154,9 @@ begin
     // LOAD
     fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'LOAD.BIN', fmCreate);
     try
-      fs.WriteByte(Ord(DATA[1]));
-      fs.WriteByte(Ord(DATA[2]));
-      fs.WriteByte(Ord(DATA[3]));
+      fs.WriteByte(Ord(Data[1]));
+      fs.WriteByte(Ord(Data[2]));
+      fs.WriteByte(Ord(Data[3]));
     finally
       fs.Free;
     end;
@@ -1166,7 +1261,7 @@ var
   io: TDAIDCE;
   sd: string;
   fs: TFileStream;
-  lines: TStringList;
+  Lines: TStringList;
 begin
   sd := DCETestDir;
   ForceDirectories(sd);
@@ -1189,22 +1284,22 @@ begin
     fs.Free;
   end;
   io := TDAIDCE.Create(nil, sd);
-  lines := TStringList.Create;
+  Lines := TStringList.Create;
   try
     DCEStartDir(io, 1);
-    DCEReadLines(io, lines);
-    AssertEquals('dir line count', 3, lines.Count);
-    AssertEquals('dir first line', ' ', lines[0]);
-    AssertEquals('dir line 1', 'ALPHA.BAS  3', lines[1]);
-    AssertEquals('dir line 2', 'BETA.BIN  5', lines[2]);
+    DCEReadLines(io, Lines);
+    AssertEquals('dir line count', 3, Lines.Count);
+    AssertEquals('dir first line', ' ', Lines[0]);
+    AssertEquals('dir line 1', 'ALPHA.BAS  3', Lines[1]);
+    AssertEquals('dir line 2', 'BETA.BIN  5', Lines[2]);
 
-    lines.Clear;
+    Lines.Clear;
     DCEStartDir(io, 9);
-    DCEReadLines(io, lines);
-    AssertEquals('about line count', 8, lines.Count);
-    AssertEquals('about title', 'SD-DOS for DAI 1.5', lines[1]);
+    DCEReadLines(io, Lines);
+    AssertEquals('about line count', 8, Lines.Count);
+    AssertEquals('about title', 'SD-DOS for DAI 1.5', Lines[1]);
   finally
-    lines.Free;
+    Lines.Free;
     io.Free;
     DeleteFile(IncludeTrailingPathDelimiter(sd) + 'ALPHA.BAS');
     DeleteFile(IncludeTrailingPathDelimiter(sd) + 'BETA.BIN');
@@ -1436,8 +1531,8 @@ begin
 
     AssertTrue('decode graph4 fill', decoder.Decode(@mem[0]));
     AssertEquals('color register 2', DAI_PALETTE[5], decoder.GetPixel(0, 0));
-    AssertEquals('fill replicated', DAI_PALETTE[5], decoder.GetPixel(DAI_FRAME_WIDTH - 1, 2));
-    AssertEquals('next control word', DAI_PALETTE[0], decoder.GetPixel(0, 3));
+    AssertEquals('fill replicated', DAI_PALETTE[5], decoder.GetPixel(DAI_FRAME_WIDTH - 1, 0));
+    AssertEquals('next control word', DAI_PALETTE[0], decoder.GetPixel(0, 1));
   finally
     decoder.Free;
   end;
@@ -1491,8 +1586,8 @@ begin
     AssertTrue('decode text4', decoder.Decode(@mem[0]));
     AssertEquals('text4 first char dot', DAI_PALETTE[15], decoder.GetPixel(0, 0));
     AssertEquals('text4 first char gap', DAI_PALETTE[0], decoder.GetPixel(3, 0));
-    AssertEquals('text4 second char row', DAI_PALETTE[0], decoder.GetPixel(0, 3));
-    AssertEquals('text4 second char dot', DAI_PALETTE[15], decoder.GetPixel(3, 5));
+    AssertEquals('text4 second char row', DAI_PALETTE[0], decoder.GetPixel(0, 1));
+    AssertEquals('text4 second char dot', DAI_PALETTE[15], decoder.GetPixel(3, 1));
   finally
     decoder.Free;
   end;
@@ -1521,8 +1616,8 @@ begin
 
     AssertTrue('decode text4 medium shared', decoder.Decode(@mem[0]));
     AssertEquals('text4 medium shared line1', DAI_PALETTE[15], decoder.GetPixel(0, 0));
-    AssertEquals('text4 medium shared line2 low', DAI_PALETTE[0], decoder.GetPixel(0, 3));
-    AssertEquals('text4 medium shared line2 high', DAI_PALETTE[15], decoder.GetPixel(6, 3));
+    AssertEquals('text4 medium shared line2 low', DAI_PALETTE[0], decoder.GetPixel(0, 1));
+    AssertEquals('text4 medium shared line2 high', DAI_PALETTE[15], decoder.GetPixel(6, 1));
   finally
     decoder.Free;
   end;
@@ -1557,8 +1652,8 @@ begin
 
     AssertTrue('decode text4 medium unit', decoder.Decode(@mem[0]));
     AssertEquals('text4 medium unit line1', DAI_PALETTE[15], decoder.GetPixel(0, 0));
-    AssertEquals('text4 medium unit line2 low', DAI_PALETTE[0], decoder.GetPixel(0, 3));
-    AssertEquals('text4 medium unit line2 high', DAI_PALETTE[15], decoder.GetPixel(6, 3));
+    AssertEquals('text4 medium unit line2 low', DAI_PALETTE[0], decoder.GetPixel(0, 1));
+    AssertEquals('text4 medium unit line2 high', DAI_PALETTE[15], decoder.GetPixel(6, 1));
   finally
     decoder.Free;
   end;
@@ -1615,8 +1710,8 @@ begin
     AssertTrue('decode text16 medium shared', decoder.Decode(@mem[0]));
     AssertEquals('text16 medium shared line1 selected', DAI_PALETTE[5], decoder.GetPixel(0, 0));
     AssertEquals('text16 medium shared line1 base', DAI_PALETTE[3], decoder.GetPixel(6, 0));
-    AssertEquals('text16 medium shared line2 base', DAI_PALETTE[7], decoder.GetPixel(0, 3));
-    AssertEquals('text16 medium shared line2 selected', DAI_PALETTE[10], decoder.GetPixel(6, 3));
+    AssertEquals('text16 medium shared line2 base', DAI_PALETTE[7], decoder.GetPixel(0, 1));
+    AssertEquals('text16 medium shared line2 selected', DAI_PALETTE[10], decoder.GetPixel(6, 1));
   finally
     decoder.Free;
   end;
@@ -1652,8 +1747,8 @@ begin
     AssertTrue('decode text16 medium unit', decoder.Decode(@mem[0]));
     AssertEquals('text16 medium unit line1 selected', DAI_PALETTE[5], decoder.GetPixel(0, 0));
     AssertEquals('text16 medium unit line1 base', DAI_PALETTE[3], decoder.GetPixel(6, 0));
-    AssertEquals('text16 medium unit line2 base', DAI_PALETTE[7], decoder.GetPixel(0, 3));
-    AssertEquals('text16 medium unit line2 selected', DAI_PALETTE[10], decoder.GetPixel(6, 3));
+    AssertEquals('text16 medium unit line2 base', DAI_PALETTE[7], decoder.GetPixel(0, 1));
+    AssertEquals('text16 medium unit line2 selected', DAI_PALETTE[10], decoder.GetPixel(6, 1));
   finally
     decoder.Free;
   end;
@@ -1724,6 +1819,116 @@ begin
     AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_FRAME_WIDTH - 1, DAI_FRAME_HEIGTH - 1));
   finally
     vpu.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestCassetteDAI;
+const
+  Data: array[0..3] of byte = ($30, $11, $22, $33);
+var
+  c: TDAICassette;
+  expectedSamples: int64;
+begin
+  WriteBytes('tape.dai', Data);
+  c := TDAICassette.Create;
+  try
+    AssertTrue('load DAI', c.LoadFile(IncludeTrailingPathDelimiter(fDir) + 'tape.dai'));
+    AssertTrue('loaded flag', c.Loaded);
+    AssertEquals('kind DAI', 'DAI', c.Kind);
+    AssertEquals('sample rate', DAI_TAPE_SAMPLE_RATE, c.SampleRate);
+    expectedSamples := 89 + (1976 * 52) + 68 + 544 + (Length(Data) * 544) + (74 * 43) + 68;
+    AssertEquals('DAI total samples', expectedSamples, c.TotalSamples);
+    AssertEquals('initial position', 0, c.PositionSamples);
+    AssertFalse('motor initially off', c.MotorOn);
+    AssertFalse('input bit before motor', c.InputBit);
+    c.SetMotor(True);
+    c.AdvanceCycles(0);
+    c.AdvanceCycles(4037); // 89 samples: start of the first leader high pulse
+    AssertEquals('position after 4037 cycles', 89, c.PositionSamples);
+    AssertTrue('leader high at sample 89', c.InputBit);
+    c.AdvanceCycles(4626); // total 4626 cycles = 102 samples: leader low pulse
+    AssertEquals('position after 4626 cycles', 102, c.PositionSamples);
+    AssertFalse('leader low at sample 102', c.InputBit);
+    c.SetMotor(False);
+    c.AdvanceCycles(4626 + 1000000);
+    AssertEquals('paused position', 102, c.PositionSamples);
+    AssertFalse('paused input', c.InputBit);
+    c.SetMotor(True);
+    c.SetOutput(True);
+    AssertTrue('reload DAI', c.LoadFile(IncludeTrailingPathDelimiter(fDir) + 'tape.dai'));
+    AssertFalse('reload stops motor', c.MotorOn);
+    AssertFalse('reload resets output', c.OutputLevel);
+    AssertEquals('reload rewinds', 0, c.PositionSamples);
+  finally
+    c.Free;
+  end;
+end;
+
+procedure TTestDAI.TestCassetteWAV;
+var
+  c: TDAICassette;
+begin
+  WriteWav('tape.wav', [-1000, -1000, -1000, -1000, -1000, 1000, 1000, 1000, 1000, 1000, -1000, -1000, -1000]);
+  c := TDAICassette.Create;
+  try
+    AssertTrue('load WAV', c.LoadFile(IncludeTrailingPathDelimiter(fDir) + 'tape.wav'));
+    AssertTrue('loaded flag', c.Loaded);
+    AssertEquals('kind WAV', 'WAV', c.Kind);
+    AssertEquals('wav samples', 13, c.TotalSamples);
+    AssertEquals('wav run count', 3, c.RunCount);
+    c.SetMotor(True);
+    c.AdvanceCycles(0);
+    AssertFalse('wav initial low', c.InputBit);
+    c.AdvanceCycles(273); // 6 samples
+    AssertEquals('wav position 6', 6, c.PositionSamples);
+    AssertTrue('wav high at sample 6', c.InputBit);
+    c.AdvanceCycles(727); // total 727 cycles = 16 samples (past end)
+    AssertEquals('wav end position', 13, c.PositionSamples);
+    AssertFalse('wav input low after end', c.InputBit);
+  finally
+    c.Free;
+  end;
+  AssertFalse('unsupported file rejected', c.LoadFile(IncludeTrailingPathDelimiter(fDir) + 'tape.txt'));
+  AssertFalse('unsupported file not loaded', c.Loaded);
+end;
+
+procedure TTestDAI.TestCassettePorts;
+const
+  Data: array[0..0] of byte = ($30);
+var
+  mmu: TDAIMMU;
+  c: TDAICassette;
+begin
+  WriteBytes('ports.dai', Data);
+  mmu := NewMMU;
+  try
+    c := mmu.IO.Cassette;
+    AssertTrue('load cassette into MMU', c.LoadFile(IncludeTrailingPathDelimiter(fDir) + 'ports.dai'));
+    c.SetMotor(False);
+    mmu.IO.AdvanceCycles(0);
+    mmu.writeMemory($FD06, $30); // both motors off
+    AssertFalse('PORO motors off', c.MotorOn);
+    mmu.writeMemory($FD06, $31); // POCAS output high, motors off
+    AssertTrue('PORO output high', c.OutputLevel);
+    AssertFalse('PORO output high motors off', c.MotorOn);
+    mmu.writeMemory($FD06, $30); // output low, motors off
+    AssertFalse('PORO output low', c.OutputLevel);
+    mmu.writeMemory($FD06, $F0); // bank 3, motors off
+    AssertEquals('bank switch preserved', $40, mmu.readMemory($E000));
+    AssertFalse('bank write motors off', c.MotorOn);
+    mmu.writeMemory($FD06, $10); // motor 1 run
+    AssertTrue('motor 1 run', c.MotorOn);
+    mmu.IO.AdvanceCycles(4037);
+    AssertEquals('PORI mirror position', 89, c.PositionSamples);
+    AssertTrue('PORI bit7 high', (mmu.readMemory($FD00) and $80) <> 0);
+    AssertTrue('PORI mirror bit7 high', (mmu.readMemory($FD10) and $80) <> 0);
+    mmu.IO.AdvanceCycles(4626);
+    AssertEquals('PORI second position', 102, c.PositionSamples);
+    AssertFalse('PORI bit7 low', (mmu.readMemory($FD00) and $80) <> 0);
+    mmu.writeMemory($FD06, $30);
+    AssertFalse('PORO stop motors', c.MotorOn);
+  finally
     mmu.Free;
   end;
 end;

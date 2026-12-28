@@ -36,11 +36,11 @@ type
     miAbout: TMenuItem;
     miSep2: TMenuItem;
     miExit: TMenuItem;
-    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: boolean);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
-    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure FormKeyUp(Sender: TObject; var Key: word; Shift: TShiftState);
     procedure miAboutClick(Sender: TObject);
     procedure miExitClick(Sender: TObject);
     procedure miLoadConfigClick(Sender: TObject);
@@ -86,7 +86,7 @@ begin
   LogOpen('main form created');
 end;
 
-procedure TfmMain.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+procedure TfmMain.FormCloseQuery(Sender: TObject; var CanClose: boolean);
 begin
   CanClose := True;
   if (FDevice = nil) or not FDevice.ProgramRunning then begin
@@ -106,14 +106,14 @@ begin
   FreeAndNil(FConfigs);
 end;
 
-procedure TfmMain.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+procedure TfmMain.FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
 begin
   if (FDevice <> nil) and FDevice.HandleHostKey(Key, True) then begin
     Key := 0;
   end;
 end;
 
-procedure TfmMain.FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+procedure TfmMain.FormKeyUp(Sender: TObject; var Key: word; Shift: TShiftState);
 begin
   if (FDevice <> nil) and FDevice.HandleHostKey(Key, False) then begin
     Key := 0;

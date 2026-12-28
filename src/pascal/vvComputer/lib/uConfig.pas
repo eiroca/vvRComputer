@@ -114,12 +114,12 @@ begin
     Result := candidate;
     Exit;
   end;
-  candidate := exeDir + 'config' + PathDelim + EMULATOR_INI_NAME;
+  candidate := ExpandFileName('config' + PathDelim + EMULATOR_INI_NAME);
   if FileExists(candidate) then begin
     Result := candidate;
     Exit;
   end;
-  candidate := ExpandFileName('config' + PathDelim + EMULATOR_INI_NAME);
+  candidate := exeDir + 'config' + PathDelim + EMULATOR_INI_NAME;
   if FileExists(candidate) then begin
     Result := candidate;
   end;

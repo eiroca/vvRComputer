@@ -101,7 +101,6 @@ type
     FLineKind: TDCEPayload;
     FLineIndex: integer;
     FLinePos: integer;
-    FErrorReads: integer;
     procedure SetSDRoot(const aValue: string);
     procedure ClearFileStream;
     function NormalizeRelative(const aName: string): string;
@@ -258,7 +257,6 @@ begin
   FLineKind := dcePayloadCommand;
   FLineIndex := 0;
   FLinePos := 0;
-  FErrorReads := 0;
 end;
 
 function TDAIDCE.RootDirPath: string;
@@ -916,8 +914,8 @@ begin
         else begin
           OpenLoadFile;
           if (FFileStream = nil) then begin
+            // Keep LERROR asserted until the firmware starts a new command.
             FAnswer := $09;
-            FErrorReads := 2;
             FArduinoState := dceErrorHold;
           end
           else begin
@@ -1017,6 +1015,13 @@ begin
     end;
     dceCmdLineDone: begin
       if ((order and $01) = 0) then begin
+        FAnswer := 0;
+        FDataB := 0;
+        FArduinoState := dceIdle;
+      end;
+    end;
+    dceErrorHold: begin
+      if (order = 0) then begin
         FAnswer := 0;
         FDataB := 0;
         FArduinoState := dceIdle;
@@ -1124,14 +1129,7 @@ begin
           end;
         end;
         dceErrorHold: begin
-          if ((Result and $10) <> 0) then begin
-            Dec(FErrorReads);
-            if (FErrorReads <= 0) then begin
-              FAnswer := 0;
-              FDataB := 0;
-              FArduinoState := dceIdle;
-            end;
-          end;
+          // LERROR remains asserted while the firmware retries the read.
         end;
       end;
     end;
