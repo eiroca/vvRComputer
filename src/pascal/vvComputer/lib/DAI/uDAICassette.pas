@@ -578,6 +578,12 @@ end;
 
 procedure TDAICassette.SetMotor(const aRun: boolean);
 begin
+  // Starting playback from a non-zero position (for example after a previous
+  // LOAD stopped the deck at the end of the tape) rewinds to the beginning so
+  // the firmware can find the leader again instead of waiting forever.
+  if aRun and (not FMotorOn) and FLoaded and (FPositionSamples > 0) then begin
+    RewindPlayback;
+  end;
   FMotorOn := aRun;
 end;
 

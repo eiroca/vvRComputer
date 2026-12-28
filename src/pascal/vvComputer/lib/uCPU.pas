@@ -20,9 +20,6 @@ unit uCPU;
 interface
 
 uses
-  {$ifdef USE_LCL}
-  Forms,
-  {$endif}
   AvgLvlTree,
   Classes, SysUtils;
 
@@ -42,9 +39,6 @@ const
   TAB = #9;
 
 const
-  // Keep the GUI responsive while the emulated CPU runs on the main thread:
-  // pump events at most every few milliseconds and at short instruction batches.
-  CPU_MESSAGE_PUMP_MS = 5;
   CPU_RUN_BATCH = 512;
 
 const
@@ -273,6 +267,8 @@ type
 
   BreakPointHook = function(): boolean of object;
   CodeHookCall = function(var opcode: iSize8): boolean of object;
+  { Called at the end of each instruction batch. Return False to stop Run/RunDebug. }
+  YieldCall = function(): boolean of object;
 
   { TBreakPoint }
 
@@ -304,6 +300,7 @@ type
     FHasCodeHooks: boolean;
     FOnIRQ: IRQCall;
     FOnCycle: CycleCall;
+    FOnYield: YieldCall;
     FCycleInterval: int64;
     FNextCycleCall: int64;
   protected
@@ -342,7 +339,6 @@ type
     function HandleCodeHook(const addr: AddrType; var opcode: iSize8): boolean; inline;
     function HasCodeHooks: boolean; inline;
     function HasCodeHookAt(const addr: AddrType): boolean; inline;
-    procedure PumpMessages(const stepCount: integer; var nextPump: QWord); inline;
     procedure CheckCycleCallback(); inline;
   protected // Abstract
     procedure UpdateCPUInfo; virtual; abstract;
@@ -355,6 +351,7 @@ type
   public // events
     property OnHalt: HaltCall read FHaltEvent write FHaltEvent;
     property OnIRQ: IRQCall read FOnIRQ write FOnIRQ;
+    property OnYield: YieldCall read FOnYield write FOnYield;
   public // properties
     property State: ECPUState read FState write FState;
     property IRQAllowed: boolean read FIRQAllowed write FIRQAllowed;
@@ -368,8 +365,8 @@ type
     procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall);
     procedure Reset(); virtual;
     procedure SoftReset(); virtual;
-    function Run(var addr: AddrType; steps: integer = -1): integer; virtual;
-    function RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil): integer; virtual;
+    function Run(var addr: AddrType; steps: integer = -1; maxCycles: int64 = -1): integer; virtual;
+    function RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil; maxCycles: int64 = -1): integer; virtual;
     function Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer;
   public // Debug /Hooks
     procedure ClearBreakPoints();
@@ -701,16 +698,6 @@ begin
   end;
 end;
 
-procedure TCPU.PumpMessages(const stepCount: integer; var nextPump: QWord); inline;
-begin
-  {$ifdef USE_LCL}
-  if (GetTickCount64 >= nextPump) then begin
-    Application.ProcessMessages;
-    nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
-  end;
-  {$endif}
-end;
-
 procedure TCPU.SetCycleCallback(const aInterval: int64; const aCall: CycleCall);
 begin
   FOnCycle := aCall;
@@ -918,22 +905,31 @@ begin
   end;
 end;
 
-function TCPU.Run(var addr: AddrType; steps: integer = -1): integer;
+function TCPU.Run(var addr: AddrType; steps: integer = -1; maxCycles: int64 = -1): integer;
 var
-  {$ifdef USE_LCL}
-  nextPump: QWord;
-  {$endif}
   batch, remaining: integer;
   running: boolean;
 begin
-  state := active;
+  if state <> wait then begin
+    state := active;
+  end;
   Result := 0;
   PC := addr;
-  {$ifdef USE_LCL}
-  nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
-  {$endif}
+  if maxCycles >= 0 then begin
+    Inc(maxCycles, FCycles);
+  end;
   running := True;
-  while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
+  while running and (state <> stop) and ((steps < 0) or (Result < steps)) and ((maxCycles < 0) or (FCycles < maxCycles)) do begin
+    if state = wait then begin
+      if FActiveIRQs.status <> 0 then begin
+        if CheckIRQs() then begin
+          DoFirstIRQ();
+        end;
+      end;
+      if state = wait then begin
+        break;
+      end;
+    end;
     batch := CPU_RUN_BATCH;
     if steps > 0 then begin
       remaining := steps - Result;
@@ -961,34 +957,51 @@ begin
         end;
       end;
       CheckCycleCallback();
+      if (maxCycles >= 0) and (FCycles >= maxCycles) then begin
+        break;
+      end;
       Dec(batch);
-    until (state = stop) or (batch = 0);
-    {$ifdef USE_LCL}
-    PumpMessages(Result, nextPump);
-    {$endif}
+    until (state <> active) or (batch = 0);
+    if state = wait then begin
+      break;
+    end;
+    if running and (state = active) and Assigned(FOnYield) then begin
+      if not FOnYield() then begin
+        running := False;
+      end;
+    end;
   end;
   addr := PC;
 end;
 
-function TCPU.RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil): integer;
+function TCPU.RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil; maxCycles: int64 = -1): integer;
 var
-  {$ifdef USE_LCL}
-  nextPump: QWord;
-  {$endif}
   stepOpcode: POpcode;
   stepInst: RInstuction;
   stepTraceOn: boolean;
   batch, remaining: integer;
   running: boolean;
 begin
-  state := active;
+  if state <> wait then begin
+    state := active;
+  end;
   Result := 0;
   PC := addr;
-  {$ifdef USE_LCL}
-  nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
-  {$endif}
+  if maxCycles >= 0 then begin
+    Inc(maxCycles, FCycles);
+  end;
   running := True;
-  while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
+  while running and (state <> stop) and ((steps < 0) or (Result < steps)) and ((maxCycles < 0) or (FCycles < maxCycles)) do begin
+    if state = wait then begin
+      if FActiveIRQs.Status <> 0 then begin
+        if CheckIRQs() then begin
+          DoFirstIRQ();
+        end;
+      end;
+      if state = wait then begin
+        break;
+      end;
+    end;
     batch := CPU_RUN_BATCH;
     if steps > 0 then begin
       remaining := steps - Result;
@@ -1037,11 +1050,19 @@ begin
         end;
       end;
       CheckCycleCallback();
+      if (maxCycles >= 0) and (FCycles >= maxCycles) then begin
+        break;
+      end;
       Dec(batch);
-    until (state = stop) or (batch = 0);
-    {$ifdef USE_LCL}
-    PumpMessages(Result, nextPump);
-    {$endif}
+    until (state <> active) or (batch = 0);
+    if state = wait then begin
+      break;
+    end;
+    if running and (state = active) and Assigned(FOnYield) then begin
+      if not FOnYield() then begin
+        running := False;
+      end;
+    end;
   end;
   addr := PC;
 end;

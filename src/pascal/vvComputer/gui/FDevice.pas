@@ -48,6 +48,7 @@ type
     cbTrace: TCheckBox;
     dgDevices: TDrawGrid;
     tmrDeviceInfo: TTimer;
+    tmrCpuSlice: TTimer;
     iProgName: TFileNameEdit;
     iAdrEnd: TMaskEdit;
     iAdrStart: TMaskEdit;
@@ -112,6 +113,7 @@ type
     procedure cbThrottleChange(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure tmrDeviceInfoTimer(Sender: TObject);
+    procedure tmrCpuSliceTimer(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure pcComputerEnter(Sender: TObject);
@@ -139,6 +141,14 @@ type
     FInfoLastFrames: int64;
     FInfoCpuMHz: double;
     FInfoVideoFPS: double;
+    FExecAddr: iSize16;
+    FExecLabel: string;
+    FExecStartTime: TDateTime;
+    FExecStartCycles: int64;
+    FExecStartOpers: int64;
+    FExecStepsRemaining: int64;
+    FExecSliceDeadline: QWord;
+    FExecSliceExpired: boolean;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -164,7 +174,7 @@ type
     function GetCurrentCycles: int64;
     procedure UpdateTapeInfo;
     procedure CPUOnCycle(const aCycles: int64);
-    procedure UpdateThrottle(const aCycles: int64);
+    function CheckCpuYield: boolean;
     function IsTapeFastActive: boolean;
     procedure CPUOnIRQ(const aIrq: integer);
     procedure DAIInterruptChange();
@@ -172,6 +182,8 @@ type
     function DoLoadProgram(const aFileName: string; out aPath: string): integer;
     procedure ExecuteProgram(const aPath: string);
     procedure ExecuteAt(const aAddr: iSize16; const aLabel: string);
+    procedure RunCpuSlice;
+    procedure FinishExecution;
     function LoadProgramFile(const aFileName: string; out aPath: string): integer;
     function ResolveAutoStartPath(const aConfig: TComputerConfig): string;
     procedure DumpMem(addr: word; size: word);
@@ -197,6 +209,9 @@ uses
 
 const
   MemoryUsageName: array [EMemoryUsage] of string = ('Code', 'Data', 'reference', 'reference');
+  CPU_SLICE_TIME_MS = 5;
+  CPU_THROTTLE_BURST_MS = 50;
+  CPU_UNTHROTTLED_SLICE_CYCLES = 1000000;
 
 procedure LogOpen(const aMsg: string);
 begin
@@ -219,6 +234,9 @@ var
 
 begin
   LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
+  tmrCpuSlice.Enabled := False;
+  FProgramRunning := False;
+  FExecSliceExpired := False;
   DAIIO := nil;
   FInfoLastTick := 0;
   FInfoLastCycles := 0;
@@ -385,6 +403,7 @@ begin
     tlkCPM := nil;
   end;
   CPU.AddBreakPoint($0000, @breakpoint);
+  CPU.SetYieldCallback(@CheckCpuYield);
   LogOpen('InitEmulator CPU created');
   if (DAIIO <> nil) then begin
     DAIIO.OnInterruptChange := @DAIInterruptChange;
@@ -575,6 +594,11 @@ end;
 procedure TfmDevice.ShutdownEmulator;
 begin
   LogOpen('ShutdownEmulator begin');
+  if (tmrCpuSlice <> nil) then begin
+    tmrCpuSlice.Enabled := False;
+  end;
+  FProgramRunning := False;
+  FExecSliceExpired := False;
   FlushSerialOutput;
   if (DAIIO <> nil) then begin
     DAIIO.OnSerialOutput := nil;
@@ -583,6 +607,7 @@ begin
   end;
   DAIIO := nil;
   if (CPU <> nil) then begin
+    CPU.SetYieldCallback(nil);
     CPU.SetCycleCallback(0, nil);
     CPU.SetIRQCallback(nil);
   end;
@@ -624,6 +649,14 @@ begin
   FInfoLastFrames := 0;
   FInfoCpuMHz := 0;
   FInfoVideoFPS := 0;
+  FExecAddr := 0;
+  FExecLabel := '';
+  FExecStartCycles := 0;
+  FExecStartOpers := 0;
+  FExecStepsRemaining := -1;
+  FExecSliceDeadline := 0;
+  FExecSliceExpired := False;
+  tmrCpuSlice.Enabled := False;
   tmrDeviceInfo.Enabled := True;
   pcComputer.ActivePage := TabSheetDisplay;
   KeyPreview := True;
@@ -662,43 +695,17 @@ begin
   Result := FTapeFastEnabled and FProgramRunning and (DAIIO <> nil) and (DAIIO.Cassette <> nil) and DAIIO.Cassette.Loaded and DAIIO.Cassette.MotorOn;
 end;
 
-procedure TfmDevice.UpdateThrottle(const aCycles: int64);
-var
-  targetMs, elapsedMs: int64;
-  waitMs: cardinal;
+function TfmDevice.CheckCpuYield: boolean;
 begin
-  if not (FThrottleActive and FThrottleEnabled) then begin
-    Exit;
-  end;
-  if IsTapeFastActive then begin
-    // Fast cassette mode: let the CPU run as fast as the host allows. The
-    // throttle baseline is reset when leaving fast mode so 2 MHz resumes
-    // without trying to catch up on the cycles executed during the boost.
-    if not FFastTapeActive then begin
-      FFastTapeActive := True;
-      FThrottleStartTick := GetTickCount64;
-      FThrottleStartCycle := aCycles;
+  Result := True;
+  if FProgramRunning then begin
+    if (GetTickCount64 >= FExecSliceDeadline) then begin
+      FExecSliceExpired := True;
+      Result := False;
     end;
-    Exit;
-  end;
-  if FFastTapeActive then begin
-    FFastTapeActive := False;
-    FThrottleStartTick := GetTickCount64;
-    FThrottleStartCycle := aCycles;
-    Exit;
-  end;
-  if (aCycles <= FThrottleStartCycle) then begin
-    Exit;
-  end;
-  // Speed is expressed in MHz: 1000 cycles per millisecond per MHz.
-  targetMs := (aCycles - FThrottleStartCycle) div Round(FThrottleSpeedMHz * 1000);
-  elapsedMs := int64(GetTickCount64 - FThrottleStartTick);
-  if (targetMs > elapsedMs + 1) then begin
-    waitMs := cardinal(targetMs - elapsedMs - 1);
-    if (waitMs > 2) then begin
-      waitMs := 2;
-    end;
-    Sleep(waitMs);
+  end
+  else begin
+    Result := False;
   end;
 end;
 
@@ -713,7 +720,6 @@ begin
   if (SPU is TDAISoundUnit) then begin
     TDAISoundUnit(SPU).AdvanceCycles(aCycles);
   end;
-  UpdateThrottle(aCycles);
 end;
 
 procedure TfmDevice.SyncDAIIRQ;
@@ -871,6 +877,7 @@ end;
 procedure TfmDevice.btTapeLoadClick(Sender: TObject);
 var
   path: string;
+  wasMotorOn: boolean;
 begin
   if (DAIIO = nil) or (DAIIO.Cassette = nil) then begin
     mTools.Lines.Add('Cassette device unavailable');
@@ -881,7 +888,13 @@ begin
     mTools.Lines.Add('No tape file selected');
     Exit;
   end;
+  wasMotorOn := DAIIO.Cassette.MotorOn;
   if (DAIIO.Cassette.LoadFile(path)) then begin
+    if wasMotorOn then begin
+      // The firmware may already be waiting for the tape with the motor on:
+      // keep the deck running so the new tape is picked up immediately.
+      DAIIO.Cassette.SetMotor(True);
+    end;
     mTools.Lines.Add(Format('Cassette loaded %s (%s, %.2f s)', [ExtractFileName(path), DAIIO.Cassette.Kind, DAIIO.Cassette.DurationSeconds]));
     LogInfo('Cassette loaded: ' + path);
   end
@@ -969,39 +982,163 @@ end;
 
 procedure TfmDevice.ExecuteAt(const aAddr: iSize16; const aLabel: string);
 var
-  addr: iSize16;
-  tStart, tEnd: TDateTime;
-  elapsed: double;
   trace: boolean;
-  ope, cyc: int64;
-  mhz, mip: double;
 begin
-  addr := aAddr;
-  tStart := Now;
+  if (CPU = nil) then begin
+    Exit;
+  end;
+  if FProgramRunning then begin
+    FinishExecution;
+  end;
+  FExecAddr := aAddr;
+  FExecLabel := aLabel;
+  FExecStartTime := Now;
+  FExecStartCycles := CPU.Cycles;
+  FExecStartOpers := CPU.Opers;
+  FExecStepsRemaining := getVal(iSteps.Text);
+  if FExecStepsRemaining < 0 then begin
+    FExecStepsRemaining := -1;
+  end;
   trace := cbTrace.Checked;
   CPU.Trace(trace);
-  ope := CPU.Opers;
-  cyc := CPU.Cycles;
+  CPU.CPUState := ECPUState.active;
   FThrottleStartTick := GetTickCount64;
   FThrottleStartCycle := CPU.Cycles;
-  FThrottleActive := FThrottleEnabled and (DAIIO <> nil) and (CPU <> nil);
+  FThrottleActive := FThrottleEnabled and (DAIIO <> nil);
   FFastTapeActive := False;
   if (MMU is TDAIMMU) and (CPU is T80xxProcessorUnit) then begin
     T80xxProcessorUnit(CPU).cpu.rSP := DAI_STACK_TOP;
   end;
+  FExecSliceExpired := False;
   FProgramRunning := True;
-  try
-    CPU.RunCPU(addr, getVal(iSteps.Text));
-  finally
-    FProgramRunning := False;
-    FThrottleActive := False;
-    FlushSerialOutput;
+  tmrCpuSlice.Enabled := True;
+  RunCpuSlice;
+end;
+
+procedure TfmDevice.RunCpuSlice;
+var
+  nowTick: QWord;
+  sliceCycles, sliceStartCycles, deficit, allowed, maxThrottleSlice, elapsedMs: int64;
+  sliceSteps, stepsDone: integer;
+  fastTape, throttled: boolean;
+begin
+  if (not FProgramRunning) or (CPU = nil) then begin
+    if (tmrCpuSlice <> nil) then begin
+      tmrCpuSlice.Enabled := False;
+    end;
+    Exit;
   end;
+  if CPU.CPUState = ECPUState.stop then begin
+    FinishExecution;
+    Exit;
+  end;
+  if FExecStepsRemaining = 0 then begin
+    FinishExecution;
+    Exit;
+  end;
+  nowTick := GetTickCount64;
+  fastTape := IsTapeFastActive;
+  if fastTape then begin
+    if not FFastTapeActive then begin
+      FFastTapeActive := True;
+      FThrottleStartTick := nowTick;
+      FThrottleStartCycle := CPU.Cycles;
+    end;
+  end
+  else if FFastTapeActive then begin
+    FFastTapeActive := False;
+    FThrottleStartTick := nowTick;
+    FThrottleStartCycle := CPU.Cycles;
+  end;
+  throttled := FThrottleActive and FThrottleEnabled and (not fastTape);
+  if throttled then begin
+    elapsedMs := int64(nowTick - FThrottleStartTick);
+    allowed := Round(elapsedMs * FThrottleSpeedMHz * 1000.0);
+    deficit := allowed - (CPU.Cycles - FThrottleStartCycle);
+    if deficit <= 0 then begin
+      Exit;
+    end;
+    maxThrottleSlice := Round(CPU_THROTTLE_BURST_MS * FThrottleSpeedMHz * 1000.0);
+    if maxThrottleSlice < 1 then begin
+      maxThrottleSlice := 1;
+    end;
+    if deficit > maxThrottleSlice * 4 then begin
+      FThrottleStartTick := nowTick;
+      FThrottleStartCycle := CPU.Cycles;
+      sliceCycles := maxThrottleSlice;
+    end
+    else if deficit > maxThrottleSlice then begin
+      sliceCycles := maxThrottleSlice;
+    end
+    else begin
+      sliceCycles := deficit;
+    end;
+  end
+  else begin
+    sliceCycles := CPU_UNTHROTTLED_SLICE_CYCLES;
+  end;
+  if FExecStepsRemaining < 0 then begin
+    sliceSteps := -1;
+  end
+  else if FExecStepsRemaining > MaxInt then begin
+    sliceSteps := MaxInt;
+  end
+  else begin
+    sliceSteps := integer(FExecStepsRemaining);
+  end;
+  sliceStartCycles := CPU.Cycles;
+  FExecSliceExpired := False;
+  FExecSliceDeadline := GetTickCount64 + CPU_SLICE_TIME_MS;
+  stepsDone := CPU.RunCPU(FExecAddr, sliceSteps, sliceCycles);
+  if FExecStepsRemaining >= 0 then begin
+    Dec(FExecStepsRemaining, stepsDone);
+  end;
+  if CPU.CPUState = ECPUState.stop then begin
+    FinishExecution;
+    Exit;
+  end;
+  if CPU.CPUState = ECPUState.wait then begin
+    Exit;
+  end;
+  if FExecStepsRemaining = 0 then begin
+    FinishExecution;
+    Exit;
+  end;
+  if FExecSliceExpired then begin
+    Exit;
+  end;
+  if (sliceCycles >= 0) and ((CPU.Cycles - sliceStartCycles) >= sliceCycles) then begin
+    Exit;
+  end;
+  FinishExecution;
+end;
+
+procedure TfmDevice.tmrCpuSliceTimer(Sender: TObject);
+begin
+  RunCpuSlice;
+end;
+
+procedure TfmDevice.FinishExecution;
+var
+  tEnd: TDateTime;
+  elapsed, mhz, mip: double;
+  ope, cyc: int64;
+begin
+  if not FProgramRunning then begin
+    Exit;
+  end;
+  if (tmrCpuSlice <> nil) then begin
+    tmrCpuSlice.Enabled := False;
+  end;
+  FProgramRunning := False;
+  FThrottleActive := False;
+  FFastTapeActive := False;
+  FlushSerialOutput;
   tEnd := Now;
-  elapsed := MilliSecondsBetween(tEnd, tStart) / 1000;
-  if (elapsed > 0) then begin
-    ope := CPU.Opers - ope;
-    cyc := CPU.Cycles - cyc;
+  elapsed := MilliSecondsBetween(tEnd, FExecStartTime) / 1000;
+  if (elapsed > 0) and (CPU <> nil) then begin
+    ope := CPU.Opers - FExecStartOpers;
+    cyc := CPU.Cycles - FExecStartCycles;
     mhz := (cyc / elapsed) / 1000000;
     mip := (ope / elapsed) / 1000000;
   end
@@ -1009,7 +1146,7 @@ begin
     mhz := 0;
     mip := 0;
   end;
-  mTools.Lines.Add(Format(ExtractFileName(aLabel) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
+  mTools.Lines.Add(Format(ExtractFileName(FExecLabel) + ' executed in %.3fs %.3fMhz %.3fMIPS', [elapsed, mhz, mip]));
   UpdateCPU_GUI();
 end;
 
@@ -1017,6 +1154,9 @@ procedure TfmDevice.StopProgram;
 begin
   if (CPU <> nil) then begin
     CPU.CPUState := ECPUState.stop;
+  end;
+  if FProgramRunning then begin
+    FinishExecution;
   end;
 end;
 
@@ -1161,8 +1301,13 @@ end;
 
 procedure TfmDevice.btCPU_HaltClick(Sender: TObject);
 begin
-  CPU.CPUState := ECPUState.stop;
-  UpdateCPU_GUI();
+  if FProgramRunning then begin
+    StopProgram;
+  end
+  else begin
+    CPU.CPUState := ECPUState.stop;
+    UpdateCPU_GUI();
+  end;
 end;
 
 procedure TfmDevice.btCPU_ResumeClick(Sender: TObject);

@@ -32,6 +32,7 @@ The GUI writes `vvComputer.log` in the current directory, while `cpmemu` writes 
 - `FindEmulatorIni` checks exe dir, then cwd/config, then exe dir/config. Launching the GUI with cwd `src/pascal/vvComputer` therefore uses the bundled config even if an older copy exists beside the binary. Relative ROM entries resolve against the config root dir, machine config dir, exe dir, then cwd.
 - `ROMDir` is scanned non-recursively for `bank_????.bin`; bank is inferred from the `XXXX` hex in the filename, and `LoadBanks` loads 4 KB per bank. Missing ROMs/ROM dir only log `ROMs MISSING!` (no crash); no ROM data is checked in.
 - GUI Run accepts `.PRG` (embedded load address) or `.COM` (loaded at `$0100`). `TScreenTerminal.Create` writes `crt.out` in cwd; the GUI writes rotating `vvComputer.log` in cwd. `cpmemu` always creates/truncates `execution.log` in cwd (empty unless `-v`/`-vv`, trace lines in `TEventLog` format) and rotates it at 50 MB. Root `execution.log` is tracked in git, so avoid committing trace noise.
+- DAI BASIC commands (e.g. `LOAD`, `TAP`, `RUN`) are always in uppercase.
 - `fonts/` holds fonts required by some video drivers; install/consult `fonts/README.md` for licenses.
 - `src/assembler/808x/*.8080.asm` are RetroAssembler sources (not FPC, RetroAssembler not included); `test_FFFF.8080.asm` is the bank `$FFFF` boot loader, `mcpm_FFFF.8080.asm` produces a 4 KB HLT-filled bank.
 

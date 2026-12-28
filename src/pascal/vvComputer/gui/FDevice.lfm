@@ -22,6 +22,13 @@ object fmDevice: TfmDevice
     Left = 16
     Top = 8
   end
+  object tmrCpuSlice: TTimer
+    Enabled = False
+    Interval = 1
+    OnTimer = tmrCpuSliceTimer
+    Left = 64
+    Top = 8
+  end
   object pcComputer: TPageControl
     Left = 0
     Height = 525

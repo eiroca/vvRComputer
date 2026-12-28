@@ -87,6 +87,7 @@ type
     procedure SetFontByte(const aIndex: integer; const aValue: byte);
     function GetFontByte(const aIndex: integer): byte;
     function Decode(const aMemory: pbyte; const aStartAddr: integer = DAI_FRAMEBUFFER_ADDR): boolean;
+    function ScreenHash(const aMemory: pbyte; const aStartAddr: integer = DAI_FRAMEBUFFER_ADDR): DWord;
     function GetPixel(const aX, aY: integer): TDAIPixel; inline;
     property Image: TLazIntfImage read FImage;
     property Width: integer read GetWidth;
@@ -107,6 +108,8 @@ type
     FEmulatedFrames: int64;
     FLastRenderedFrame: int64;
     FLastRenderTick: QWord;
+    FLastRenderedHash: DWord;
+    FLastRenderedHashValid: boolean;
     FCycleLast: int64;
     FCycleInFrame: int64;
     FInVBlank: boolean;
@@ -120,6 +123,7 @@ type
     procedure ScheduleRefresh;
     procedure DoRefreshFrame;
     procedure SyncVBlank(const aActive: boolean);
+    function CurrentScreenHash: DWord;
   protected
     function SignalReset(const p1, p2: SignalValue): SignalValue; override;
   public
@@ -395,6 +399,60 @@ begin
   Result := True;
 end;
 
+function TDAIVideoDecoder.ScreenHash(const aMemory: pbyte; const aStartAddr: integer): DWord;
+var
+  curAddr, curLin: integer;
+  resolution, repLines, lineCols, dataSize, i: integer;
+  b1, b2: byte;
+  isChar, unitColor: boolean;
+begin
+  Result := $811C9DC5;
+  if (aMemory = nil) or (aStartAddr < 1) or (aStartAddr > $FFFF) then begin
+    Result := 0;
+    Exit;
+  end;
+  curAddr := aStartAddr;
+  curLin := 0;
+  while curLin < DAI_FRAME_HEIGTH do begin
+    if curAddr < 1 then begin
+      Result := 0;
+      Exit;
+    end;
+    b1 := aMemory[curAddr];
+    Dec(curAddr);
+    b2 := aMemory[curAddr];
+    Dec(curAddr);
+    Result := (Result xor b1) * 16777619;
+    Result := (Result xor b2) * 16777619;
+    resolution := (b1 shr 4) and 3;
+    isChar := (((b1 shr 6) and 3) and 1) <> 0;
+    repLines := b1 and $0F;
+    unitColor := (b2 and $40) = 0;
+    lineCols := DAI_RES_COLS[resolution];
+    if unitColor then begin
+      dataSize := 2;
+    end
+    else begin
+      dataSize := lineCols * 2;
+    end;
+    if curAddr < (dataSize - 1) then begin
+      Result := 0;
+      Exit;
+    end;
+    for i := 0 to dataSize - 1 do begin
+      Result := (Result xor aMemory[curAddr]) * 16777619;
+      Dec(curAddr);
+    end;
+    if (resolution < 2) and (isChar or unitColor) then begin
+      if curAddr < 2 then begin
+        Result := 0;
+        Exit;
+      end;
+      Dec(curAddr, 2);
+    end;
+    Inc(curLin, repLines + 1);
+  end;
+end;
 
 { TDAIVideoUnit }
 
@@ -432,6 +490,8 @@ begin
   FEmulatedFrames := 0;
   FLastRenderedFrame := -1;
   FLastRenderTick := 0;
+  FLastRenderedHash := 0;
+  FLastRenderedHashValid := False;
   FCycleLast := -1;
   FCycleInFrame := 0;
   FInVBlank := False;
@@ -678,10 +738,28 @@ begin
   end;
 end;
 
+function TDAIVideoUnit.CurrentScreenHash: DWord;
+begin
+  Result := 0;
+  if (FDecodeLock = nil) or (FDecoder = nil) then begin
+    Exit;
+  end;
+  FDecodeLock.LockList;
+  try
+    if (FMMU <> nil) then begin
+      Result := FDecoder.ScreenHash(FMMU.RAM);
+    end;
+  finally
+    FDecodeLock.UnlockList;
+  end;
+end;
+
 procedure TDAIVideoUnit.DoTask;
 var
   nowTick: QWord;
   frames: int64;
+  hash: DWord;
+  haveHash: boolean;
 begin
   if (not FEnabled) then begin
     Sleep(FUpdateInterval);
@@ -697,13 +775,25 @@ begin
     Exit;
   end;
   nowTick := GetTickCount64;
+  haveHash := False;
   if (FLastRenderTick <> 0) and ((nowTick - FLastRenderTick) < QWord(FUpdateInterval)) and
     ((frames - FLastRenderedFrame) > 1) then begin
-    // During fast-mode bursts many frames can pass between updates; drop the
-    // intermediate ones and keep the display capped at the configured rate.
-    Sleep(1);
-    Exit;
+    // During fast-mode bursts many frames can pass between updates; drop only
+    // intermediate frames that have the same screen contents, so visible
+    // changes (for example the tape name while loading) are still shown.
+    hash := CurrentScreenHash;
+    haveHash := True;
+    if FLastRenderedHashValid and (hash = FLastRenderedHash) then begin
+      FLastRenderedFrame := frames;
+      Sleep(1);
+      Exit;
+    end;
   end;
+  if not haveHash then begin
+    hash := CurrentScreenHash;
+  end;
+  FLastRenderedHash := hash;
+  FLastRenderedHashValid := True;
   FLastRenderedFrame := frames;
   FLastRenderTick := nowTick;
   RenderFrame;
@@ -724,6 +814,8 @@ begin
   FEmulatedFrames := 0;
   FLastRenderedFrame := -1;
   FLastRenderTick := 0;
+  FLastRenderedHash := 0;
+  FLastRenderedHashValid := False;
   if FInVBlank then begin
     FInVBlank := False;
     SyncVBlank(False);

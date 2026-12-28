@@ -37,6 +37,8 @@ type
   published
     procedure TestRunUntilStop;
     procedure TestRunStepLimit;
+    procedure TestRunCycleLimit;
+    procedure TestRunYieldCallback;
     procedure TestDisassemble;
     procedure TestCreateTrace;
     procedure TestWaitStateAndIRQStatus;
@@ -70,6 +72,13 @@ type
     function Hit(var opcode: iSize8): boolean;
   end;
 
+  TTestYieldHook = class
+  public
+    Calls: integer;
+    StopAfter: integer;
+    function Yield: boolean;
+  end;
+
 function TTestBreakPointHook.Hit(): boolean;
 begin
   Inc(Hits);
@@ -81,6 +90,12 @@ begin
   Inc(Hits);
   opcode := NewOpcode;
   Result := Continue;
+end;
+
+function TTestYieldHook.Yield: boolean;
+begin
+  Inc(Calls);
+  Result := Calls < StopAfter;
 end;
 
 procedure TTestCPU.SetUp;
@@ -138,6 +153,50 @@ begin
   AssertEquals('step limit', 2, steps);
   AssertEquals('step limit PC', $0202, addr);
   AssertEquals('step limit active', Ord(ECPUState.active), Ord(fCPU.State));
+end;
+
+procedure TTestCPU.TestRunYieldCallback;
+var
+  addr: iSize16;
+  steps, i: integer;
+  hook: TTestYieldHook;
+  data: array of byte;
+begin
+  SetLength(data, 1024);
+  for i := 0 to High(data) do begin
+    data[i] := $EA; // NOP
+  end;
+  fMem.LoadBytes($0200, data);
+  hook := TTestYieldHook.Create;
+  try
+    hook.Calls := 0;
+    hook.StopAfter := 1;
+    fCPU.OnYield := @hook.Yield;
+    addr := $0200;
+    steps := fCPU.Run(addr, -1);
+    AssertEquals('yield callback calls', 1, hook.Calls);
+    AssertEquals('yield callback steps', 512, steps);
+    AssertEquals('yield callback PC', $0400, addr);
+  finally
+    fCPU.OnYield := nil;
+    hook.Free;
+  end;
+end;
+
+procedure TTestCPU.TestRunCycleLimit;
+var
+  addr: iSize16;
+  steps: integer;
+  startCycles: int64;
+begin
+  fMem.LoadBytes($0200, [$EA, $EA, $EA, $EA, $EA, $EA, $EA, $EA]);
+  addr := $0200;
+  startCycles := fCPU.Cycles;
+  steps := fCPU.Run(addr, -1, 5);
+  AssertEquals('cycle limit steps', 3, steps);
+  AssertEquals('cycle limit cycles', startCycles + 6, fCPU.Cycles);
+  AssertEquals('cycle limit PC', $0203, addr);
+  AssertEquals('cycle limit active', Ord(ECPUState.active), Ord(fCPU.State));
 end;
 
 procedure TTestCPU.TestDisassemble;

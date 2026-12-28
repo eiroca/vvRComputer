@@ -12,14 +12,26 @@
 * If not, see <http://www.gnu.org/licenses/>.
 *
 *)
-  state := active;
+  if state <> wait then begin
+    state := active;
+  end;
   Result := 0;
   PC := addr;
-  {$ifdef USE_LCL}
-  nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
-  {$endif}
+  if maxCycles >= 0 then begin
+    Inc(maxCycles, FCycles);
+  end;
   running := True;
-  while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
+  while running and (state <> stop) and ((steps < 0) or (Result < steps)) and ((maxCycles < 0) or (FCycles < maxCycles)) do begin
+    if state = wait then begin
+      if FActiveIRQs.Status <> 0 then begin
+        if CheckIRQs() then begin
+          DoFirstIRQ();
+        end;
+      end;
+      if state = wait then begin
+        break;
+      end;
+    end;
     batch := CPU_RUN_BATCH;
     if steps > 0 then begin
       remaining := steps - Result;

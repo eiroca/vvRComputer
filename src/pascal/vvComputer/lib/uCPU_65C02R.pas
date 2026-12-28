@@ -71,7 +71,7 @@ type
   public
     constructor Create;
     function ExecuteOpcode: POpcode; override;
-    function Run(var addr: iSize16; steps: integer = -1): integer; override;
+    function Run(var addr: iSize16; steps: integer = -1; maxCycles: int64 = -1): integer; override;
   end;
 
 implementation
@@ -346,11 +346,8 @@ begin
   {$include CPUClassExecuteOpcode_Footer.inc}
 end;
 
-function TCPU_65C02R.Run(var addr: iSize16; steps: integer = -1): integer;
+function TCPU_65C02R.Run(var addr: iSize16; steps: integer = -1; maxCycles: int64 = -1): integer;
 var
-  {$ifdef USE_LCL}
-  nextPump: QWord;
-  {$endif}
   opcode: iSize8;
   batch, remaining: integer;
   running: boolean;

@@ -67,10 +67,11 @@ type
   public
     function ReadMemoryCall(const address: iSize16): iSize8; virtual; abstract;
     function ReadMemoryByte(const address: iSize16): iSize8; virtual; abstract;
-    function RunCPU(var addr: iSize16; steps: integer = -1): integer; virtual; abstract;
+    function RunCPU(var addr: iSize16; steps: integer = -1; maxCycles: int64 = -1): integer; virtual; abstract;
     procedure SetIRQ(const aIndex: integer; const aActive: boolean); virtual; abstract;
     procedure SetIRQCallback(const aCall: IRQCall); virtual; abstract;
     procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall); virtual; abstract;
+    procedure SetYieldCallback(const aCall: YieldCall); virtual; abstract;
     procedure SoftResetCPU; virtual; abstract;
     procedure ResetCPU; virtual; abstract;
     function GetResetAddress: iSize16; virtual; abstract;
@@ -143,10 +144,11 @@ type
     function GetCPUCycles: int64; override;
     function ReadMemoryCall(const address: iSize16): iSize8; override;
     function ReadMemoryByte(const address: iSize16): iSize8; override;
-    function RunCPU(var addr: iSize16; steps: integer = -1): integer; override;
+    function RunCPU(var addr: iSize16; steps: integer = -1; maxCycles: int64 = -1): integer; override;
     procedure SetIRQ(const aIndex: integer; const aActive: boolean); override;
     procedure SetIRQCallback(const aCall: IRQCall); override;
     procedure SetCycleCallback(const aInterval: int64; const aCall: CycleCall); override;
+    procedure SetYieldCallback(const aCall: YieldCall); override;
     procedure SoftResetCPU; override;
     procedure ResetCPU; override;
     function GetResetAddress: iSize16; override;
@@ -459,13 +461,13 @@ begin
   Result := ReadMemoryCall(address);
 end;
 
-function TProcessorUnit.RunCPU(var addr: iSize16; steps: integer): integer;
+function TProcessorUnit.RunCPU(var addr: iSize16; steps: integer; maxCycles: int64): integer;
 begin
   if FTraceOn then begin
-    Result := cpu.RunDebug(addr, steps, @TraceCPU);
+    Result := cpu.RunDebug(addr, steps, @TraceCPU, maxCycles);
   end
   else begin
-    Result := cpu.Run(addr, steps);
+    Result := cpu.Run(addr, steps, maxCycles);
   end;
 end;
 
@@ -482,6 +484,11 @@ end;
 procedure TProcessorUnit.SetCycleCallback(const aInterval: int64; const aCall: CycleCall);
 begin
   cpu.SetCycleCallback(aInterval, aCall);
+end;
+
+procedure TProcessorUnit.SetYieldCallback(const aCall: YieldCall);
+begin
+  cpu.OnYield := aCall;
 end;
 
 procedure TProcessorUnit.SoftResetCPU;

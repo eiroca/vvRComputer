@@ -88,7 +88,7 @@ Speed = 2
 VDU = DAI
 SDU = DAI
 CPM_emulation = 0
-DCE = 1
+DCE = 0
 AutoStart = autostart.prg
 ROMDir = ROMS
 SDDir = Disk
@@ -102,7 +102,9 @@ DAI-specific notes:
 - With `Console Mode = 1` the reset is skipped at startup and the `AutoStart`
   program is loaded and executed directly (the screenshot shows
   `config/DAI/autostart.prg`).
-- `DCE = 1` enables the DCE bus/8255 PIO and maps `SDDir` as the SD-card root.
+- `DCE = 0` in the bundled configuration uses the plain DAI firmware; with
+  `DCE = 1` the DCE bus/8255 PIO is enabled and maps `SDDir` as the SD-card
+  root (SD-DOS).
 - The DAI I/O map includes the AM9511 FPU (`TDAIFPU`), exposed as an `AM9511`
   device in the Device tab and reset through the device hub.
 - `Speed = 2` sets the emulated CPU speed for the global throttle (which can be
@@ -131,22 +133,23 @@ To load `helloworld.dai`:
 3. Open the **Commands** tab, choose `../../../examples/DAI/helloworld.dai`
    (or use the file picker) and click **Load**. The status line shows the
    loaded file and its duration.
-4. With the default configuration (`DCE = 1` and `daiio.bin` present), the DAI
-   starts with SD-DOS active and uses the SD-card routines for `LOAD`. At the
-   BASIC prompt type `TAP` and press **Return** to select the cassette routines
-   (`SDC` switches back to the SD card). If `DCE = 0` is set in
-   `config/DAI/config.ini`, skip this step and use the plain firmware.
-5. Type `LOAD` and press **Return**. The firmware starts the cassette motor,
-   searches for the leader and reads the file. With the default **Fast load**
-   option in the **Settings** tab, the CPU throttle is bypassed while the tape
-   motor is running: tape timing stays locked to the emulated CPU cycles, so
-   the file loads much faster and playback returns to 2 MHz as soon as the
-   motor stops. Uncheck **Fast load** to load at real-time DAI speed.
+4. With the default configuration (`DCE = 0`) the plain DAI firmware uses the
+   cassette routines directly at the BASIC prompt; type `LOAD` and press
+   **Return**. With `DCE = 1` and `daiio.bin` present, the DAI starts with
+   SD-DOS active: type `TAP` and press **Return** to select the cassette
+   routines (`SDC` switches back to the SD card) before `LOAD`.
+5. The firmware starts the cassette motor, searches for the leader and reads
+   the file. With the default **Fast load** option in the **Settings** tab, the
+   CPU throttle is bypassed while the tape motor is running: tape timing stays
+   locked to the emulated CPU cycles, so the file loads much faster and
+   playback returns to 2 MHz as soon as the motor stops. Uncheck **Fast load**
+   to load at real-time DAI speed.
 6. When the load has finished, type `RUN` and press **Return** to execute the
    program.
 
-**Rewind** returns the tape to the beginning, and **Eject** unloads it. The
-same procedure works with `examples/DAI/helloworld.wav`.
+**Rewind** returns the tape to the beginning, and **Eject** unloads it. Starting
+a new `LOAD` also rewinds automatically if the tape is not at the beginning.
+The same procedure works with `examples/DAI/helloworld.wav`.
 
 ## Features
 

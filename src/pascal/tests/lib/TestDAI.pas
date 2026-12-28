@@ -95,6 +95,7 @@ type
     procedure TestDecoderFont;
     procedure TestVideoUnitRender;
     procedure TestCassetteDAI;
+    procedure TestCassetteRewindOnStart;
     procedure TestCassetteWAV;
     procedure TestCassettePorts;
   end;
@@ -1860,6 +1861,28 @@ begin
     AssertFalse('reload stops motor', c.MotorOn);
     AssertFalse('reload resets output', c.OutputLevel);
     AssertEquals('reload rewinds', 0, c.PositionSamples);
+  finally
+    c.Free;
+  end;
+end;
+
+procedure TTestDAI.TestCassetteRewindOnStart;
+const
+  Data: array[0..0] of byte = ($30);
+var
+  c: TDAICassette;
+begin
+  WriteBytes('rewind.dai', Data);
+  c := TDAICassette.Create;
+  try
+    AssertTrue('load DAI for rewind', c.LoadFile(IncludeTrailingPathDelimiter(fDir) + 'rewind.dai'));
+    c.SetMotor(True);
+    c.AdvanceCycles(0);
+    c.AdvanceCycles(4037);
+    AssertEquals('position advanced', 89, c.PositionSamples);
+    c.SetMotor(False);
+    c.SetMotor(True);
+    AssertEquals('motor restart rewinds', 0, c.PositionSamples);
   finally
     c.Free;
   end;

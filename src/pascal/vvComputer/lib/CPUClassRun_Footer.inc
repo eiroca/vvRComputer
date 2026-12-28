@@ -14,10 +14,18 @@
 *)
       end;
       CheckCycleCallback();
+      if (maxCycles >= 0) and (FCycles >= maxCycles) then begin
+        break;
+      end;
       Dec(batch);
-    until (state = stop) or (batch = 0);
-    {$ifdef USE_LCL}
-    PumpMessages(Result, nextPump);
-    {$endif}
+    until (state <> active) or (batch = 0);
+    if state = wait then begin
+      break;
+    end;
+    if running and (state = active) and Assigned(OnYield) then begin
+      if not OnYield() then begin
+        running := False;
+      end;
+    end;
   end;
   addr := PC;
