@@ -16,15 +16,21 @@ object fmDevice: TfmDevice
     Width = 1067
     Panels = <>
   end
+  object tmrDeviceInfo: TTimer
+    Interval = 500
+    OnTimer = tmrDeviceInfoTimer
+    Left = 16
+    Top = 8
+  end
   object pcComputer: TPageControl
     Left = 0
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheet3
+    ActivePage = TabSheetDisplay
     Align = alClient
     AutoSize = True
-    TabIndex = 6
+    TabIndex = 0
     TabOrder = 1
     OnChange = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -33,98 +39,9 @@ object fmDevice: TfmDevice
     object TabSheetVideo: TTabSheet
       Caption = 'Video'
     end
-    object TabSheetSerial: TTabSheet
-      Caption = 'Serial'
-      ClientHeight = 489
-      ClientWidth = 1057
-      object pnSerialTop: TPanel
-        Left = 0
-        Height = 48
-        Top = 0
-        Width = 1057
-        Align = alTop
-        BevelOuter = bvNone
-        ClientHeight = 48
-        ClientWidth = 1057
-        TabOrder = 0
-        object lSerialSend: TLabel
-          Left = 8
-          Height = 19
-          Top = 14
-          Width = 40
-          Caption = 'Send:'
-          ParentColor = False
-        end
-        object iSerialSend: TEdit
-          Left = 56
-          Height = 36
-          Top = 8
-          Width = 600
-          TabOrder = 0
-        end
-        object btSerialSend: TButton
-          Left = 664
-          Height = 35
-          Top = 8
-          Width = 52
-          AutoSize = True
-          Caption = 'Send'
-          TabOrder = 1
-          OnClick = btSerialSendClick
-        end
-        object cbSerialCR: TCheckBox
-          Left = 724
-          Height = 23
-          Top = 14
-          Width = 78
-          Caption = 'Add CR'
-          Checked = True
-          State = cbChecked
-          TabOrder = 2
-        end
-        object cbSerialLF: TCheckBox
-          Left = 802
-          Height = 23
-          Top = 14
-          Width = 75
-          Caption = 'Add LF'
-          Checked = True
-          State = cbChecked
-          TabOrder = 3
-        end
-        object btSerialClear: TButton
-          Left = 884
-          Height = 35
-          Top = 8
-          Width = 54
-          AutoSize = True
-          Caption = 'Clear'
-          TabOrder = 4
-          OnClick = btSerialClearClick
-        end
-      end
-      object mSerial: TMemo
-        Left = 0
-        Height = 444
-        Top = 48
-        Width = 1057
-        Align = alClient
-        Font.CharSet = ANSI_CHARSET
-        Font.Color = clBlack
-        Font.Height = -11
-        Font.Name = 'Courier New'
-        Font.Pitch = fpFixed
-        Font.Quality = fqDraft
-        ParentFont = False
-        ReadOnly = True
-        ScrollBars = ssAutoBoth
-        TabOrder = 1
-        WordWrap = False
-      end
-    end
-    object TabSheetCassette: TTabSheet
-      Caption = 'Cassette'
-      ClientHeight = 489
+    object TabSheetCommands: TTabSheet
+      Caption = 'Commands'
+      ClientHeight = 492
       ClientWidth = 1057
       object pnTapeTop: TPanel
         Left = 0
@@ -140,7 +57,7 @@ object fmDevice: TfmDevice
           Left = 8
           Height = 19
           Top = 14
-          Width = 59
+          Width = 64
           Caption = 'Tape file:'
           ParentColor = False
         end
@@ -163,7 +80,7 @@ object fmDevice: TfmDevice
           Left = 703
           Height = 35
           Top = 9
-          Width = 60
+          Width = 50
           AutoSize = True
           Caption = 'Load'
           TabOrder = 1
@@ -173,7 +90,7 @@ object fmDevice: TfmDevice
           Left = 771
           Height = 35
           Top = 9
-          Width = 80
+          Width = 67
           AutoSize = True
           Caption = 'Rewind'
           TabOrder = 2
@@ -183,7 +100,7 @@ object fmDevice: TfmDevice
           Left = 859
           Height = 35
           Top = 9
-          Width = 70
+          Width = 51
           AutoSize = True
           Caption = 'Eject'
           TabOrder = 3
@@ -193,55 +110,15 @@ object fmDevice: TfmDevice
           Left = 8
           Height = 19
           Top = 56
-          Width = 98
+          Width = 107
           Caption = 'No tape loaded'
           ParentColor = False
         end
       end
-    end
-    object TabSheet1: TTabSheet
-      Caption = 'Logs'
-      ClientHeight = 489
-      ClientWidth = 1057
-      object mOutput: TMemo
-        Left = 0
-        Height = 492
-        Top = 0
-        Width = 1057
-        Align = alClient
-        Lines.Strings = (
-          'mOutput'
-        )
-        ScrollBars = ssAutoBoth
-        TabOrder = 0
-        WordWrap = False
-      end
-    end
-    object TabSheet4: TTabSheet
-      Caption = 'Tools'
-      ClientHeight = 489
-      ClientWidth = 1057
-      object mTools: TMemo
-        Left = 0
-        Height = 396
-        Top = 96
-        Width = 1057
-        Align = alClient
-        Font.CharSet = ANSI_CHARSET
-        Font.Color = clBlack
-        Font.Height = -11
-        Font.Name = 'Courier New'
-        Font.Pitch = fpFixed
-        Font.Quality = fqDraft
-        ParentFont = False
-        ScrollBars = ssAutoBoth
-        TabOrder = 0
-        WordWrap = False
-      end
       object pnToolsTop: TPanel
         Left = 0
         Height = 96
-        Top = 0
+        Top = 96
         Width = 1057
         Align = alTop
         AutoSize = True
@@ -446,25 +323,117 @@ object fmDevice: TfmDevice
           Caption = 'To file'
           TabOrder = 11
         end
-        object cbThrottle: TCheckBox
-          AnchorSideLeft.Control = cbLog
-          AnchorSideLeft.Side = asrBottom
-          AnchorSideTop.Control = cbLog
-          AnchorSideTop.Side = asrCenter
-          Left = 541
-          Height = 23
-          Top = 15
-          Width = 145
-          BorderSpacing.Left = 8
-          Caption = 'Throttle to 1 MHz'
-          TabOrder = 12
-          OnChange = cbThrottleChange
+      end
+      object mTools: TMemo
+        Left = 0
+        Height = 300
+        Top = 192
+        Width = 1057
+        Align = alClient
+        Font.CharSet = ANSI_CHARSET
+        Font.Color = clBlack
+        Font.Height = -11
+        Font.Name = 'Courier New'
+        Font.Pitch = fpFixed
+        Font.Quality = fqDraft
+        ParentFont = False
+        ScrollBars = ssAutoBoth
+        TabOrder = 2
+        WordWrap = False
+      end
+    end
+    object TabSheetSerial: TTabSheet
+      Caption = 'Serial'
+      ClientHeight = 492
+      ClientWidth = 1057
+      object pnSerialTop: TPanel
+        Left = 0
+        Height = 48
+        Top = 0
+        Width = 1057
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 48
+        ClientWidth = 1057
+        TabOrder = 0
+        object lSerialSend: TLabel
+          Left = 8
+          Height = 19
+          Top = 14
+          Width = 40
+          Caption = 'Send:'
+          ParentColor = False
         end
+        object iSerialSend: TEdit
+          Left = 56
+          Height = 36
+          Top = 8
+          Width = 600
+          TabOrder = 0
+        end
+        object btSerialSend: TButton
+          Left = 664
+          Height = 35
+          Top = 8
+          Width = 52
+          AutoSize = True
+          Caption = 'Send'
+          TabOrder = 1
+          OnClick = btSerialSendClick
+        end
+        object cbSerialCR: TCheckBox
+          Left = 724
+          Height = 23
+          Top = 14
+          Width = 78
+          Caption = 'Add CR'
+          Checked = True
+          State = cbChecked
+          TabOrder = 2
+        end
+        object cbSerialLF: TCheckBox
+          Left = 802
+          Height = 23
+          Top = 14
+          Width = 75
+          Caption = 'Add LF'
+          Checked = True
+          State = cbChecked
+          TabOrder = 3
+        end
+        object btSerialClear: TButton
+          Left = 884
+          Height = 35
+          Top = 8
+          Width = 54
+          AutoSize = True
+          Caption = 'Clear'
+          TabOrder = 4
+          OnClick = btSerialClearClick
+        end
+      end
+      object mSerial: TMemo
+        Left = 0
+        Height = 444
+        Top = 48
+        Width = 1057
+        Align = alClient
+        Font.CharSet = ANSI_CHARSET
+        Font.Color = clBlack
+        Font.Height = -11
+        Font.Name = 'Courier New'
+        Font.Pitch = fpFixed
+        Font.Quality = fqDraft
+        ParentFont = False
+        ReadOnly = True
+        ScrollBars = ssAutoBoth
+        TabOrder = 1
+        WordWrap = False
       end
     end
     object TabSheet3: TTabSheet
       Caption = 'Device'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object dgDevices: TDrawGrid
         Left = 0
@@ -472,7 +441,7 @@ object fmDevice: TfmDevice
         Top = 0
         Width = 1057
         Align = alClient
-        ColCount = 8
+        ColCount = 9
         Columns = <        
           item
             Title.Alignment = taCenter
@@ -556,6 +525,18 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'Thread'
             Width = 160
+          end
+          item
+            Title.Alignment = taCenter
+            Title.Font.CharSet = ANSI_CHARSET
+            Title.Font.Color = clBlack
+            Title.Font.Height = -12
+            Title.Font.Name = 'Segoe UI'
+            Title.Font.Pitch = fpVariable
+            Title.Font.Quality = fqDraft
+            Title.Font.Style = [fsBold]
+            Title.Caption = 'Info'
+            Width = 140
           end>
         ExtendedSelect = False
         FixedCols = 0
@@ -567,7 +548,7 @@ object fmDevice: TfmDevice
     end
     object TabSheet2: TTabSheet
       Caption = 'CPU'
-      ClientHeight = 489
+      ClientHeight = 492
       ClientWidth = 1057
       object pnMenu: TPanel
         Left = 949
@@ -691,6 +672,67 @@ object fmDevice: TfmDevice
         ScrollBars = ssAutoBoth
         TabOrder = 1
         WordWrap = False
+      end
+    end
+    object TabSheetSettings: TTabSheet
+      Caption = 'Settings'
+      ClientHeight = 492
+      ClientWidth = 1057
+      object cbShowFrame: TCheckBox
+        Left = 8
+        Height = 23
+        Top = 8
+        Width = 161
+        Caption = 'Show Frame Buffer'
+        TabOrder = 0
+        OnChange = cbVideoOptionsChange
+      end
+      object cbCRTFilter: TCheckBox
+        Left = 8
+        Height = 23
+        Top = 36
+        Width = 92
+        Caption = 'CRT filter'
+        TabOrder = 1
+        OnChange = cbVideoOptionsChange
+      end
+      object lScreenBackground: TLabel
+        Left = 8
+        Height = 19
+        Top = 70
+        Width = 140
+        Caption = 'Screen background:'
+        ParentColor = False
+      end
+      object cbScreenBackground: TColorButton
+        Left = 150
+        Height = 31
+        Top = 64
+        Width = 80
+        BorderWidth = 2
+        ButtonColorSize = 16
+        ButtonColor = clBlack
+        OnColorChanged = cbScreenBackgroundChange
+      end
+      object cbThrottle: TCheckBox
+        Left = 8
+        Height = 23
+        Top = 104
+        Width = 145
+        Caption = 'Throttle to 1 MHz'
+        TabOrder = 3
+        OnChange = cbThrottleChange
+      end
+      object cbTapeFast: TCheckBox
+        Left = 8
+        Height = 23
+        Top = 132
+        Width = 367
+        Caption = 'Fast load (bypass throttle while tape motor runs)'
+        Checked = True
+        State = cbChecked
+        TabOrder = 2
+        OnChange = cbTapeFastChange
       end
     end
   end

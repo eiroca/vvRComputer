@@ -28,13 +28,9 @@ type
   { FGraphicTerminal }
 
   FGraphicTerminal = class(TForm)
-    pnlOptions: TPanel;
-    cbShowFrame: TCheckBox;
-    cbCRTFilter: TCheckBox;
     pbScreen: TPaintBox;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
-    procedure OptionsChanged(Sender: TObject);
     procedure pbScreenPaint(Sender: TObject);
     procedure pbScreenResize(Sender: TObject);
   private
@@ -42,10 +38,10 @@ type
     FBitmap: TBitmap;
     FShowFrame: boolean;
     FCRTFilter: boolean;
-    FUpdatingOptions: boolean;
-    procedure UpdateOptionControls;
+    FBackgroundColor: TColor;
     procedure SetShowFrame(const aValue: boolean);
     procedure SetCRTFilter(const aValue: boolean);
+    procedure SetBackgroundColor(const aValue: TColor);
     function GetSurfaceCanvas: TCanvas;
   public
     procedure Clear(const aColor: TColor = clBlack);
@@ -56,6 +52,7 @@ type
     property SurfaceCanvas: TCanvas read GetSurfaceCanvas;
     property ShowFrame: boolean read FShowFrame write SetShowFrame;
     property CRTFilter: boolean read FCRTFilter write SetCRTFilter;
+    property BackgroundColor: TColor read FBackgroundColor write SetBackgroundColor;
   end;
 
 implementation
@@ -75,7 +72,7 @@ procedure FGraphicTerminal.FormCreate(Sender: TObject);
 begin
   FShowFrame := False;
   FCRTFilter := False;
-  FUpdatingOptions := False;
+  FBackgroundColor := clBlack;
   CRT := TCRTFilter.Create;
   CRT.Curvature := 0.01;         // Curvatura schermo (0.0 = piatto)
   CRT.ChromaticShift := 2;       // Spostamento RGB in pixel
@@ -86,7 +83,6 @@ begin
   FBitmap := TBitmap.Create;
   FBitmap.SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT);
   Clear(clBlack);
-  UpdateOptionControls();
 end;
 
 procedure FGraphicTerminal.FormDestroy(Sender: TObject);
@@ -95,36 +91,12 @@ begin
   FreeAndNil(CRT);
 end;
 
-procedure FGraphicTerminal.UpdateOptionControls();
-begin
-  FUpdatingOptions := True;
-  try
-    if (cbShowFrame <> nil) then begin
-      cbShowFrame.Checked := FShowFrame;
-    end;
-  finally
-    FUpdatingOptions := False;
-  end;
-end;
-
-procedure FGraphicTerminal.OptionsChanged(Sender: TObject);
-begin
-  if FUpdatingOptions then begin
-    Exit;
-  end;
-  FShowFrame := cbShowFrame.Checked;
-  FCRTFilter := cbCRTFilter.Checked;
-  UpdateOptionControls();
-  Redraw;
-end;
-
 procedure FGraphicTerminal.SetShowFrame(const aValue: boolean);
 begin
   if (FShowFrame = aValue) then begin
     Exit;
   end;
   FShowFrame := aValue;
-  UpdateOptionControls();
   Redraw;
 end;
 
@@ -134,7 +106,15 @@ begin
     Exit;
   end;
   FCRTFilter := aValue;
-  UpdateOptionControls();
+  Redraw;
+end;
+
+procedure FGraphicTerminal.SetBackgroundColor(const aValue: TColor);
+begin
+  if (FBackgroundColor = aValue) then begin
+    Exit;
+  end;
+  FBackgroundColor := aValue;
   Redraw;
 end;
 
@@ -173,7 +153,9 @@ begin
   end;
   FBitmap.LoadFromIntfImage(aImage);
   if (pbScreen <> nil) then begin
-    pbScreen.Repaint;
+    // Defer the actual GTK paint to the normal event loop instead of doing a
+    // synchronous repaint from inside the CPU/video refresh callback.
+    pbScreen.Invalidate;
   end;
 end;
 
@@ -199,7 +181,7 @@ var
   DestCanvas: TLazCanvas;
 begin
   pbScreen.Canvas.Brush.Style := bsSolid;
-  pbScreen.Canvas.Brush.Color := clBlack;
+  pbScreen.Canvas.Brush.Color := FBackgroundColor;
   pbScreen.Canvas.FillRect(pbScreen.ClientRect);
   if (FBitmap = nil) or (FBitmap.Width <= 0) or (FBitmap.Height <= 0) then begin
     Exit;
@@ -236,7 +218,7 @@ begin
   dest.Top := (ph - destH) div 2;
   dest.Right := dest.Left + destW;
   dest.Bottom := dest.Top + destH;
-  if (FCRTFilter) then begin   // High quality rescale
+  if (FCRTFilter) and (not FShowFrame) then begin   // High quality rescale
     begin
       SrcIntf := FBitmap.CreateIntfImage;
       DestIntf := nil;

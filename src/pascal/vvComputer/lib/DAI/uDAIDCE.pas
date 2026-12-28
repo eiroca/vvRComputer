@@ -101,6 +101,7 @@ type
     FLineKind: TDCEPayload;
     FLineIndex: integer;
     FLinePos: integer;
+    FCommandCount: int64;
     procedure SetSDRoot(const aValue: string);
     procedure ClearFileStream;
     function NormalizeRelative(const aName: string): string;
@@ -136,6 +137,7 @@ type
     procedure DoTask; override;
     procedure Reset;
     property SDRoot: string read FSDRoot write SetSDRoot;
+    property CommandCount: int64 read FCommandCount;
   public
     function readIO(const address: iSize16): iSize8;
     procedure writeIO(const address: iSize16; const val: iSize8);
@@ -257,6 +259,7 @@ begin
   FLineKind := dcePayloadCommand;
   FLineIndex := 0;
   FLinePos := 0;
+  FCommandCount := 0;
 end;
 
 function TDAIDCE.RootDirPath: string;
@@ -789,6 +792,7 @@ end;
 
 procedure TDAIDCE.StartCommand(const aCmd: integer);
 begin
+  Inc(FCommandCount);
   FPendingCommand := aCmd;
   FIndex := 0;
   FLineIndex := 0;

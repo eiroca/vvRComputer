@@ -105,6 +105,8 @@ type
     FEnabled: boolean;
     FFrameCount: int64;
     FEmulatedFrames: int64;
+    FLastRenderedFrame: int64;
+    FLastRenderTick: QWord;
     FCycleLast: int64;
     FCycleInFrame: int64;
     FInVBlank: boolean;
@@ -428,6 +430,8 @@ begin
   FEnabled := True;
   FFrameCount := 0;
   FEmulatedFrames := 0;
+  FLastRenderedFrame := -1;
+  FLastRenderTick := 0;
   FCycleLast := -1;
   FCycleInFrame := 0;
   FInVBlank := False;
@@ -565,9 +569,12 @@ var
 begin
   FFrameLock.LockList;
   try
-    FRefreshPending := False;
     callback := FOnFrame;
     term := FTerminal;
+  finally
+    FFrameLock.UnlockList;
+  end;
+  try
     if (FDecodeLock <> nil) and ((callback <> nil) or (term <> nil)) then begin
       FDecodeLock.LockList;
       try
@@ -594,7 +601,12 @@ begin
       end;
     end;
   finally
-    FFrameLock.UnlockList;
+    FFrameLock.LockList;
+    try
+      FRefreshPending := False;
+    finally
+      FFrameLock.UnlockList;
+    end;
   end;
 end;
 
@@ -668,26 +680,33 @@ end;
 
 procedure TDAIVideoUnit.DoTask;
 var
-  startTick, elapsed: QWord;
-  waitTime: cardinal;
+  nowTick: QWord;
+  frames: int64;
 begin
   if (not FEnabled) then begin
     Sleep(FUpdateInterval);
     Exit;
   end;
-  startTick := GetTickCount64;
-  RenderFrame;
-  if Terminated then begin
+  // Render when the emulated video has produced a new frame instead of
+  // sampling the framebuffer with an independent wall-clock timer. This
+  // keeps the display locked to the emulated 50 Hz timing and avoids
+  // judder caused by the two clocks drifting against each other.
+  frames := FEmulatedFrames;
+  if (frames = FLastRenderedFrame) then begin
+    Sleep(1);
     Exit;
   end;
-  elapsed := GetTickCount64 - startTick;
-  if (elapsed >= QWord(FUpdateInterval)) then begin
-    waitTime := 1;
-  end
-  else begin
-    waitTime := cardinal(FUpdateInterval) - cardinal(elapsed);
+  nowTick := GetTickCount64;
+  if (FLastRenderTick <> 0) and ((nowTick - FLastRenderTick) < QWord(FUpdateInterval)) and
+    ((frames - FLastRenderedFrame) > 1) then begin
+    // During fast-mode bursts many frames can pass between updates; drop the
+    // intermediate ones and keep the display capped at the configured rate.
+    Sleep(1);
+    Exit;
   end;
-  Sleep(waitTime);
+  FLastRenderedFrame := frames;
+  FLastRenderTick := nowTick;
+  RenderFrame;
 end;
 
 function TDAIVideoUnit.SignalReset(const p1, p2: SignalValue): SignalValue;
@@ -703,6 +722,8 @@ begin
   FCycleLast := -1;
   FCycleInFrame := 0;
   FEmulatedFrames := 0;
+  FLastRenderedFrame := -1;
+  FLastRenderTick := 0;
   if FInVBlank then begin
     FInVBlank := False;
     SyncVBlank(False);

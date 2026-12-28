@@ -16,11 +16,11 @@
   Result := 0;
   PC := addr;
   {$ifdef USE_LCL}
-  nextPump := GetTickCount64 + 20;
+  nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
   {$endif}
   running := True;
   while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
-    batch := 4096;
+    batch := CPU_RUN_BATCH;
     if steps > 0 then begin
       remaining := steps - Result;
       if remaining < batch then begin

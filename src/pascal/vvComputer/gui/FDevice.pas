@@ -47,6 +47,7 @@ type
     btRun: TButton;
     cbTrace: TCheckBox;
     dgDevices: TDrawGrid;
+    tmrDeviceInfo: TTimer;
     iProgName: TFileNameEdit;
     iAdrEnd: TMaskEdit;
     iAdrStart: TMaskEdit;
@@ -57,17 +58,15 @@ type
     iSteps: TEdit;
     lAdrStart: TLabel;
     lSteps: TLabel;
-    mOutput: TMemo;
     mTools: TMemo;
     mCPU: TMemo;
     pnMenu: TPanel;
     pnToolsTop: TPanel;
     pcComputer: TPageControl;
     StatusBar1: TStatusBar;
-    TabSheet1: TTabSheet;
     TabSheet2: TTabSheet;
     TabSheet3: TTabSheet;
-    TabSheet4: TTabSheet;
+    TabSheetCommands: TTabSheet;
     TabSheetDisplay: TTabSheet;
     TabSheetVideo: TTabSheet;
     TabSheetSerial: TTabSheet;
@@ -79,7 +78,6 @@ type
     cbSerialLF: TCheckBox;
     btSerialClear: TButton;
     mSerial: TMemo;
-    TabSheetCassette: TTabSheet;
     pnTapeTop: TPanel;
     lTapeFile: TLabel;
     iTapeFile: TFileNameEdit;
@@ -87,6 +85,12 @@ type
     btTapeRewind: TButton;
     btTapeEject: TButton;
     lTapeStatus: TLabel;
+    cbTapeFast: TCheckBox;
+    cbShowFrame: TCheckBox;
+    cbCRTFilter: TCheckBox;
+    lScreenBackground: TLabel;
+    cbScreenBackground: TColorButton;
+    TabSheetSettings: TTabSheet;
     procedure btCPU_HardResetClick(Sender: TObject);
     procedure btCPU_ResumeClick(Sender: TObject);
     procedure btCPU_HaltClick(Sender: TObject);
@@ -102,8 +106,12 @@ type
     procedure btTapeLoadClick(Sender: TObject);
     procedure btTapeRewindClick(Sender: TObject);
     procedure btTapeEjectClick(Sender: TObject);
+    procedure cbTapeFastChange(Sender: TObject);
+    procedure cbVideoOptionsChange(Sender: TObject);
+    procedure cbScreenBackgroundChange(Sender: TObject);
     procedure cbThrottleChange(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
+    procedure tmrDeviceInfoTimer(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure pcComputerEnter(Sender: TObject);
@@ -122,8 +130,15 @@ type
     FThrottleActive: boolean;
     FThrottleStartTick: QWord;
     FThrottleStartCycle: int64;
+    FTapeFastEnabled: boolean;
+    FFastTapeActive: boolean;
     FSerialBuffer: TMemoryStream;
     FProgramRunning: boolean;
+    FInfoLastTick: QWord;
+    FInfoLastCycles: int64;
+    FInfoLastFrames: int64;
+    FInfoCpuMHz: double;
+    FInfoVideoFPS: double;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -136,6 +151,8 @@ type
     procedure drawLeft(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure drawCentered(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure drawRight(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
+    procedure UpdateDeviceInfo;
+    function GetDeviceInfo(const aDevice: TDevice): string;
     procedure UpdateCPU_GUI();
     function getUsage(usage: AMemoryUsage): string;
   private
@@ -148,6 +165,7 @@ type
     procedure UpdateTapeInfo;
     procedure CPUOnCycle(const aCycles: int64);
     procedure UpdateThrottle(const aCycles: int64);
+    function IsTapeFastActive: boolean;
     procedure CPUOnIRQ(const aIrq: integer);
     procedure DAIInterruptChange();
     procedure SyncDAIIRQ;
@@ -202,6 +220,11 @@ var
 begin
   LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
   DAIIO := nil;
+  FInfoLastTick := 0;
+  FInfoLastCycles := 0;
+  FInfoLastFrames := 0;
+  FInfoCpuMHz := 0;
+  FInfoVideoFPS := 0;
   FThrottleEnabled := aEnableThrottle;
   cbThrottle.Checked := FThrottleEnabled;
   FThrottleSpeedMHz := aConfig.SpeedMHz;
@@ -214,38 +237,38 @@ begin
   romCountLoaded := 0;
   if not TryParseCPUModel(aConfig.CPU, model) then begin
     LogOpen('InitEmulator fail: unsupported CPU ' + aConfig.CPU);
-    mOutput.Lines.Add('Unsupported CPU: ' + aConfig.CPU);
+    mTools.Lines.Add('Unsupported CPU: ' + aConfig.CPU);
     Exit;
   end;
   LogOpen('InitEmulator CPU model OK');
   if not (IsDAIName(aConfig.MMU) or IsValidMMUName(aConfig.MMU)) then begin
     LogOpen('InitEmulator fail: unsupported MMU ' + aConfig.MMU);
-    mOutput.Lines.Add('Unsupported MMU: ' + aConfig.MMU);
+    mTools.Lines.Add('Unsupported MMU: ' + aConfig.MMU);
     Exit;
   end;
   if not (IsDAIName(aConfig.VDU) or IsValidVDUName(aConfig.VDU)) then begin
     LogOpen('InitEmulator fail: unsupported VDU ' + aConfig.VDU);
-    mOutput.Lines.Add('Unsupported VDU: ' + aConfig.VDU);
+    mTools.Lines.Add('Unsupported VDU: ' + aConfig.VDU);
     Exit;
   end;
   if IsDAIName(aConfig.VDU) and not IsDAIName(aConfig.MMU) then begin
     LogOpen('InitEmulator fail: DAI VDU requires DAI MMU');
-    mOutput.Lines.Add('DAI VDU requires DAI MMU');
+    mTools.Lines.Add('DAI VDU requires DAI MMU');
     Exit;
   end;
   if not (IsDAIName(aConfig.SDU) or IsValidSDUName(aConfig.SDU)) then begin
     LogOpen('InitEmulator fail: unsupported SDU ' + aConfig.SDU);
-    mOutput.Lines.Add('Unsupported SDU: ' + aConfig.SDU);
+    mTools.Lines.Add('Unsupported SDU: ' + aConfig.SDU);
     Exit;
   end;
   if IsDAIName(aConfig.SDU) and not IsDAIName(aConfig.MMU) then begin
     LogOpen('InitEmulator fail: DAI SDU requires DAI MMU');
-    mOutput.Lines.Add('DAI SDU requires DAI MMU');
+    mTools.Lines.Add('DAI SDU requires DAI MMU');
     Exit;
   end;
   if (aConfig.VideoMode <> 'graphic') and (aConfig.VideoMode <> 'test') then begin
     LogOpen('InitEmulator fail: unsupported video_mode ' + aConfig.VideoMode);
-    mOutput.Lines.Add('Unsupported video_mode: ' + aConfig.VideoMode);
+    mTools.Lines.Add('Unsupported video_mode: ' + aConfig.VideoMode);
     Exit;
   end;
   if aConfig.VideoMode = 'test' then begin
@@ -272,6 +295,10 @@ begin
   fmVideo.KeyPreview := True;
   fmVideo.OnKeyDown := @FormKeyDown;
   fmVideo.OnKeyUp := @FormKeyUp;
+  fmVideo.ShowFrame := cbShowFrame.Checked;
+  fmVideo.CRTFilter := cbCRTFilter.Checked;
+  fmVideo.BackgroundColor := cbScreenBackground.ButtonColor;
+  cbCRTFilter.Enabled := not cbShowFrame.Checked;
   fmVideo.Show;
   LogOpen('InitEmulator graphic terminal created');
   Hub := TComputer.Create;
@@ -285,7 +312,7 @@ begin
     LogOpen('InitEmulator DAI ROM dir: ' + romDir);
     if not DirectoryExists(romDir) then begin
       LogOpen('InitEmulator DAI ROM dir missing: ' + romDir);
-      mOutput.Lines.Add('ROM directory not found: ' + romDir);
+      mTools.Lines.Add('ROM directory not found: ' + romDir);
     end;
     MMU := TDAIMMU.Create(Hub, romDir, aConfig.EnableDCE, aConfig.EnableFPU);
     MMU.FreeOnTerminate := False;
@@ -303,7 +330,7 @@ begin
       LogOpen('InitEmulator DAI SD dir: ' + sdDir);
       if not DirectoryExists(sdDir) then begin
         LogOpen('InitEmulator DAI SD dir missing: ' + sdDir);
-        mOutput.Lines.Add('SD directory not found: ' + sdDir);
+        mTools.Lines.Add('SD directory not found: ' + sdDir);
       end;
       TDAIMMU(MMU).DCE.SDRoot := sdDir;
     end
@@ -329,7 +356,7 @@ begin
   end;
   if MMU = nil then begin
     LogOpen('InitEmulator fail: unable to create MMU');
-    mOutput.Lines.Add('Unable to create MMU');
+    mTools.Lines.Add('Unable to create MMU');
     Exit;
   end;
   {$ifdef USE_LCL}
@@ -337,13 +364,13 @@ begin
   {$endif}
   if romCountLoaded = 0 then begin
     LogOpen('InitEmulator warning: ROMs MISSING!');
-    mOutput.Lines.Add('ROMs MISSING!');
+    mTools.Lines.Add('ROMs MISSING!');
   end;
   LogOpen('InitEmulator creating CPU');
   CPU := CreateProcessorUnit(Hub, MMU, model);
   if (CPU = nil) then begin
     LogOpen('InitEmulator fail: unable to create CPU');
-    mOutput.Lines.Add('Unable to create CPU');
+    mTools.Lines.Add('Unable to create CPU');
     Exit;
   end;
   CPU.FreeOnTerminate := False;
@@ -447,21 +474,21 @@ begin
   bank := aBank;
   if (bank < 0) then begin
     if not InferROMBank(fileName, bank) then begin
-      mOutput.Lines.Add('ROM bank missing for ' + fileName);
+      mTools.Lines.Add('ROM bank missing for ' + fileName);
       Exit;
     end;
   end;
   if not FileExists(fileName) then begin
-    mOutput.Lines.Add('ROM not found: ' + fileName);
+    mTools.Lines.Add('ROM not found: ' + fileName);
     Exit;
   end;
   if not (MMU is TBankedMMUUnit) then begin
-    mOutput.Lines.Add('Banked ROM loading requires a banked MMU');
+    mTools.Lines.Add('Banked ROM loading requires a banked MMU');
     Exit;
   end;
   Result := TBankedMMUUnit(MMU).LoadBanks(bank, fileName);
   if not Result then begin
-    mOutput.Lines.Add('Unable to load ROM ' + fileName);
+    mTools.Lines.Add('Unable to load ROM ' + fileName);
   end;
 end;
 
@@ -492,7 +519,7 @@ begin
       end;
     end
     else begin
-      mOutput.Lines.Add('ROM directory not found: ' + path);
+      mTools.Lines.Add('ROM directory not found: ' + path);
     end;
   end;
   for i := 0 to aConfig.ROMCount - 1 do begin
@@ -590,15 +617,22 @@ var
   fn: string;
 begin
   FProgramRunning := False;
+  FTapeFastEnabled := cbTapeFast.Checked;
+  FFastTapeActive := False;
+  FInfoLastTick := 0;
+  FInfoLastCycles := 0;
+  FInfoLastFrames := 0;
+  FInfoCpuMHz := 0;
+  FInfoVideoFPS := 0;
+  tmrDeviceInfo.Enabled := True;
   pcComputer.ActivePage := TabSheetDisplay;
   KeyPreview := True;
   OnKeyDown := @FormKeyDown;
   OnKeyUp := @FormKeyUp;
   fn := SystemMonospaceFont();
-  mOutput.Font.Name := fn;
   mTools.Font.Name := fn;
   mCPU.Font.Name := fn;
-  mOutput.Clear;
+  mTools.Clear;
 end;
 
 function TfmDevice.HandleHostKey(const aKey: word; const aPressed: boolean): boolean;
@@ -623,12 +657,34 @@ begin
   end;
 end;
 
+function TfmDevice.IsTapeFastActive: boolean;
+begin
+  Result := FTapeFastEnabled and FProgramRunning and (DAIIO <> nil) and (DAIIO.Cassette <> nil) and DAIIO.Cassette.Loaded and DAIIO.Cassette.MotorOn;
+end;
+
 procedure TfmDevice.UpdateThrottle(const aCycles: int64);
 var
   targetMs, elapsedMs: int64;
   waitMs: cardinal;
 begin
   if not (FThrottleActive and FThrottleEnabled) then begin
+    Exit;
+  end;
+  if IsTapeFastActive then begin
+    // Fast cassette mode: let the CPU run as fast as the host allows. The
+    // throttle baseline is reset when leaving fast mode so 2 MHz resumes
+    // without trying to catch up on the cycles executed during the boost.
+    if not FFastTapeActive then begin
+      FFastTapeActive := True;
+      FThrottleStartTick := GetTickCount64;
+      FThrottleStartCycle := aCycles;
+    end;
+    Exit;
+  end;
+  if FFastTapeActive then begin
+    FFastTapeActive := False;
+    FThrottleStartTick := GetTickCount64;
+    FThrottleStartCycle := aCycles;
     Exit;
   end;
   if (aCycles <= FThrottleStartCycle) then begin
@@ -639,8 +695,8 @@ begin
   elapsedMs := int64(GetTickCount64 - FThrottleStartTick);
   if (targetMs > elapsedMs + 1) then begin
     waitMs := cardinal(targetMs - elapsedMs - 1);
-    if (waitMs > 20) then begin
-      waitMs := 20;
+    if (waitMs > 2) then begin
+      waitMs := 2;
     end;
     Sleep(waitMs);
   end;
@@ -846,6 +902,32 @@ begin
   UpdateTapeInfo;
 end;
 
+procedure TfmDevice.cbVideoOptionsChange(Sender: TObject);
+begin
+  cbCRTFilter.Enabled := not cbShowFrame.Checked;
+  if fmVideo <> nil then begin
+    fmVideo.ShowFrame := cbShowFrame.Checked;
+    fmVideo.CRTFilter := cbCRTFilter.Checked;
+  end;
+end;
+
+procedure TfmDevice.cbScreenBackgroundChange(Sender: TObject);
+begin
+  if fmVideo <> nil then begin
+    fmVideo.BackgroundColor := cbScreenBackground.ButtonColor;
+  end;
+end;
+
+procedure TfmDevice.cbTapeFastChange(Sender: TObject);
+begin
+  FTapeFastEnabled := cbTapeFast.Checked;
+  FFastTapeActive := False;
+  if FThrottleActive and FProgramRunning and (CPU <> nil) then begin
+    FThrottleStartTick := GetTickCount64;
+    FThrottleStartCycle := CPU.Cycles;
+  end;
+end;
+
 procedure TfmDevice.btTapeEjectClick(Sender: TObject);
 begin
   if (DAIIO = nil) or (DAIIO.Cassette = nil) then begin
@@ -859,6 +941,7 @@ end;
 procedure TfmDevice.cbThrottleChange(Sender: TObject);
 begin
   FThrottleEnabled := cbThrottle.Checked;
+  FFastTapeActive := False;
   if FProgramRunning then begin
     FThrottleActive := FThrottleEnabled and (DAIIO <> nil) and (CPU <> nil);
     if FThrottleActive then begin
@@ -902,6 +985,7 @@ begin
   FThrottleStartTick := GetTickCount64;
   FThrottleStartCycle := CPU.Cycles;
   FThrottleActive := FThrottleEnabled and (DAIIO <> nil) and (CPU <> nil);
+  FFastTapeActive := False;
   if (MMU is TDAIMMU) and (CPU is T80xxProcessorUnit) then begin
     T80xxProcessorUnit(CPU).cpu.rSP := DAI_STACK_TOP;
   end;
@@ -1033,9 +1117,17 @@ begin
   if (CPU = nil) or (MMU = nil) or (aConfig = nil) then begin
     Exit;
   end;
-  pcComputer.ActivePage := TabSheetVideo;
-  if (fmVideo <> nil) then begin
+  if TabSheetVideo.TabVisible then begin
+    pcComputer.ActivePage := TabSheetVideo;
+  end
+  else begin
+    pcComputer.ActivePage := TabSheetDisplay;
+  end;
+  if (fmVideo <> nil) and fmVideo.CanFocus then begin
     fmVideo.SetFocus;
+  end
+  else if (fmConsole <> nil) and fmConsole.CanFocus then begin
+    fmConsole.SetFocus;
   end;
   if aConfig.ConsoleMode then begin
     path := ResolveAutoStartPath(aConfig);
@@ -1269,6 +1361,137 @@ begin
   aCanvas.TextOut(aRect.Left + 3, aRect.Top + (aRect.Height - hh) div 2, msg);
 end;
 
+procedure TfmDevice.UpdateDeviceInfo;
+var
+  nowTick: QWord;
+  elapsedMs: double;
+  cycles, frames, delta: int64;
+begin
+  nowTick := GetTickCount64;
+  if FInfoLastTick = 0 then begin
+    FInfoLastTick := nowTick;
+    if CPU <> nil then begin
+      FInfoLastCycles := CPU.Cycles;
+    end
+    else begin
+      FInfoLastCycles := 0;
+    end;
+    if VPU is TDAIVideoUnit then begin
+      FInfoLastFrames := TDAIVideoUnit(VPU).FrameCount;
+    end
+    else begin
+      FInfoLastFrames := 0;
+    end;
+    FInfoCpuMHz := 0;
+    FInfoVideoFPS := 0;
+    Exit;
+  end;
+  if nowTick <= FInfoLastTick then begin
+    Exit;
+  end;
+  elapsedMs := nowTick - FInfoLastTick;
+  if elapsedMs < 100 then begin
+    Exit;
+  end;
+  if CPU <> nil then begin
+    cycles := CPU.Cycles;
+    if cycles >= FInfoLastCycles then begin
+      delta := cycles - FInfoLastCycles;
+    end
+    else begin
+      delta := 0;
+    end;
+    FInfoCpuMHz := delta / (elapsedMs * 1000.0);
+    FInfoLastCycles := cycles;
+  end
+  else begin
+    FInfoCpuMHz := 0;
+  end;
+  if VPU is TDAIVideoUnit then begin
+    frames := TDAIVideoUnit(VPU).FrameCount;
+    if frames >= FInfoLastFrames then begin
+      delta := frames - FInfoLastFrames;
+    end
+    else begin
+      delta := 0;
+    end;
+    FInfoVideoFPS := delta * 1000.0 / elapsedMs;
+    FInfoLastFrames := frames;
+  end
+  else begin
+    FInfoVideoFPS := 0;
+  end;
+  FInfoLastTick := nowTick;
+end;
+
+function TfmDevice.GetDeviceInfo(const aDevice: TDevice): string;
+var
+  devType: DeviceIDType;
+  activeOsc: integer;
+  sdu: TDAISoundUnit;
+begin
+  Result := '';
+  if aDevice = nil then begin
+    Exit;
+  end;
+  devType := aDevice.Conf.devID;
+  if devType = DU_CPU then begin
+    Result := FormatFloat('0.00', FInfoCpuMHz) + ' MHz';
+  end
+  else if devType = DU_VDU then begin
+    if aDevice is TDAIVideoUnit then begin
+      Result := FormatFloat('0.0', FInfoVideoFPS) + ' fps';
+    end;
+  end
+  else if devType = DU_MMU then begin
+    if aDevice is TDAIMMU then begin
+      Result := 'ROM ' + IntToStr(TDAIMMU(aDevice).LoadedROMCount);
+    end;
+  end
+  else if devType = DU_SDU then begin
+    if aDevice is TDAISoundUnit then begin
+      sdu := TDAISoundUnit(aDevice);
+      activeOsc := 0;
+      if sdu.OscVolume[0] > 0 then begin
+        Inc(activeOsc);
+      end;
+      if sdu.OscVolume[1] > 0 then begin
+        Inc(activeOsc);
+      end;
+      if sdu.OscVolume[2] > 0 then begin
+        Inc(activeOsc);
+      end;
+      Result := Format('Osc %d/3', [activeOsc]);
+      if sdu.NoiseVolume > 0 then begin
+        Result := Result + ' +N';
+      end;
+    end;
+  end
+  else if devType = DU_IO then begin
+    if aDevice is TDAIIO then begin
+      Result := 'RX ' + IntToStr(TDAIIO(aDevice).SerialInputCount) + ' IRQ $' + IntToHex(TDAIIO(aDevice).PendingInterruptMask, 2);
+    end;
+  end
+  else if devType = DU_FPU then begin
+    if aDevice is TDAIFPU then begin
+      Result := 'SP ' + IntToStr(TDAIFPU(aDevice).StackPointer);
+    end;
+  end
+  else if devType = DU_DCE then begin
+    if aDevice is TDAIDCE then begin
+      Result := 'CMD ' + IntToStr(TDAIDCE(aDevice).CommandCount);
+    end;
+  end;
+end;
+
+procedure TfmDevice.tmrDeviceInfoTimer(Sender: TObject);
+begin
+  UpdateDeviceInfo;
+  if (dgDevices <> nil) and (pcComputer <> nil) and (pcComputer.ActivePage = TabSheet3) then begin
+    dgDevices.Invalidate;
+  end;
+end;
+
 procedure TfmDevice.dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
 var
   d: TDevice;
@@ -1346,6 +1569,9 @@ begin
                 drawLeft(dgDevices.Canvas, aRect, d.ClassName);
               end;
             end;
+            8: begin
+              drawLeft(dgDevices.Canvas, aRect, GetDeviceInfo(d));
+            end;
           end;
         end;
       end;
@@ -1377,7 +1603,7 @@ var
 begin
   MsgStr := PChar(Msg.wparam);
   MsgPasStr := StrPas(MsgStr);
-  mOutput.Lines.Add(MsgPasStr);
+  mTools.Lines.Add(MsgPasStr);
   StrDispose(MsgStr);
 end;
 
@@ -1400,7 +1626,7 @@ end;
 
 procedure TfmDevice.logStaus(Status: string);
 begin
-  mOutput.Lines.Add(Status);
+  mTools.Lines.Add(Status);
 end;
 
 procedure TfmDevice.DumpMem(addr: word; size: word);

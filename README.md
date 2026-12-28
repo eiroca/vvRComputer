@@ -128,7 +128,7 @@ To load `helloworld.dai`:
 2. Start the DAI (with `Run = DAI` in `emulator.ini`, or from
    **File > Start a ...**). At the DAI start screen press **Space** to reach
    the BASIC prompt.
-3. Open the **Cassette** tab, choose `../../../examples/DAI/helloworld.dai`
+3. Open the **Commands** tab, choose `../../../examples/DAI/helloworld.dai`
    (or use the file picker) and click **Load**. The status line shows the
    loaded file and its duration.
 4. With the default configuration (`DCE = 1` and `daiio.bin` present), the DAI
@@ -137,7 +137,11 @@ To load `helloworld.dai`:
    (`SDC` switches back to the SD card). If `DCE = 0` is set in
    `config/DAI/config.ini`, skip this step and use the plain firmware.
 5. Type `LOAD` and press **Return**. The firmware starts the cassette motor,
-   searches for the leader and reads the file; this takes a few seconds.
+   searches for the leader and reads the file. With the default **Fast load**
+   option in the **Settings** tab, the CPU throttle is bypassed while the tape
+   motor is running: tape timing stays locked to the emulated CPU cycles, so
+   the file loads much faster and playback returns to 2 MHz as soon as the
+   motor stops. Uncheck **Fast load** to load at real-time DAI speed.
 6. When the load has finished, type `RUN` and press **Return** to execute the
    program.
 

@@ -42,6 +42,12 @@ const
   TAB = #9;
 
 const
+  // Keep the GUI responsive while the emulated CPU runs on the main thread:
+  // pump events at most every few milliseconds and at short instruction batches.
+  CPU_MESSAGE_PUMP_MS = 5;
+  CPU_RUN_BATCH = 512;
+
+const
 
   bit_val: array[0..31] of iSize32 = (
     %00000000000000000000000000000001, %00000000000000000000000000000010,
@@ -700,7 +706,7 @@ begin
   {$ifdef USE_LCL}
   if (GetTickCount64 >= nextPump) then begin
     Application.ProcessMessages;
-    nextPump := GetTickCount64 + 20;
+    nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
   end;
   {$endif}
 end;
@@ -924,11 +930,11 @@ begin
   Result := 0;
   PC := addr;
   {$ifdef USE_LCL}
-  nextPump := GetTickCount64 + 20;
+  nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
   {$endif}
   running := True;
   while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
-    batch := 4096;
+    batch := CPU_RUN_BATCH;
     if steps > 0 then begin
       remaining := steps - Result;
       if remaining < batch then begin
@@ -979,11 +985,11 @@ begin
   Result := 0;
   PC := addr;
   {$ifdef USE_LCL}
-  nextPump := GetTickCount64 + 20;
+  nextPump := GetTickCount64 + CPU_MESSAGE_PUMP_MS;
   {$endif}
   running := True;
   while running and (state <> stop) and ((steps < 0) or (Result < steps)) do begin
-    batch := 4096;
+    batch := CPU_RUN_BATCH;
     if steps > 0 then begin
       remaining := steps - Result;
       if remaining < batch then begin
