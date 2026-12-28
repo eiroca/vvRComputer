@@ -14,7 +14,7 @@
 *)
 unit FDevice;
 
-{$mode objfpc}
+{$mode ObjFPC}
 {$H+}
 {$INLINE ON}
 

@@ -14,7 +14,7 @@
 *)
 unit uGraphicTerminal;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 {$INLINE ON}
 
 interface

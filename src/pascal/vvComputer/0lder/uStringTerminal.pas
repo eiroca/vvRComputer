@@ -14,7 +14,7 @@
 *)
 unit uStringTerminal;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 {$INLINE ON}
 
 interface

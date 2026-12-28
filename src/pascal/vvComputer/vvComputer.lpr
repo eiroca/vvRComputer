@@ -14,7 +14,7 @@
 *)
 program vvComputer;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 {$define USE_LCL}
 
 uses

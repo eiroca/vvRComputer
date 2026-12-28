@@ -1436,7 +1436,7 @@ begin
 
     AssertTrue('decode graph4 fill', decoder.Decode(@mem[0]));
     AssertEquals('color register 2', DAI_PALETTE[5], decoder.GetPixel(0, 0));
-    AssertEquals('fill replicated', DAI_PALETTE[5], decoder.GetPixel(DAI_IMAGE_WIDTH - 1, 2));
+    AssertEquals('fill replicated', DAI_PALETTE[5], decoder.GetPixel(DAI_FRAME_WIDTH - 1, 2));
     AssertEquals('next control word', DAI_PALETTE[0], decoder.GetPixel(0, 3));
   finally
     decoder.Free;
@@ -1721,7 +1721,7 @@ begin
     AssertTrue('render frame', vpu.RenderFrame);
     AssertEquals('frame count', 1, vpu.FrameCount);
     AssertEquals('first pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(0, 0));
-    AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_IMAGE_WIDTH - 1, DAI_IMAGE_LINES - 1));
+    AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_FRAME_WIDTH - 1, DAI_FRAME_HEIGTH - 1));
   finally
     vpu.Free;
     mmu.Free;

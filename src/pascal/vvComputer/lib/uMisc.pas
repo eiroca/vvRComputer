@@ -14,7 +14,7 @@
 *)
 unit uMisc;
 
-{$mode objfpc}
+{$mode ObjFPC}
 {$H+}
 {$INLINE ON}
 
@@ -162,6 +162,7 @@ begin
   Result := -1;
   try
     val := StringReplace(val, ' ', '', [rfReplaceAll]);
+    val := StringReplace(val, '_', '', [rfReplaceAll]);
     if (val = '') then begin
       val := '0';
     end;

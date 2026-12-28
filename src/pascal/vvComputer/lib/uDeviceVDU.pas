@@ -14,7 +14,7 @@
 *)
 unit uDeviceVDU;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 {$INLINE ON}
 
 interface

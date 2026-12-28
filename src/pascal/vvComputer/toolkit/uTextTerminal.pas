@@ -14,7 +14,7 @@
 *)
 unit uTextTerminal;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 {$INLINE ON}
 
 interface

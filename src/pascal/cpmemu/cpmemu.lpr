@@ -14,7 +14,7 @@
 *)
 program cpmemu;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 
 uses
   {$ifdef unix}

@@ -57,6 +57,9 @@ begin
   AssertEquals('lowercase hex', $ABCD, getValHex('abcd'));
   AssertEquals('uppercase hex', $FFFF, getValHex('FFFF'));
   AssertEquals('spaces stripped', $10, getValHex(' 1 0 '));
+  AssertEquals('mask placeholder stripped', $03F7, getValHex('3F7_'));
+  AssertEquals('mask placeholders stripped', $03F7, getValHex('3F7__'));
+  AssertEquals('only mask placeholder', 0, getValHex('_'));
   AssertEquals('out of range', -1, getValHex('10000'));
   AssertEquals('invalid', -1, getValHex('XYZ'));
 end;

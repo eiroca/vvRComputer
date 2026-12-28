@@ -14,7 +14,7 @@
 *)
 unit SafeRotatingLog;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 
 interface
 

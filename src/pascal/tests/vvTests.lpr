@@ -14,7 +14,7 @@
 *)
 program vvTests;
 
-{$mode objfpc}{$H+}
+{$mode ObjFPC}{$H+}
 {$define USE_LCL}
 
 uses
