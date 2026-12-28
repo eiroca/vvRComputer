@@ -78,7 +78,6 @@ var
   configFile: string;
 begin
   configFile := FindEmulatorIni();
-  LogOpen('main form create: loading ' + configFile);
   LoadConfig(configFile, False);
   if (FConfigs <> nil) then begin
     OpenRunConfig(FConfigs.Run);
@@ -125,7 +124,6 @@ var
   err: string;
   configs: TComputerConfigList;
 begin
-  LogOpen('load config: ' + aFileName);
   if (Trim(aFileName) = '') or not FileExists(aFileName) then begin
     configs := TComputerConfigList.Create;
     err := 'emulator.ini not found';

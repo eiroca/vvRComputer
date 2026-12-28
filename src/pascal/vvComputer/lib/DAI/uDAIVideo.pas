@@ -27,6 +27,7 @@ uses
   uDevice,
   uDeviceVDU,
   uGraphicTerminal,
+  uConfig,
   uDAI,
   uDAIMMU;
 
@@ -458,19 +459,17 @@ end;
 
 function FindDAIFontFile: string;
 var
-  candidates: array[0..3] of string;
-  i: integer;
+  searchDirs: TStringList;
 begin
   Result := '';
-  candidates[0] := IncludeTrailingPathDelimiter(GetCurrentDir) + 'config' + PathDelim + DAI_ROM_DIR + PathDelim + DAI_FONT_FILE;
-  candidates[1] := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))) + 'config' + PathDelim + DAI_ROM_DIR + PathDelim + DAI_FONT_FILE;
-  candidates[2] := IncludeTrailingPathDelimiter(GetCurrentDir) + DAI_ROM_DIR + PathDelim + DAI_FONT_FILE;
-  candidates[3] := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))) + DAI_ROM_DIR + PathDelim + DAI_FONT_FILE;
-  for i := low(candidates) to high(candidates) do begin
-    if FileExists(candidates[i]) then begin
-      Result := candidates[i];
-      Exit;
+  searchDirs := GetDefaultConfigSearchDirs;
+  try
+    Result := FindFileInDirs(DAI_ROM_DIR + PathDelim + 'ROMs' + PathDelim + DAI_FONT_FILE, searchDirs);
+    if (Result = '') then begin
+      Result := FindFileInDirs(DAI_ROM_DIR + PathDelim + DAI_FONT_FILE, searchDirs);
     end;
+  finally
+    searchDirs.Free;
   end;
 end;
 
@@ -512,7 +511,7 @@ begin
   if Suspended then begin
     Start;
   end;
-  if (not Finished) and (ThreadID <> 0) and (ThreadID <> GetCurrentThreadID) then begin
+  if (not Finished) and (PtrUInt(ThreadID) <> 0) and (ThreadID <> GetCurrentThreadID) then begin
     WaitFor;
   end;
   TThread.RemoveQueuedEvents(Self);
@@ -612,7 +611,7 @@ begin
     FFrameLock.UnlockList;
   end;
   if need then begin
-    if TThread.CurrentIsMain then begin
+    if GetCurrentThreadID = MainThreadID then begin
       DoRefreshFrame;
     end
     else begin

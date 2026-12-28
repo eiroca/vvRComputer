@@ -20,7 +20,8 @@ unit uConfig;
 interface
 
 uses
-  Classes, SysUtils, IniFiles, Contnrs;
+  Classes, SysUtils, IniFiles, Contnrs,
+  uLog;
 
 type
   TROMConfig = record
@@ -94,6 +95,13 @@ type
     property Config[index: integer]: TComputerConfig read GetConfig; default;
   end;
 
+function GetUserConfigDir: string;
+procedure EnsureMachineDirs(const aConfigDir: string);
+function GetConfigSearchDirs(const aConfig: TComputerConfig): TStringList;
+function GetDefaultConfigSearchDirs: TStringList;
+function FindFileInDirs(const aFileName: string; const aDirs: TStrings): string;
+function FindDirInDirs(const aDirName: string; const aDirs: TStrings): string;
+function ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
 function FindEmulatorIni: string;
 function LoadComputerConfigList(const aFileName: string; out aError: string): TComputerConfigList;
 
@@ -103,6 +111,145 @@ const
   EMULATOR_INI_NAME = 'emulator.ini';
   CONFIG_INI_NAME = 'config.ini';
 
+function GetUserConfigDir: string;
+begin
+  Result := IncludeTrailingPathDelimiter(GetUserDir) + '.config' + PathDelim + 'vvComputer' + PathDelim;
+end;
+
+procedure EnsureMachineDirs(const aConfigDir: string);
+const
+  MACHINE_DIRS: array[0..3] of string = ('ROMs', 'Disks', 'Tapes', 'Progs');
+  PLACEHOLDER_NAME = '.gitkeep';
+var
+  i: integer;
+  dirPath, placeholder: string;
+  fs: TFileStream;
+begin
+  if (Trim(aConfigDir) = '') then begin
+    Exit;
+  end;
+  for i := low(MACHINE_DIRS) to high(MACHINE_DIRS) do begin
+    dirPath := IncludeTrailingPathDelimiter(aConfigDir) + MACHINE_DIRS[i];
+    if DirectoryExists(dirPath) then begin
+      Continue;
+    end;
+    if not ForceDirectories(dirPath) then begin
+      Continue;
+    end;
+    placeholder := IncludeTrailingPathDelimiter(dirPath) + PLACEHOLDER_NAME;
+    try
+      fs := TFileStream.Create(placeholder, fmCreate);
+      fs.Free;
+    except
+      // A placeholder failure must not prevent loading the configuration.
+    end;
+  end;
+end;
+
+function GetConfigSearchDirs(const aConfig: TComputerConfig): TStringList;
+var
+  rootDir: string;
+begin
+  Result := TStringList.Create;
+  rootDir := Trim(aConfig.ConfigRoot);
+  if (rootDir = '') then begin
+    rootDir := ExtractFileDir(aConfig.ConfigFile);
+  end;
+  if (rootDir <> '') then begin
+    Result.Add(IncludeTrailingPathDelimiter(rootDir));
+  end;
+  if (aConfig.ConfigFile <> '') then begin
+    Result.Add(IncludeTrailingPathDelimiter(ExtractFileDir(aConfig.ConfigFile)));
+  end;
+  Result.Add(IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))));
+  Result.Add(IncludeTrailingPathDelimiter(GetCurrentDir));
+  Result.Add(GetUserConfigDir);
+end;
+
+function GetDefaultConfigSearchDirs: TStringList;
+var
+  cwd, exeDir: string;
+begin
+  Result := TStringList.Create;
+  cwd := IncludeTrailingPathDelimiter(GetCurrentDir);
+  exeDir := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0)));
+  Result.Add(cwd + 'config' + PathDelim);
+  Result.Add(exeDir + 'config' + PathDelim);
+  Result.Add(cwd);
+  Result.Add(exeDir);
+  Result.Add(GetUserConfigDir);
+end;
+
+function FindFileInDirs(const aFileName: string; const aDirs: TStrings): string;
+var
+  i: integer;
+  candidate: string;
+begin
+  Result := '';
+  if (Trim(aFileName) = '') then begin
+    Exit;
+  end;
+  for i := 0 to aDirs.Count - 1 do begin
+    if (Trim(aDirs[i]) = '') then begin
+      Continue;
+    end;
+    candidate := IncludeTrailingPathDelimiter(aDirs[i]) + aFileName;
+    if FileExists(candidate) then begin
+      Result := ExpandFileName(candidate);
+      Exit;
+    end;
+  end;
+end;
+
+function FindDirInDirs(const aDirName: string; const aDirs: TStrings): string;
+var
+  i: integer;
+  candidate: string;
+begin
+  Result := '';
+  if (Trim(aDirName) = '') then begin
+    Exit;
+  end;
+  for i := 0 to aDirs.Count - 1 do begin
+    if (Trim(aDirs[i]) = '') then begin
+      Continue;
+    end;
+    candidate := IncludeTrailingPathDelimiter(aDirs[i]) + aDirName;
+    if DirectoryExists(candidate) then begin
+      Result := ExpandFileName(candidate);
+      Exit;
+    end;
+  end;
+end;
+
+function ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
+var
+  searchDirs: TStringList;
+begin
+  Result := '';
+  if (aPath = '') then begin
+    Exit;
+  end;
+  if (aPath[1] = PathDelim) or ((Length(aPath) > 1) and (aPath[2] = ':')) then begin
+    Result := aPath;
+    Exit;
+  end;
+  searchDirs := GetConfigSearchDirs(aConfig);
+  try
+    if aDirectory then begin
+      Result := FindDirInDirs(aPath, searchDirs);
+    end
+    else begin
+      Result := FindFileInDirs(aPath, searchDirs);
+    end;
+    if (Result = '') and (searchDirs.Count > 0) then begin
+      Result := searchDirs[0] + aPath;
+    end;
+  finally
+    searchDirs.Free;
+  end;
+end;
+
 function FindEmulatorIni: string;
 var
   exeDir, candidate: string;
@@ -111,17 +258,29 @@ begin
   exeDir := IncludeTrailingPathDelimiter(ExpandFileName(ExtractFileDir(ParamStr(0))));
   candidate := exeDir + EMULATOR_INI_NAME;
   if FileExists(candidate) then begin
-    Result := candidate;
+    Result := ExpandFileName(candidate);
+    LogInfo('configuration file: ' + Result);
     Exit;
   end;
   candidate := ExpandFileName('config' + PathDelim + EMULATOR_INI_NAME);
   if FileExists(candidate) then begin
     Result := candidate;
+    LogInfo('configuration file: ' + Result);
     Exit;
   end;
   candidate := exeDir + 'config' + PathDelim + EMULATOR_INI_NAME;
   if FileExists(candidate) then begin
-    Result := candidate;
+    Result := ExpandFileName(candidate);
+    LogInfo('configuration file: ' + Result);
+    Exit;
+  end;
+  candidate := GetUserConfigDir + EMULATOR_INI_NAME;
+  if FileExists(candidate) then begin
+    Result := ExpandFileName(candidate);
+    LogInfo('configuration file: ' + Result);
+  end
+  else begin
+    LogInfo('configuration file not found');
   end;
 end;
 
@@ -281,6 +440,7 @@ begin
   Ini := nil;
   sectionList := TStringList.Create;
   try
+    EnsureMachineDirs(ExtractFileDir(ExpandFileName(aFileName)));
     try
       Ini := TIniFile.Create(aFileName);
       Ini.ReadSections(sectionList);
@@ -293,6 +453,7 @@ begin
         try
           cfg.ConfigFile := ExpandFileName(aFileName);
           cfg.ConfigRoot := ExpandFileName(aRootDir);
+          LogInfo('machine config file: ' + cfg.ConfigFile + ' root: ' + cfg.ConfigRoot);
           cfg.Section := section;
           cfg.Name := Trim(Ini.ReadString(section, 'Name', section));
           if (cfg.Name = '') then begin
@@ -336,7 +497,7 @@ begin
           romCount := ParseROMEntries(Ini, section, cfg);
           if (not cfg.HasROMDir) and (romCount = 0) then begin
             cfg.HasROMDir := True;
-            cfg.ROMDir := 'ROMS';
+            cfg.ROMDir := 'ROMs';
           end;
           if (cfg.CPU = '') then begin
             aError := aError + 'Section [' + section + '] has no CPU.' + LineEnding;
@@ -400,11 +561,14 @@ var
 begin
   aError := '';
   Result := TComputerConfigList.Create;
+  LogInfo('load config: ' + aFileName);
   if (Trim(aFileName) = '') or not FileExists(aFileName) then begin
+    LogInfo('config file not found: ' + aFileName);
     aError := 'emulator.ini not found';
     Exit;
   end;
   rootDir := ExtractFileDir(ExpandFileName(aFileName));
+  LogInfo('config root: ' + rootDir);
   try
     Result.Run := ReadGlobalIniValue(aFileName, 'Run');
     Result.EnableThrottle := ParseBoolValue(ReadGlobalIniValue(aFileName, 'Throttle'), False);
@@ -448,8 +612,8 @@ begin
   FVideoMode := 'graphic';
   FAutoStart := 'autostart.prg';
   FHasROMDir := True;
-  FROMDir := 'ROMS';
-  FSDDir := 'SD';
+  FROMDir := 'ROMs';
+  FSDDir := 'Disks';
 end;
 
 procedure TComputerConfig.AddROM(const aBank: integer; const aFileName: string);

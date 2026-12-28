@@ -152,7 +152,6 @@ type
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
-    function ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
     procedure ShutdownEmulator;
     {$ifdef USE_LCL}
     procedure HandleDebug(var Msg: TLMessage); message WM_DEVICE_MESSAGE;
@@ -547,48 +546,6 @@ begin
       Inc(Result);
     end;
   end;
-end;
-
-function TfmDevice.ResolveConfigPath(const aConfig: TComputerConfig; const aPath: string; const aDirectory: boolean): string;
-var
-  candidates: array[0..3] of string;
-  i: integer;
-  rootDir: string;
-
-  function Exists(const aName: string): boolean;
-  begin
-    if aDirectory then begin
-      Result := DirectoryExists(aName);
-    end
-    else begin
-      Result := FileExists(aName);
-    end;
-  end;
-
-begin
-  Result := '';
-  if (aPath = '') then begin
-    Exit;
-  end;
-  if (aPath[1] = PathDelim) or ((Length(aPath) > 1) and (aPath[2] = ':')) then begin
-    Result := aPath;
-    Exit;
-  end;
-  rootDir := Trim(aConfig.ConfigRoot);
-  if (rootDir = '') then begin
-    rootDir := ExtractFileDir(aConfig.ConfigFile);
-  end;
-  candidates[0] := IncludeTrailingPathDelimiter(rootDir) + aPath;
-  candidates[1] := IncludeTrailingPathDelimiter(ExtractFileDir(aConfig.ConfigFile)) + aPath;
-  candidates[2] := IncludeTrailingPathDelimiter(ExtractFileDir(ParamStr(0))) + aPath;
-  candidates[3] := IncludeTrailingPathDelimiter(GetCurrentDir) + aPath;
-  for i := low(candidates) to high(candidates) do begin
-    if Exists(candidates[i]) then begin
-      Result := candidates[i];
-      Exit;
-    end;
-  end;
-  Result := candidates[0];
 end;
 
 procedure TfmDevice.ShutdownEmulator;
@@ -1707,8 +1664,8 @@ begin
               drawLeft(dgDevices.Canvas, aRect, GetEnumName(TypeInfo(d.Status), Ord(d.Status)));
             end;
             7: begin
-              if (d.ThreadID <> 0) then begin
-                drawLeft(dgDevices.Canvas, aRect, d.ClassName + ' [' + IntToStr(d.ThreadID) + ']');
+              if (PtrUInt(d.ThreadID) <> 0) then begin
+                drawLeft(dgDevices.Canvas, aRect, d.ClassName + ' [' + IntToStr(QWord(PtrUInt(d.ThreadID))) + ']');
               end
               else begin
                 drawLeft(dgDevices.Canvas, aRect, d.ClassName);

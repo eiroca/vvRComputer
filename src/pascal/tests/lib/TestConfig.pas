@@ -45,6 +45,32 @@ type
 
 implementation
 
+procedure RemoveTree(const aDir: string);
+var
+  sr: TSearchRec;
+  path: string;
+begin
+  if FindFirst(IncludeTrailingPathDelimiter(aDir) + '*', faAnyFile, sr) = 0 then begin
+    try
+      repeat
+        if (sr.Name = '.') or (sr.Name = '..') then begin
+          Continue;
+        end;
+        path := IncludeTrailingPathDelimiter(aDir) + sr.Name;
+        if ((sr.Attr and faDirectory) <> 0) then begin
+          RemoveTree(path);
+        end
+        else begin
+          DeleteFile(path);
+        end;
+      until FindNext(sr) <> 0;
+    finally
+      FindClose(sr);
+    end;
+  end;
+  RemoveDir(aDir);
+end;
+
 procedure TTestConfig.SetUp;
 begin
   inherited;
@@ -60,7 +86,7 @@ begin
     DeleteFile(fFiles[i]);
   end;
   for i := fDirs.Count - 1 downto 0 do begin
-    RemoveDir(fDirs[i]);
+    RemoveTree(fDirs[i]);
   end;
   FreeAndNil(fFiles);
   FreeAndNil(fDirs);
@@ -78,7 +104,7 @@ function TTestConfig.TempDir(const suffix: string): string;
 begin
   Result := IncludeTrailingPathDelimiter(GetTempDir) + 'vvr_dir_' + IntToStr(GetProcessID) + '_' + IntToStr(fDirs.Count) + suffix;
   fDirs.Add(Result);
-  RemoveDir(Result);
+  RemoveTree(Result);
   if not CreateDir(Result) then begin
     raise Exception.Create('Unable to create temp dir: ' + Result);
   end;

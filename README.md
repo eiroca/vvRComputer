@@ -29,7 +29,7 @@ CPU = 8080
 VDU = Generic
 SDU = Generic
 CPM_emulation = 1
-ROMDir = ROMS
+ROMDir = ROMs
 ```
 
 `emulator.ini`:
@@ -54,14 +54,14 @@ Supported keys:
 - `Speed`: CPU speed in MHz (default: 1)
 - `ResetAddress`: address where the CPU starts on first boot and after reset (default: `$0000`; DAI uses `$C000`)
 - `Console Mode`: if `1`, at startup skip reset and run the `AutoStart` program directly (default: `0`)
-- `AutoStart`: program loaded and run when `Console Mode = 1` (default: `autostart.prg`; empty disables)
+- `AutoStart`: program loaded and run when `Console Mode = 1` (default: `autostart.prg`; empty disables; DAI uses `Progs/autostart.prg`)
 - `VDU`: video device type (`Generic` or `None`)
 - `SDU` / `SPU`: sound device type (`Generic` or `None`)
 - `CPM_emulation`: enable CP/M BDOS console interception where supported
 - `video_mode`: `graphic` (default) or `test`; shows only the Video or Terminal tab
 - `DCE`: enable DAI DCE bus/8255 PIO and SD-card interface (default: 1)
 - `SDDir`: directory mapped as DAI DCE SD-card root
-- `ROMDir`: directory containing `bank_XXXX.bin` files (defaults to `ROMS`)
+- `ROMDir`: directory containing `bank_XXXX.bin` files (defaults to `ROMs`)
 - `ROM` / `ROMBank` and `ROM0..N` / `ROM0Bank..NBank`: explicit ROM files
   and their banks; when the bank is omitted it is inferred from `bank_XXXX.bin`
 
@@ -89,19 +89,20 @@ VDU = DAI
 SDU = DAI
 CPM_emulation = 0
 DCE = 0
-AutoStart = autostart.prg
-ROMDir = ROMS
-SDDir = Disk
+AutoStart = Progs/autostart.prg
+ROMDir = ROMs
+SDDir = Disks
 ```
 
 DAI-specific notes:
 
-- `ROMDir` defaults to `ROMS` and expects `dai.bin`, `dai00..03.bin` and
+- `ROMDir` defaults to `ROMs` and expects `dai.bin`, `dai00..03.bin` and
   optionally `daiio.bin`; `nch.bin` is the character font used by the DAI video
-  renderer.
+  renderer. The DAI machine folder also contains the `Disks`, `Tapes` and
+  `Progs` directories (used for `SDDir` and program storage).
 - With `Console Mode = 1` the reset is skipped at startup and the `AutoStart`
   program is loaded and executed directly (the screenshot shows
-  `config/DAI/autostart.prg`).
+  `config/DAI/Progs/autostart.prg`).
 - `DCE = 0` in the bundled configuration uses the plain DAI firmware; with
   `DCE = 1` the DCE bus/8255 PIO is enabled and maps `SDDir` as the SD-card
   root (SD-DOS).

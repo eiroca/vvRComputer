@@ -443,7 +443,7 @@ var
   size: integer;
   {$endif}
 begin
-  LogMsg := IntToStr(GetThreadID) + ' - ' + Msg;
+  LogMsg := IntToStr(QWord(PtrUInt(GetThreadID))) + ' - ' + Msg;
   LogDebug(LogMsg);
   {$ifdef USE_LCL}
   if MessageHandler = 0 then begin

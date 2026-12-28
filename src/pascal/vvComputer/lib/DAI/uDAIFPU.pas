@@ -300,7 +300,8 @@ end;
 
 procedure TDAIFPU.WriteFloat(const aOffset: integer; const aValue: double);
 var
-  absv, m: double;
+  absv: double;
+  m: Extended;
   ex: integer;
   mant: int64;
   signByte, expByte: byte;
@@ -717,7 +718,8 @@ end;
 
 procedure TDAIFPU.OpBasicF;
 var
-  a, b, r, m: double;
+  a, b, r: double;
+  m: Extended;
   ex: integer;
   op: byte;
 begin
@@ -765,7 +767,8 @@ end;
 
 procedure TDAIFPU.OpFFunc;
 var
-  a, x, m: double;
+  a, x: double;
+  m: Extended;
   ex: integer;
   ok: boolean;
   op: byte;
@@ -864,7 +867,8 @@ end;
 
 procedure TDAIFPU.OpPwr;
 var
-  a, b, x, m: double;
+  a, b, x: double;
+  m: Extended;
   ex: integer;
   ok: boolean;
 begin
