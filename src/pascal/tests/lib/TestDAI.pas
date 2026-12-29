@@ -20,7 +20,7 @@ unit TestDAI;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry, LCLType,
+  Classes, SysUtils, fpcunit, testregistry,
   uCPU, uCPU_8080, uDevice, uDeviceMMU, uDeviceCPU, uDAI,
   uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo, uDAICassette;
 
@@ -43,12 +43,13 @@ type
     procedure WriteWav(const fileName: string; const aSamples: array of smallint);
     function NewMMU: TDAIMMU;
     function NewMemory: TDAITestMemory;
-    procedure DCEWByte(const aIO: TDAIDCE; const aValue: byte);
-    function DCERByte(const aIO: TDAIDCE): byte;
-    procedure DCESendName(const aIO: TDAIDCE; const aFileType: byte; const aName: string);
-    function DCESendCommand(const aIO: TDAIDCE; const aCmd: byte; const aParam: string): string;
-    procedure DCEReadLines(const aIO: TDAIDCE; const aLines: TStrings);
-    procedure DCEStartDir(const aIO: TDAIDCE; const aCmd: byte);
+    procedure DCEWByte(const aIO: TDAIDCESDDOS; const aValue: byte);
+    function DCERByte(const aIO: TDAIDCESDDOS): byte;
+    procedure DCESendName(const aIO: TDAIDCESDDOS; const aFileType: byte; const aName: string);
+    function DCELoadFile(const aIO: TDAIDCESDDOS; const aFileType: byte; const aName: string; const aSize: integer): string;
+    function DCESendCommand(const aIO: TDAIDCESDDOS; const aCmd: byte; const aParam: string): string;
+    procedure DCEReadLines(const aIO: TDAIDCESDDOS; const aLines: TStrings);
+    procedure DCEStartDir(const aIO: TDAIDCESDDOS; const aCmd: byte);
     function DCETestDir: string;
     procedure EmitByte(var aMem: TDAITestMemory; var aAddr: integer; const aValue: byte);
     procedure EmitControlWord(var aMem: TDAITestMemory; var aAddr: integer; const aResolution, aMode, aRepLines: integer; const aEnableChange, aUnitColor: boolean;
@@ -281,7 +282,7 @@ begin
   Result := IncludeTrailingPathDelimiter(fDir) + 'SD';
 end;
 
-procedure TTestDAI.DCEWByte(const aIO: TDAIDCE; const aValue: byte);
+procedure TTestDAI.DCEWByte(const aIO: TDAIDCESDDOS; const aValue: byte);
 var
   v: byte;
 begin
@@ -294,7 +295,7 @@ begin
   aIO.writeIO($FE02, v);
 end;
 
-function TTestDAI.DCERByte(const aIO: TDAIDCE): byte;
+function TTestDAI.DCERByte(const aIO: TDAIDCESDDOS): byte;
 var
   v: byte;
 begin
@@ -314,7 +315,7 @@ begin
   aIO.writeIO($FE02, v and $FE);
 end;
 
-procedure TTestDAI.DCESendName(const aIO: TDAIDCE; const aFileType: byte; const aName: string);
+procedure TTestDAI.DCESendName(const aIO: TDAIDCESDDOS; const aFileType: byte; const aName: string);
 var
   i: integer;
 begin
@@ -329,7 +330,30 @@ begin
   aIO.writeIO($FE02, 14);
 end;
 
-function TTestDAI.DCESendCommand(const aIO: TDAIDCE; const aCmd: byte; const aParam: string): string;
+function TTestDAI.DCELoadFile(const aIO: TDAIDCESDDOS; const aFileType: byte; const aName: string; const aSize: integer): string;
+var
+  v: byte;
+  i: integer;
+begin
+  aIO.writeIO($FE03, $8A);
+  aIO.writeIO($FE02, $00);
+  aIO.writeIO($FE02, 4);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $10) <> 0;
+  aIO.writeIO($FE02, $01);
+  DCESendName(aIO, aFileType, aName);
+  repeat
+    v := aIO.readIO($FE02);
+  until (v and $20) <> 0;
+  aIO.writeIO($FE02, $00);
+  Result := '';
+  for i := 1 to aSize do begin
+    Result := Result + chr(DCERByte(aIO));
+  end;
+end;
+
+function TTestDAI.DCESendCommand(const aIO: TDAIDCESDDOS; const aCmd: byte; const aParam: string): string;
 var
   v, b: byte;
   i: integer;
@@ -363,7 +387,7 @@ begin
   aIO.writeIO($FE02, $00);
 end;
 
-procedure TTestDAI.DCEReadLines(const aIO: TDAIDCE; const aLines: TStrings);
+procedure TTestDAI.DCEReadLines(const aIO: TDAIDCESDDOS; const aLines: TStrings);
 var
   b, v: byte;
   cur: string;
@@ -386,7 +410,7 @@ begin
   until False;
 end;
 
-procedure TTestDAI.DCEStartDir(const aIO: TDAIDCE; const aCmd: byte);
+procedure TTestDAI.DCEStartDir(const aIO: TDAIDCESDDOS; const aCmd: byte);
 var
   v: byte;
 begin
@@ -617,40 +641,34 @@ begin
   try
     AssertEquals('initial mask', 0, io.KeyboardScanMask);
     io.writeIO($FF07, $01);
-    AssertTrue('press 0', io.HandleKey(VK_0, True));
+    io.SetKeyPressed(0, 0, True);
     AssertEquals('col0 key0', $01, io.readIO($FF01));
-    AssertTrue('press 8', io.HandleKey(VK_8, True));
+    io.SetKeyPressed(0, 1, True);
     AssertEquals('col0 key0+8', $03, io.readIO($FF01));
     io.writeIO($FF07, $02);
     AssertEquals('col1 empty', $00, io.readIO($FF01));
-    AssertTrue('press H', io.HandleKey(VK_H, True));
-    AssertTrue('press A', io.HandleKey(VK_A, True));
+    io.SetKeyPressed(0, 3, True);
+    io.SetKeyPressed(1, 2, True);
     io.writeIO($FF07, $03);
     AssertEquals('two columns OR', $0F, io.readIO($FF01));
-    io.HandleKey(VK_0, False);
+    io.SetKeyPressed(0, 0, False);
     AssertEquals('release 0', $0E, io.readIO($FF01));
     io.writeIO($FFF7, $80);
-    AssertTrue('press shift', io.HandleKey(VK_SHIFT, True));
+    io.SetKeyPressed(7, 6, True);
     AssertEquals('shift mirror', $40, io.readIO($FFF1));
-    AssertFalse('unmapped F1', io.HandleKey(VK_F1, True));
-    AssertTrue('press colon key', io.HandleKey(VK_OEM_MINUS, True));
+    io.SetKeyPressed(2, 1, True);
     io.writeIO($FF07, $04);
-    AssertEquals('oem minus column2 bit1', $02, io.readIO($FF01));
-    io.HandleKey(VK_SHIFT, False);
+    AssertEquals('column2 bit1', $02, io.readIO($FF01));
+    io.SetKeyPressed(7, 6, False);
     io.writeIO($FF07, $80);
-    AssertTrue('press delete', io.HandleKey(VK_DELETE, True));
+    io.SetKeyPressed(7, 5, True);
     AssertEquals('col7 delete', $20, io.readIO($FF01));
-    io.HandleKey(VK_DELETE, False);
-    AssertTrue('press backspace', io.HandleKey(VK_BACK, True));
-    AssertEquals('col7 backspace as delete', $20, io.readIO($FF01));
-    io.HandleKey(VK_BACK, False);
+    io.SetKeyPressed(7, 5, False);
     io.writeIO($FF07, $40);
-    AssertTrue('press pause/break', io.HandleKey(VK_PAUSE, True));
+    io.SetKeyPressed(6, 6, True);
     AssertEquals('col6 break', $40, io.readIO($FF01));
-    io.HandleKey(VK_PAUSE, False);
-    AssertTrue('press cancel/break', io.HandleKey(VK_CANCEL, True));
-    AssertEquals('col6 break cancel', $40, io.readIO($FF01));
-    io.HandleKey(VK_CANCEL, False);
+    io.SetKeyPressed(6, 6, False);
+    io.ClearKeys;
     io.Reset;
     AssertEquals('reset mask', 0, io.KeyboardScanMask);
     AssertEquals('reset keys', 0, io.readIO($FFF1));
@@ -666,14 +684,14 @@ begin
   mmu := NewMMU;
   try
     mmu.writeMemory($FF07, $01);
-    AssertTrue('mmu press H', mmu.IO.HandleKey(VK_H, True));
+    mmu.IO.SetKeyPressed(0, 3, True);
     AssertEquals('mmu reads H', $08, mmu.readMemory($FF01));
     mmu.writeMemory($FF17, $02);
     AssertEquals('mmu mirror col1 empty', 0, mmu.readMemory($FF11));
-    AssertTrue('mmu press A', mmu.IO.HandleKey(VK_A, True));
+    mmu.IO.SetKeyPressed(1, 2, True);
     AssertEquals('mmu mirror col1 A', $04, mmu.readMemory($FF11));
-    mmu.IO.HandleKey(VK_H, False);
-    mmu.IO.HandleKey(VK_A, False);
+    mmu.IO.SetKeyPressed(0, 3, False);
+    mmu.IO.SetKeyPressed(1, 2, False);
     AssertEquals('mmu keys released', 0, mmu.readMemory($FF11));
   finally
     mmu.Free;
@@ -849,7 +867,7 @@ begin
     mmu.writeMemory($FFF4, $0C); // IA enable + XI7
     mmu.writeMemory($FFF8, $40); // timer 4 interrupt mask
     mmu.writeMemory($FFF7, $01); // keyboard column 0
-    AssertTrue('timer4 press H', mmu.IO.HandleKey(VK_H, True));
+    mmu.IO.SetKeyPressed(0, 3, True);
     mmu.writeMemory($FFFC, $01); // timer 4 reload: 1 * 128 cycles
     mmu.IO.AdvanceCycles(128);
     AssertTrue('timer4 via MMU asserted', mmu.IO.InterruptLineAsserted);
@@ -1032,7 +1050,7 @@ begin
     mmu.writeMemory($0034, $00);
     mmu.writeMemory($0035, $02);
     mmu.writeMemory($0036, $76);
-    AssertTrue('press H', mmu.IO.HandleKey(VK_H, True));
+    mmu.IO.SetKeyPressed(0, 3, True);
     addr := $0100;
     cpu.RunCPU(addr, 1000);
     AssertEquals('keyboard IRQ handler read H', $08, mmu.readMemory($0200));
@@ -1170,11 +1188,11 @@ procedure TTestDAI.TestDCEBoot;
 const
   BOOT: array[0..3] of byte = (205, 0, 240, 201);
 var
-  io: TDAIDCE;
+  io: TDAIDCESDDOS;
   v, b: byte;
   i: integer;
 begin
-  io := TDAIDCE.Create(nil, DCETestDir);
+  io := TDAIDCESDDOS.Create(nil, DCETestDir);
   try
     io.Reset;
     io.writeIO($FE03, $98);
@@ -1215,7 +1233,7 @@ procedure TTestDAI.TestDCEFiles;
 const
   Data = 'ABC';
 var
-  io: TDAIDCE;
+  io: TDAIDCESDDOS;
   sd: string;
   v: byte;
   i: integer;
@@ -1224,7 +1242,7 @@ var
 begin
   sd := DCETestDir;
   ForceDirectories(sd);
-  io := TDAIDCE.Create(nil, sd);
+  io := TDAIDCESDDOS.Create(nil, sd);
   try
     // SAVE
     io.writeIO($FE03, $8A);
@@ -1293,24 +1311,48 @@ begin
       content := content + chr(DCERByte(io));
     end;
     AssertEquals('load content', 'ABC', content);
+
+    // SD-DOS always appends .BAS/.BIN/.TAB/.BAD to the requested name.
+    // Accept host DAI tape files that already have the .dai extension, both
+    // when the user types the base name and when the extension is explicit.
+    fs := TFileStream.Create(IncludeTrailingPathDelimiter(sd) + 'helloworld.dai', fmCreate);
+    try
+      fs.WriteByte(Ord('X'));
+      fs.WriteByte(Ord('Y'));
+      fs.WriteByte(Ord('Z'));
+    finally
+      fs.Free;
+    end;
+    AssertEquals('load .dai by base name', 'XYZ', DCELoadFile(io, 48, 'HELLOWORLD', 3));
+    AssertEquals('load .dai by full name', 'XYZ', DCELoadFile(io, 48, 'HELLOWORLD.DAI', 3));
+    try
+      DCELoadFile(io, 48, 'MISSING', 1);
+      Fail('missing file should assert DCE error');
+    except
+      on E: Exception do begin
+        AssertEquals('missing file error', 'DCE error answer', E.Message);
+      end;
+    end;
+    AssertEquals('load after error', 'XYZ', DCELoadFile(io, 48, 'HELLOWORLD', 3));
   finally
     io.Free;
     DeleteFile(IncludeTrailingPathDelimiter(sd) + 'TEST.BAS');
     DeleteFile(IncludeTrailingPathDelimiter(sd) + 'LOAD.BIN');
+    DeleteFile(IncludeTrailingPathDelimiter(sd) + 'helloworld.dai');
     RemoveDir(sd);
   end;
 end;
 
 procedure TTestDAI.TestDCEFileCommands;
 var
-  io: TDAIDCE;
+  io: TDAIDCESDDOS;
   mmu: TDAIMMU;
   sd, path: string;
   fs: TFileStream;
 begin
   sd := DCETestDir;
   ForceDirectories(sd);
-  io := TDAIDCE.Create(nil, sd);
+  io := TDAIDCESDDOS.Create(nil, sd);
   try
     AssertEquals('delete missing param', 'ERROR, missing parameter', DCESendCommand(io, 2, ''));
     AssertEquals('delete missing file', 'ERROR, no file deleted', DCESendCommand(io, 2, 'NONE'));
@@ -1361,7 +1403,7 @@ begin
   ForceDirectories(sd);
   mmu := NewMMU;
   try
-    mmu.DCE.SDRoot := sd;
+    TDAIDCESDDOS(mmu.DCE).SDRoot := sd;
     mmu.writeMemory($FE03, $8A);
     mmu.writeMemory($FE00, $41);
     AssertEquals('MMU DCE PA latch', $41, mmu.readMemory($FE00));
@@ -1374,7 +1416,7 @@ end;
 
 procedure TTestDAI.TestDCEDirAbout;
 var
-  io: TDAIDCE;
+  io: TDAIDCESDDOS;
   sd: string;
   fs: TFileStream;
   Lines: TStringList;
@@ -1399,7 +1441,7 @@ begin
   finally
     fs.Free;
   end;
-  io := TDAIDCE.Create(nil, sd);
+  io := TDAIDCESDDOS.Create(nil, sd);
   Lines := TStringList.Create;
   try
     DCEStartDir(io, 1);

@@ -179,7 +179,12 @@ end;
 
 constructor TScreenTerminal.Create(const sizeX, sizeY: integer);
 begin
-  crt := TFileStream.Create('crt.out', fmCreate);
+  crt := nil;
+  try
+    crt := TFileStream.Create('crt.out', fmCreate or fmShareDenyNone);
+  except
+    crt := nil;
+  end;
   ScreenHeight := SizeY;
   ScreenWidth := SizeX;
   SetLength(screen, ScreenHeight, ScreenWidth);
@@ -222,7 +227,9 @@ end;
 
 procedure TScreenTerminal.WriteChar(E: iSize8);
 begin
-  crt.WriteByte(E);
+  if (crt <> nil) then begin
+    crt.WriteByte(E);
+  end;
   case E of
     9: begin
       curX := ((curX + tabSize) and $F8);
@@ -253,8 +260,8 @@ end;
 
 destructor TScreenTerminal.Destroy;
 begin
-  inherited Destroy;
   FreeAndNil(crt);
+  inherited Destroy;
 end;
 
 { TToolkitCPM }

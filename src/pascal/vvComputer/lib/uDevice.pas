@@ -23,16 +23,7 @@ uses
   {$ifdef unix}
   cthreads,
   {$endif}
-  {$ifdef USE_LCL}
-  Forms, LMessages, LCLIntf, LCLType, LCLProc,
-  {$endif}
   Classes, SysUtils, Generics.Collections, uLog;
-
-  {$ifdef USE_LCL}
-const
-  WM_DEVICE_MESSAGE = LM_USER + 2020;
-  WM_CPU_TRACE = LM_USER + 2021;
-  {$endif}
 
 const
   MaxDevices = 16;
@@ -131,6 +122,7 @@ type
 
 type
   TStatusEvent = procedure(Status: string) of object;
+  TLogMessageEvent = procedure(const aMsg: string) of object;
 
 const
   MAX_WAITS: integer = 100;
@@ -172,9 +164,7 @@ type
     commands: TThreadList;
     maxCmd: integer;
   private
-    {$ifdef USE_LCL}
-    FMessageHandler: HWND;
-    {$endif}
+    FOnLogMessage: TLogMessageEvent;
     FStatus: DeviceStatus;
   private
     function getDeviceConf: DeviceConfType;
@@ -185,9 +175,7 @@ type
     devDef: DeviceType;
     FLocker: DeviceRange;
   public
-    {$ifdef USE_LCL}
-    property MessageHandler: HWND read FMessageHandler write FMessageHandler;
-    {$endif}
+    property OnLogMessage: TLogMessageEvent read FOnLogMessage write FOnLogMessage;
     property isBusy: boolean read GetIsBusy;
     property locker: DeviceRange read FLocker;
     property Conf: DeviceConfType read getDeviceConf;
@@ -438,26 +426,12 @@ end;
 procedure TDevice.logMessage(Msg: string);
 var
   LogMsg: string;
-  {$ifdef USE_LCL}
-  PMessage: pchar;
-  size: integer;
-  {$endif}
 begin
   LogMsg := IntToStr(QWord(PtrUInt(GetThreadID))) + ' - ' + Msg;
   LogDebug(LogMsg);
-  {$ifdef USE_LCL}
-  if MessageHandler = 0 then begin
-    Exit;
+  if Assigned(FOnLogMessage) then begin
+    FOnLogMessage(LogMsg);
   end;
-  size := Length(LogMsg) + 1;
-  PMessage := StrAlloc(size);
-  StrCopy(PMessage, PChar(LogMsg));
-  PostMessage(MessageHandler, WM_DEVICE_MESSAGE, WParam(PMessage), 0);
-  {$else}
-  if not IsLogActive then begin
-    Writeln(StdErr, LogMsg);
-  end;
-  {$endif}
 end;
 
 function TDevice.Wait: RegisterValue;

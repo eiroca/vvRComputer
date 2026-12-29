@@ -32,7 +32,7 @@ type
 
   iSize8 = int32; // can hold a 8 bits register + overflow (9 bits min)
   iSize16 = int32; // can hold a 16 bits register + overflow (17 bits min)
-  iSize32 = uint32;
+  iSize32 = int64; // can hold a 32 bits register
   PSize32 = ^iSize32;
 
 const

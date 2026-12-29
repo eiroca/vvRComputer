@@ -16,28 +16,15 @@ object fmDevice: TfmDevice
     Width = 1067
     Panels = <>
   end
-  object tmrDeviceInfo: TTimer
-    Interval = 500
-    OnTimer = tmrDeviceInfoTimer
-    Left = 16
-    Top = 8
-  end
-  object tmrCpuSlice: TTimer
-    Enabled = False
-    Interval = 1
-    OnTimer = tmrCpuSliceTimer
-    Left = 64
-    Top = 8
-  end
   object pcComputer: TPageControl
     Left = 0
     Height = 525
     Top = 0
     Width = 1067
-    ActivePage = TabSheetDisplay
+    ActivePage = TabSheetCommands
     Align = alClient
     AutoSize = True
-    TabIndex = 0
+    TabIndex = 2
     TabOrder = 1
     OnChange = pcComputerEnter
     object TabSheetDisplay: TTabSheet
@@ -52,12 +39,12 @@ object fmDevice: TfmDevice
       ClientWidth = 1057
       object pnTapeTop: TPanel
         Left = 0
-        Height = 96
-        Top = 0
+        Height = 56
+        Top = 96
         Width = 1057
         Align = alTop
         BevelOuter = bvNone
-        ClientHeight = 96
+        ClientHeight = 56
         ClientWidth = 1057
         TabOrder = 0
         object lTapeFile: TLabel
@@ -72,7 +59,7 @@ object fmDevice: TfmDevice
           Left = 75
           Height = 36
           Top = 8
-          Width = 620
+          Width = 533
           DialogTitle = 'Select DAI tape file'
           Filter = 'DAI tape (*.dai;*.wav)|*.dai;*.wav|All files (*.*)|*.*'
           FilterIndex = 0
@@ -84,7 +71,7 @@ object fmDevice: TfmDevice
           TabOrder = 0
         end
         object btTapeLoad: TButton
-          Left = 703
+          Left = 616
           Height = 35
           Top = 9
           Width = 50
@@ -94,9 +81,9 @@ object fmDevice: TfmDevice
           OnClick = btTapeLoadClick
         end
         object btTapeRewind: TButton
-          Left = 771
+          Left = 672
           Height = 35
-          Top = 9
+          Top = 8
           Width = 67
           AutoSize = True
           Caption = 'Rewind'
@@ -104,7 +91,7 @@ object fmDevice: TfmDevice
           OnClick = btTapeRewindClick
         end
         object btTapeEject: TButton
-          Left = 859
+          Left = 744
           Height = 35
           Top = 9
           Width = 51
@@ -114,9 +101,9 @@ object fmDevice: TfmDevice
           OnClick = btTapeEjectClick
         end
         object lTapeStatus: TLabel
-          Left = 8
+          Left = 808
           Height = 19
-          Top = 56
+          Top = 16
           Width = 107
           Caption = 'No tape loaded'
           ParentColor = False
@@ -125,7 +112,7 @@ object fmDevice: TfmDevice
       object pnToolsTop: TPanel
         Left = 0
         Height = 96
-        Top = 96
+        Top = 0
         Width = 1057
         Align = alTop
         AutoSize = True
@@ -333,8 +320,8 @@ object fmDevice: TfmDevice
       end
       object mTools: TMemo
         Left = 0
-        Height = 300
-        Top = 192
+        Height = 340
+        Top = 152
         Width = 1057
         Align = alClient
         Font.CharSet = ANSI_CHARSET
@@ -461,7 +448,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'ID'
             Width = 64
-          end        
+          end
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -473,7 +460,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'Type'
             Width = 64
-          end        
+          end
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -485,19 +472,19 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'SubType'
             Width = 64
-          end        
+          end
           item
             Title.Alignment = taCenter
             Title.Font.Style = [fsBold]
             Title.Caption = '+RAM'
             Width = 64
-          end        
+          end
           item
             Title.Alignment = taCenter
             Title.Font.Style = [fsBold]
             Title.Caption = '+ROM'
             Width = 64
-          end        
+          end
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -509,7 +496,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = '-RAM'
             Width = 64
-          end        
+          end
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -520,18 +507,6 @@ object fmDevice: TfmDevice
             Title.Font.Quality = fqDraft
             Title.Font.Style = [fsBold, fsItalic]
             Title.Caption = 'Status'
-          end        
-          item
-            Title.Alignment = taCenter
-            Title.Font.CharSet = ANSI_CHARSET
-            Title.Font.Color = clBlack
-            Title.Font.Height = -12
-            Title.Font.Name = 'Segoe UI'
-            Title.Font.Pitch = fpVariable
-            Title.Font.Quality = fqDraft
-            Title.Font.Style = [fsBold]
-            Title.Caption = 'Thread'
-            Width = 160
           end
           item
             Title.Alignment = taCenter
@@ -544,6 +519,18 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'Info'
             Width = 140
+          end
+          item
+            Title.Alignment = taCenter
+            Title.Font.CharSet = ANSI_CHARSET
+            Title.Font.Color = clBlack
+            Title.Font.Height = -12
+            Title.Font.Name = 'Segoe UI'
+            Title.Font.Pitch = fpVariable
+            Title.Font.Quality = fqDraft
+            Title.Font.Style = [fsBold]
+            Title.Caption = 'Thread'
+            Width = 160
           end>
         ExtendedSelect = False
         FixedCols = 0
@@ -742,5 +729,18 @@ object fmDevice: TfmDevice
         OnChange = cbTapeFastChange
       end
     end
+  end
+  object tmrDeviceInfo: TTimer
+    Interval = 500
+    OnTimer = tmrDeviceInfoTimer
+    Left = 632
+    Top = 352
+  end
+  object tmrCpuSlice: TTimer
+    Enabled = False
+    Interval = 1
+    OnTimer = tmrCpuSliceTimer
+    Left = 744
+    Top = 336
   end
 end

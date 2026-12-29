@@ -22,7 +22,6 @@ interface
 uses
   uDevice, uDeviceMMU, uCPU, uCPU_8080, uCPU_8080U, uCPU_8085, uCPU_8085U, uCPU_6502, uCPU_6502U,
   uCPU_65C02, uCPU_65C02R, uEmuCPM, uMisc,
-  LCLIntf, LCLType, LCLProc, Forms,
   Classes, SysUtils, Generics.Collections;
 
 const
@@ -57,6 +56,7 @@ type
   TProcessorUnitBase = class(TDevice)
   private
     FTraceOn: boolean;
+    FOnTrace: TLogMessageEvent;
   public
     function GetCPUInfo: RCPUInfo; virtual; abstract;
     function GetCPUStatus: RCPUStatus; virtual; abstract;
@@ -92,6 +92,7 @@ type
     property Opers: int64 read GetCPUOpers;
     property Cycles: int64 read GetCPUCycles;
     property ResetAddress: iSize16 read GetResetAddress write SetResetAddress;
+    property OnTrace: TLogMessageEvent read FOnTrace write FOnTrace;
   end;
 
   TCPUFactory = class
@@ -208,19 +209,10 @@ begin
 end;
 
 procedure TProcessorUnitBase.logTrace(Msg: string);
-{$ifdef USE_LCL}
-var
-  PMessage: pchar;
-{$endif}
 begin
-  {$ifdef USE_LCL}
-  if MessageHandler = 0 then begin
-    Exit;
+  if Assigned(FOnTrace) then begin
+    FOnTrace(Msg);
   end;
-  PMessage := StrAlloc(Length(Msg) + 1);
-  StrCopy(PMessage, PChar(Msg));
-  PostMessage(MessageHandler, WM_CPU_TRACE, WParam(PMessage), 0);
-  {$endif}
 end;
 
 procedure TProcessorUnitBase.Trace(const traceOn: boolean);

@@ -31,10 +31,46 @@ const
   DCESubTypeName: array[0..0] of string = ('DAI DCE');
 
 type
-  { TDAIDCE }
+  { TDAIDCEBase }
 
 {
-  TDAIDCE - Arduino DCE/SD-card interface emulated on the 8255 PIO at $FE00-$FEFF.
+  TDAIDCEBase - generic DAI DCE 8255 PIO device.
+
+  Implements the common 8255-compatible port model mapped on $FE00-$FEFF:
+    $FE00/$FE01/$FE02/$FE03 : Port A, Port B, Port C and control/BSR register
+                              (mirrored across $FE00-$FEFF; $FE3E aliases Port C).
+  Port A/B/C latches, direction bits, BSR control writes and the external
+  input/answer latches are handled here. Subclasses implement the attached
+  card protocol through the Handle* hooks.
+}
+  TDAIDCEBase = class(TDevice)
+  protected
+    FControl: byte;
+    FPortA: byte;
+    FPortB: byte;
+    FPortC: byte;
+    FDataA: byte;
+    FDataB: byte;
+    FAnswer: byte;
+    procedure ResetPorts;
+    procedure HandlePortBWrite; virtual;
+    procedure HandlePortCWrite; virtual;
+    procedure HandlePortCRead(const aValue: byte); virtual;
+    procedure HandleControlWrite(const aValue: byte); virtual;
+    function SignalReset(const p1, p2: SignalValue): SignalValue; override;
+  public
+    constructor Create(aHub: TDeviceHub = nil);
+    destructor Destroy; override;
+    procedure DoTask; override;
+    procedure Reset; virtual;
+    function readIO(const address: iSize16): iSize8; virtual;
+    procedure writeIO(const address: iSize16; const val: iSize8); virtual;
+  end;
+
+  { TDAIDCESDDOS }
+
+{
+  TDAIDCESDDOS - Arduino DCE/SD-card interface emulated on the 8255 PIO at $FE00-$FEFF.
 
   8255 registers selected by address bit 1..0 (mirrored across $FE00-$FEFF):
     $FE00/$FE01/$FE02/$FE03 : Port A (DATA), Port B (DATA), Port C (ORDER/ANSWER),
@@ -76,16 +112,9 @@ type
 
   TDCEPayload = (dcePayloadCommand, dcePayloadDir);
 
-  TDAIDCE = class(TDevice)
+  TDAIDCESDDOS = class(TDAIDCEBase)
   private
     FSDRoot: string;
-    FControl: byte;
-    FPortA: byte;
-    FPortB: byte;
-    FPortC: byte;
-    FDataA: byte;
-    FDataB: byte;
-    FAnswer: byte;
     FArduinoState: TDCEState;
     FBootIndex: integer;
     FPendingCommand: integer;
@@ -126,26 +155,173 @@ type
     procedure ExecutePendingCommand;
     procedure StartLineByte;
     procedure StartCommand(const aCmd: integer);
-    procedure HandlePortCWrite;
-    procedure HandlePortBWrite;
-    procedure HandleControlWrite(const aValue: byte);
   protected
-    function SignalReset(const p1, p2: SignalValue): SignalValue; override;
+    procedure HandlePortBWrite; override;
+    procedure HandlePortCWrite; override;
+    procedure HandlePortCRead(const aValue: byte); override;
+    procedure HandleControlWrite(const aValue: byte); override;
   public
     constructor Create(aHub: TDeviceHub = nil; const aSDRoot: string = '');
     destructor Destroy; override;
-    procedure DoTask; override;
-    procedure Reset;
+    procedure Reset; override;
     property SDRoot: string read FSDRoot write SetSDRoot;
     property CommandCount: int64 read FCommandCount;
-  public
-    function readIO(const address: iSize16): iSize8;
-    procedure writeIO(const address: iSize16; const val: iSize8);
   end;
 
 implementation
 
-{ TDAIDCE }
+{ TDAIDCEBase }
+
+constructor TDAIDCEBase.Create(aHub: TDeviceHub = nil);
+begin
+  inherited Create;
+  FreeOnTerminate := False;
+  devDef.conf.devID := DU_DCE;
+  devDef.conf.devSubType := DU_DCE_DAI;
+  devDef.conf.vendor := EIROCA;
+  ResetPorts;
+  if (aHub <> nil) then begin
+    devNum := aHub.AddDevice(Self);
+  end;
+end;
+
+destructor TDAIDCEBase.Destroy;
+begin
+  Terminate;
+  if Suspended then begin
+    Start;
+  end;
+  inherited Destroy;
+end;
+
+procedure TDAIDCEBase.DoTask;
+begin
+  Sleep(10);
+end;
+
+function TDAIDCEBase.SignalReset(const p1, p2: SignalValue): SignalValue;
+begin
+  Reset;
+  Result := inherited SignalReset(p1, p2);
+end;
+
+procedure TDAIDCEBase.ResetPorts;
+begin
+  FControl := $8A;
+  FPortA := 0;
+  FPortB := 0;
+  FPortC := 0;
+  FDataA := 0;
+  FDataB := 0;
+  FAnswer := 0;
+end;
+
+procedure TDAIDCEBase.Reset;
+begin
+  ResetPorts;
+end;
+
+procedure TDAIDCEBase.HandlePortBWrite;
+begin
+end;
+
+procedure TDAIDCEBase.HandlePortCWrite;
+begin
+end;
+
+procedure TDAIDCEBase.HandlePortCRead(const aValue: byte);
+begin
+end;
+
+procedure TDAIDCEBase.HandleControlWrite(const aValue: byte);
+begin
+end;
+
+function TDAIDCEBase.readIO(const address: iSize16): iSize8;
+var
+  reg: integer;
+  low, high: byte;
+begin
+  Result := 0;
+  reg := address and 3;
+  case reg of
+    0: begin
+      if ((FControl and $10) <> 0) then begin
+        Result := FDataA;
+      end
+      else begin
+        Result := FPortA;
+      end;
+    end;
+    1: begin
+      if ((FControl and $02) <> 0) then begin
+        Result := FDataB;
+      end
+      else begin
+        Result := FPortB;
+      end;
+    end;
+    2: begin
+      if ((FControl and $01) = 0) then begin
+        low := FPortC and $0F;
+      end
+      else begin
+        low := 0;
+      end;
+      if ((FControl and $08) <> 0) then begin
+        high := (FAnswer and $0F) shl 4;
+      end
+      else begin
+        high := FPortC and $F0;
+      end;
+      Result := low or high;
+      HandlePortCRead(Result);
+    end;
+    3: begin
+      Result := FControl;
+    end;
+  end;
+end;
+
+procedure TDAIDCEBase.writeIO(const address: iSize16; const val: iSize8);
+var
+  reg, bitNum: integer;
+  v: byte;
+begin
+  reg := address and 3;
+  v := byte(val);
+  case reg of
+    0: begin
+      FPortA := v;
+    end;
+    1: begin
+      FPortB := v;
+      HandlePortBWrite;
+    end;
+    2: begin
+      FPortC := v;
+      HandlePortCWrite;
+    end;
+    3: begin
+      if ((v and $80) <> 0) then begin
+        FControl := v;
+        HandleControlWrite(v);
+      end
+      else begin
+        bitNum := (v shr 1) and 7;
+        if ((v and $01) <> 0) then begin
+          FPortC := FPortC or (1 shl bitNum);
+        end
+        else begin
+          FPortC := FPortC and not (1 shl bitNum);
+        end;
+        HandlePortCWrite;
+      end;
+    end;
+  end;
+end;
+
+{ TDAIDCESDDOS }
 
 const
   DCE_BOOT_INSTR: array[0..3] of byte = (205, 0, 240, 201);
@@ -188,64 +364,36 @@ begin
   end;
 end;
 
-constructor TDAIDCE.Create(aHub: TDeviceHub = nil; const aSDRoot: string = '');
+constructor TDAIDCESDDOS.Create(aHub: TDeviceHub = nil; const aSDRoot: string = '');
 begin
-  inherited Create;
-  FreeOnTerminate := False;
-  devDef.conf.devID := DU_DCE;
-  devDef.conf.devSubType := DU_DCE_DAI;
-  devDef.conf.vendor := EIROCA;
+  inherited Create(aHub);
   FSDRoot := aSDRoot;
   FLines := TStringList.Create;
-  if (aHub <> nil) then begin
-    devNum := aHub.AddDevice(Self);
-  end;
   Reset;
 end;
 
-destructor TDAIDCE.Destroy;
+destructor TDAIDCESDDOS.Destroy;
 begin
   ClearFileStream;
   FreeAndNil(FLines);
-  Terminate;
-  if Suspended then begin
-    Start;
-  end;
   inherited Destroy;
 end;
 
-procedure TDAIDCE.DoTask;
-begin
-  Sleep(10);
-end;
-
-function TDAIDCE.SignalReset(const p1, p2: SignalValue): SignalValue;
-begin
-  Reset;
-  Result := inherited SignalReset(p1, p2);
-end;
-
-procedure TDAIDCE.SetSDRoot(const aValue: string);
+procedure TDAIDCESDDOS.SetSDRoot(const aValue: string);
 begin
   FSDRoot := aValue;
 end;
 
-procedure TDAIDCE.ClearFileStream;
+procedure TDAIDCESDDOS.ClearFileStream;
 begin
   FreeAndNil(FFileStream);
 end;
 
-procedure TDAIDCE.Reset;
+procedure TDAIDCESDDOS.Reset;
 begin
+  inherited Reset;
   ClearFileStream;
   FLines.Clear;
-  FControl := $8A;
-  FPortA := 0;
-  FPortB := 0;
-  FPortC := 0;
-  FDataA := 0;
-  FDataB := 0;
-  FAnswer := 0;
   FArduinoState := dceIdle;
   FBootIndex := 0;
   FPendingCommand := 0;
@@ -262,7 +410,7 @@ begin
   FCommandCount := 0;
 end;
 
-function TDAIDCE.RootDirPath: string;
+function TDAIDCESDDOS.RootDirPath: string;
 begin
   if (FSDRoot = '') then begin
     Result := '';
@@ -272,7 +420,7 @@ begin
   end;
 end;
 
-function TDAIDCE.NormalizeRelative(const aName: string): string;
+function TDAIDCESDDOS.NormalizeRelative(const aName: string): string;
 var
   s, part: string;
   i: integer;
@@ -302,7 +450,7 @@ begin
   end;
 end;
 
-function TDAIDCE.FindExistingPath(const aName: string): string;
+function TDAIDCESDDOS.FindExistingPath(const aName: string): string;
 var
   rel, full, dir, base: string;
   sr: TSearchRec;
@@ -339,7 +487,7 @@ begin
   end;
 end;
 
-function TDAIDCE.MapNewPath(const aName: string): string;
+function TDAIDCESDDOS.MapNewPath(const aName: string): string;
 var
   rel, full: string;
 begin
@@ -358,7 +506,7 @@ begin
   Result := full;
 end;
 
-function TDAIDCE.ReadIndexFile(const aName: string; const aCreate: boolean): integer;
+function TDAIDCESDDOS.ReadIndexFile(const aName: string; const aCreate: boolean): integer;
 var
   path: string;
   fs: TFileStream;
@@ -399,7 +547,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.WriteIndexFile(const aName: string; const aIndex: integer);
+procedure TDAIDCESDDOS.WriteIndexFile(const aName: string; const aIndex: integer);
 var
   path: string;
   fs: TFileStream;
@@ -426,7 +574,7 @@ begin
   end;
 end;
 
-function TDAIDCE.ExtensionForType(const aFileType: byte): string;
+function TDAIDCESDDOS.ExtensionForType(const aFileType: byte): string;
 begin
   case aFileType of
     48: begin
@@ -444,7 +592,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.FinalizeName;
+procedure TDAIDCESDDOS.FinalizeName;
 var
   idxName: string;
 begin
@@ -462,7 +610,7 @@ begin
   FNameFinal := FNameBuffer + ExtensionForType(FNameFileType);
 end;
 
-procedure TDAIDCE.OpenSaveFile;
+procedure TDAIDCESDDOS.OpenSaveFile;
 var
   path: string;
 begin
@@ -484,7 +632,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.OpenLoadFile;
+procedure TDAIDCESDDOS.OpenLoadFile;
 var
   path: string;
 begin
@@ -493,6 +641,14 @@ begin
     Exit;
   end;
   path := FindExistingPath(FNameFinal);
+  if (path = '') or not FileExists(path) then begin
+    // Also accept host DAI tape files that keep their own extension, e.g.
+    // "helloworld" or "helloworld.dai" -> helloworld.dai (case-insensitive).
+    path := FindExistingPath(FNameBuffer);
+  end;
+  if (path = '') or not FileExists(path) then begin
+    path := FindExistingPath(FNameBuffer + '.DAI');
+  end;
   if (path = '') or not FileExists(path) then begin
     Exit;
   end;
@@ -503,7 +659,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.FinishLoad;
+procedure TDAIDCESDDOS.FinishLoad;
 begin
   ClearFileStream;
   if (FIndex > 0) then begin
@@ -514,7 +670,7 @@ begin
   FArduinoState := dceIdle;
 end;
 
-procedure TDAIDCE.FinishSave;
+procedure TDAIDCESDDOS.FinishSave;
 begin
   ClearFileStream;
   if (FIndex > 0) then begin
@@ -525,7 +681,7 @@ begin
   FArduinoState := dceIdle;
 end;
 
-procedure TDAIDCE.SendNextLoadByte;
+procedure TDAIDCESDDOS.SendNextLoadByte;
 begin
   if (FFileStream <> nil) and (FFileStream.Position < FFileStream.Size) then begin
     FDataB := FFileStream.ReadByte;
@@ -537,7 +693,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.BuildAboutLines;
+procedure TDAIDCESDDOS.BuildAboutLines;
 begin
   FLines.Clear;
   FLines.Add(' ');
@@ -550,7 +706,7 @@ begin
   FLines.Add(' ');
 end;
 
-procedure TDAIDCE.BuildDirLines;
+procedure TDAIDCESDDOS.BuildDirLines;
 var
   sl: TStringList;
   sr: TSearchRec;
@@ -592,7 +748,7 @@ begin
   end;
 end;
 
-function TDAIDCE.DoDelete(const aParam: string): string;
+function TDAIDCESDDOS.DoDelete(const aParam: string): string;
 var
   path: string;
 begin
@@ -609,7 +765,7 @@ begin
   end;
 end;
 
-function TDAIDCE.DoCopy(const aParam: string): string;
+function TDAIDCESDDOS.DoCopy(const aParam: string): string;
 var
   sep: integer;
   p1, p2, src, dst: string;
@@ -665,7 +821,7 @@ begin
   end;
 end;
 
-function TDAIDCE.DoRename(const aParam: string): string;
+function TDAIDCESDDOS.DoRename(const aParam: string): string;
 var
   sep: integer;
   p1, p2, src, dst: string;
@@ -703,7 +859,7 @@ begin
   end;
 end;
 
-function TDAIDCE.DoManageAutoIndex(const aParam: string): string;
+function TDAIDCESDDOS.DoManageAutoIndex(const aParam: string): string;
 var
   sep, idx, newIdx: integer;
   p1, p2, fileName, messageName: string;
@@ -744,7 +900,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.ExecutePendingCommand;
+procedure TDAIDCESDDOS.ExecutePendingCommand;
 begin
   FLines.Clear;
   case FPendingCommand of
@@ -771,7 +927,7 @@ begin
   StartLineByte;
 end;
 
-procedure TDAIDCE.StartLineByte;
+procedure TDAIDCESDDOS.StartLineByte;
 var
   line: string;
 begin
@@ -790,7 +946,7 @@ begin
   FArduinoState := dceLineWaitAck;
 end;
 
-procedure TDAIDCE.StartCommand(const aCmd: integer);
+procedure TDAIDCESDDOS.StartCommand(const aCmd: integer);
 begin
   Inc(FCommandCount);
   FPendingCommand := aCmd;
@@ -816,7 +972,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.HandlePortBWrite;
+procedure TDAIDCESDDOS.HandlePortBWrite;
 begin
   if (FArduinoState = dceBootWaitPB0) and ((FPortB and $01) <> 0) then begin
     FAnswer := FAnswer or $02;
@@ -825,7 +981,7 @@ begin
   end;
 end;
 
-procedure TDAIDCE.HandlePortCWrite;
+procedure TDAIDCESDDOS.HandlePortCWrite;
 var
   order: integer;
 begin
@@ -1034,136 +1190,55 @@ begin
   end;
 end;
 
-procedure TDAIDCE.HandleControlWrite(const aValue: byte);
-var
-  bitNum: integer;
+procedure TDAIDCESDDOS.HandleControlWrite(const aValue: byte);
 begin
-  if ((aValue and $80) <> 0) then begin
-    FControl := aValue;
-    if (aValue = $98) and (FArduinoState = dceIdle) then begin
-      FArduinoState := dceBootWaitPB0;
-      FBootIndex := 0;
-      FAnswer := 0;
-      FDataA := 0;
-      FDataB := 0;
-    end;
-  end
-  else begin
-    bitNum := (aValue shr 1) and 7;
-    if ((aValue and $01) <> 0) then begin
-      FPortC := FPortC or (1 shl bitNum);
-    end
-    else begin
-      FPortC := FPortC and not (1 shl bitNum);
-    end;
-    HandlePortCWrite;
+  if (aValue = $98) and (FArduinoState = dceIdle) then begin
+    FArduinoState := dceBootWaitPB0;
+    FBootIndex := 0;
+    FAnswer := 0;
+    FDataA := 0;
+    FDataB := 0;
   end;
 end;
 
-function TDAIDCE.readIO(const address: iSize16): iSize8;
-var
-  reg: integer;
-  low, high: byte;
+procedure TDAIDCESDDOS.HandlePortCRead(const aValue: byte);
 begin
-  Result := 0;
-  reg := address and 3;
-  case reg of
-    0: begin
-      if ((FControl and $10) <> 0) then begin
-        Result := FDataA;
-      end
-      else begin
-        Result := FPortA;
+  case FArduinoState of
+    dceBootWaitPC5High: begin
+      if ((aValue and $20) <> 0) then begin
+        FAnswer := 0;
+        FDataA := 0;
+        FDataB := 0;
+        FArduinoState := dceIdle;
       end;
     end;
-    1: begin
-      if ((FControl and $02) <> 0) then begin
-        Result := FDataB;
-      end
-      else begin
-        Result := FPortB;
-      end;
-    end;
-    2: begin
-      if ((FControl and $01) = 0) then begin
-        low := FPortC and $0F;
-      end
-      else begin
-        low := 0;
-      end;
-      if ((FControl and $08) <> 0) then begin
-        high := (FAnswer and $0F) shl 4;
-      end
-      else begin
-        high := FPortC and $F0;
-      end;
-      Result := low or high;
-      case FArduinoState of
-        dceBootWaitPC5High: begin
-          if ((Result and $20) <> 0) then begin
-            FAnswer := 0;
-            FDataA := 0;
-            FDataB := 0;
-            FArduinoState := dceIdle;
+    dceLineWaitRead: begin
+      if ((aValue and $20) <> 0) then begin
+        FAnswer := FAnswer and not $02;
+        if (FLineKind = dcePayloadDir) then begin
+          if (FLineIndex < (FLines.Count - 1)) then begin
+            Inc(FLineIndex);
+            FLinePos := 0;
+            StartLineByte;
+          end
+          else begin
+            FArduinoState := dceDirWaitEndRead;
           end;
-        end;
-        dceLineWaitRead: begin
-          if ((Result and $20) <> 0) then begin
-            FAnswer := FAnswer and not $02;
-            if (FLineKind = dcePayloadDir) then begin
-              if (FLineIndex < (FLines.Count - 1)) then begin
-                Inc(FLineIndex);
-                FLinePos := 0;
-                StartLineByte;
-              end
-              else begin
-                FArduinoState := dceDirWaitEndRead;
-              end;
-            end
-            else begin
-              FArduinoState := dceCmdLineDone;
-            end;
-          end;
-        end;
-        dceDirWaitEndRead: begin
-          if ((Result and $40) <> 0) then begin
-            FAnswer := 0;
-            FDataB := 0;
-            FArduinoState := dceIdle;
-          end;
-        end;
-        dceErrorHold: begin
-          // LERROR remains asserted while the firmware retries the read.
+        end
+        else begin
+          FArduinoState := dceCmdLineDone;
         end;
       end;
     end;
-    3: begin
-      Result := FControl;
+    dceDirWaitEndRead: begin
+      if ((aValue and $40) <> 0) then begin
+        FAnswer := 0;
+        FDataB := 0;
+        FArduinoState := dceIdle;
+      end;
     end;
-  end;
-end;
-
-procedure TDAIDCE.writeIO(const address: iSize16; const val: iSize8);
-var
-  reg: integer;
-  v: byte;
-begin
-  reg := address and 3;
-  v := byte(val);
-  case reg of
-    0: begin
-      FPortA := v;
-    end;
-    1: begin
-      FPortB := v;
-      HandlePortBWrite;
-    end;
-    2: begin
-      FPortC := v;
-      HandlePortCWrite;
-    end;
-    3: begin
-      HandleControlWrite(v);
+    dceErrorHold: begin
+      // LERROR remains asserted while the firmware retries the read.
     end;
   end;
 end;

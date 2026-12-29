@@ -36,7 +36,7 @@ type
   $0000-$BFFF RAM; $C000-$DFFF main ROM; $E000-$EFFF 4 banked ROMs ($FD06 bits6-7);
   $F000-$F7FF optional ROM I/O (writes pulse the stack overflow external interrupt); $F800-$F8FF RAM.
   $F900-$FFFF I/O: $FBxx AM9511 FPU (optional, config FPU); $FCxx 8253 PIT/audio; $FD00-$FD06 discrete I/O;
-  $FE00-$FEFF optional 8255/DCE bus (TDAIDCE, enabled by config DCE);
+  $FE00-$FEFF optional 8255/DCE bus (TDAIDCEBase, SD-DOS Arduino via TDAIDCESDDOS, enabled by config DCE);
   $FF00-$FFFF TMS5501 (TDAIIO).
   Fast CPU page tables: ReadPageTable pages 0..13 (RAM + main ROM), WritePageTable
   pages 0..11 (RAM only); page 14 banked ROM is refreshed on $FD06 writes.
@@ -52,7 +52,7 @@ type
     FLoadedROMCount: integer;
     FWritePageTable: TMemoryPageMap;
     FIO: TDAIIO;
-    FDCE: TDAIDCE;
+    FDCE: TDAIDCEBase;
     FFPU: TDAIFPU;
     FSound: TDAISoundUnit;
   private
@@ -74,7 +74,7 @@ type
     property RAM: pbyte read GetRAM;
     property LoadedROMCount: integer read FLoadedROMCount;
     property IO: TDAIIO read FIO;
-    property DCE: TDAIDCE read FDCE;
+    property DCE: TDAIDCEBase read FDCE;
     property DCEEnabled: boolean read GetDCEEnabled;
     property FPUEnabled: boolean read GetFPUEnabled;
     property FPU: TDAIFPU read FFPU;
@@ -120,7 +120,7 @@ begin
   end;
   FIO := TDAIIO.Create(aHub);
   if aEnableDCE then begin
-    FDCE := TDAIDCE.Create(aHub);
+    FDCE := TDAIDCESDDOS.Create(aHub);
   end
   else begin
     FDCE := nil;

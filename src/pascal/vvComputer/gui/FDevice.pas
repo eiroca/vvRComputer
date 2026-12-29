@@ -31,6 +31,10 @@ uses
   uConfig, uLog, uEmuCPM,
   Types, TypInfo;
 
+const
+  WM_DEVICE_MESSAGE = LM_USER + 2020;
+  WM_CPU_TRACE = LM_USER + 2021;
+
 type
 
   { TfmDevice }
@@ -149,19 +153,24 @@ type
     FExecStepsRemaining: int64;
     FExecSliceDeadline: QWord;
     FExecSliceExpired: boolean;
+    FMessageWindow: HWND;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
     procedure ShutdownEmulator;
-    {$ifdef USE_LCL}
+    procedure PostDeviceMessage(const aMsg: string);
+    procedure PostCPUTrace(const aMsg: string);
     procedure HandleDebug(var Msg: TLMessage); message WM_DEVICE_MESSAGE;
     procedure HandleCPUTrace(var Msg: TLMessage); message WM_CPU_TRACE;
-    {$endif}
     procedure drawLeft(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure drawCentered(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure drawRight(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
     procedure UpdateDeviceInfo;
     function GetDeviceInfo(const aDevice: TDevice): string;
+    function GetDeviceTypeText(const aDevice: TDevice): string;
+    function GetDeviceSubTypeText(const aDevice: TDevice): string;
+    function GetDeviceColumnText(const aDevice: TDevice; aCol, aRow: integer): string;
+    procedure AutoSizeDeviceColumns;
     procedure UpdateCPU_GUI();
     function getUsage(usage: AMemoryUsage): string;
   private
@@ -212,6 +221,257 @@ const
   CPU_THROTTLE_BURST_MS = 50;
   CPU_UNTHROTTLED_SLICE_CYCLES = 1000000;
 
+function DAIKeyToMatrix(const aKey: word; out aColumn, aBit: integer): boolean;
+var
+  k: word;
+begin
+  Result := True;
+  aColumn := 0;
+  aBit := 0;
+  k := aKey;
+  case k of
+    // Column 0 (ff07 bit 0)
+    Ord('0'): begin
+      aColumn := 0;
+      aBit := 0;
+    end;
+    Ord('8'): begin
+      aColumn := 0;
+      aBit := 1;
+    end;
+    VK_RETURN: begin
+      aColumn := 0;
+      aBit := 2;
+    end;
+    Ord('H'): begin
+      aColumn := 0;
+      aBit := 3;
+    end;
+    Ord('P'): begin
+      aColumn := 0;
+      aBit := 4;
+    end;
+    Ord('X'): begin
+      aColumn := 0;
+      aBit := 5;
+    end;
+    VK_UP: begin
+      aColumn := 0;
+      aBit := 6;
+    end;
+    // Column 1 (ff07 bit 1)
+    Ord('1'): begin
+      aColumn := 1;
+      aBit := 0;
+    end;
+    Ord('9'): begin
+      aColumn := 1;
+      aBit := 1;
+    end;
+    Ord('A'): begin
+      aColumn := 1;
+      aBit := 2;
+    end;
+    Ord('I'): begin
+      aColumn := 1;
+      aBit := 3;
+    end;
+    Ord('Q'): begin
+      aColumn := 1;
+      aBit := 4;
+    end;
+    Ord('Y'): begin
+      aColumn := 1;
+      aBit := 5;
+    end;
+    VK_DOWN: begin
+      aColumn := 1;
+      aBit := 6;
+    end;
+    // Column 2 (ff07 bit 2)
+    Ord('2'): begin
+      aColumn := 2;
+      aBit := 0;
+    end;
+    VK_OEM_MINUS: begin
+      aColumn := 2;
+      aBit := 1;
+    end;
+    Ord('B'): begin
+      aColumn := 2;
+      aBit := 2;
+    end;
+    Ord('J'): begin
+      aColumn := 2;
+      aBit := 3;
+    end;
+    Ord('R'): begin
+      aColumn := 2;
+      aBit := 4;
+    end;
+    Ord('Z'): begin
+      aColumn := 2;
+      aBit := 5;
+    end;
+    VK_LEFT: begin
+      aColumn := 2;
+      aBit := 6;
+    end;
+    // Column 3 (ff07 bit 3)
+    Ord('3'): begin
+      aColumn := 3;
+      aBit := 0;
+    end;
+    VK_OEM_1: begin
+      aColumn := 3;
+      aBit := 1;
+    end;
+    Ord('C'): begin
+      aColumn := 3;
+      aBit := 2;
+    end;
+    Ord('K'): begin
+      aColumn := 3;
+      aBit := 3;
+    end;
+    Ord('S'): begin
+      aColumn := 3;
+      aBit := 4;
+    end;
+    VK_OEM_7: begin
+      aColumn := 3;
+      aBit := 5;
+    end;
+    VK_RIGHT: begin
+      aColumn := 3;
+      aBit := 6;
+    end;
+    // Column 4 (ff07 bit 4)
+    Ord('4'): begin
+      aColumn := 4;
+      aBit := 0;
+    end;
+    VK_OEM_COMMA: begin
+      aColumn := 4;
+      aBit := 1;
+    end;
+    Ord('D'): begin
+      aColumn := 4;
+      aBit := 2;
+    end;
+    Ord('L'): begin
+      aColumn := 4;
+      aBit := 3;
+    end;
+    Ord('T'): begin
+      aColumn := 4;
+      aBit := 4;
+    end;
+    VK_OEM_4: begin
+      aColumn := 4;
+      aBit := 5;
+    end;
+    VK_TAB: begin
+      aColumn := 4;
+      aBit := 6;
+    end;
+    // Column 5 (ff07 bit 5)
+    Ord('5'): begin
+      aColumn := 5;
+      aBit := 0;
+    end;
+    VK_OEM_PLUS: begin
+      aColumn := 5;
+      aBit := 1;
+    end;
+    Ord('E'): begin
+      aColumn := 5;
+      aBit := 2;
+    end;
+    Ord('M'): begin
+      aColumn := 5;
+      aBit := 3;
+    end;
+    Ord('U'): begin
+      aColumn := 5;
+      aBit := 4;
+    end;
+    VK_SPACE: begin
+      aColumn := 5;
+      aBit := 5;
+    end;
+    VK_CONTROL, VK_LCONTROL, VK_RCONTROL: begin
+      aColumn := 5;
+      aBit := 6;
+    end;
+    // Column 6 (ff07 bit 6)
+    Ord('6'): begin
+      aColumn := 6;
+      aBit := 0;
+    end;
+    VK_OEM_PERIOD: begin
+      aColumn := 6;
+      aBit := 1;
+    end;
+    Ord('F'): begin
+      aColumn := 6;
+      aBit := 2;
+    end;
+    Ord('N'): begin
+      aColumn := 6;
+      aBit := 3;
+    end;
+    Ord('V'): begin
+      aColumn := 6;
+      aBit := 4;
+    end;
+    VK_INSERT: begin
+      aColumn := 6;
+      aBit := 5;
+    end;
+    VK_ESCAPE, VK_PAUSE, VK_CANCEL: begin
+      aColumn := 6;
+      aBit := 6;
+    end;
+    // Column 7 (ff07 bit 7)
+    Ord('7'): begin
+      aColumn := 7;
+      aBit := 0;
+    end;
+    VK_OEM_2: begin
+      aColumn := 7;
+      aBit := 1;
+    end;
+    Ord('G'): begin
+      aColumn := 7;
+      aBit := 2;
+    end;
+    Ord('O'): begin
+      aColumn := 7;
+      aBit := 3;
+    end;
+    Ord('W'): begin
+      aColumn := 7;
+      aBit := 4;
+    end;
+    VK_DELETE, VK_BACK: begin
+      aColumn := 7;
+      aBit := 5;
+    end;
+    VK_SHIFT, VK_LSHIFT, VK_RSHIFT: begin
+      aColumn := 7;
+      aBit := 6;
+    end;
+    Ord('='): begin
+      aColumn := 5;
+      aBit := 1;
+    end;
+    else begin
+      Result := False;
+    end;
+  end;
+end;
+
 procedure LogOpen(const aMsg: string);
 begin
   LogInfo(aMsg);
@@ -233,6 +493,7 @@ var
 
 begin
   LogOpen('InitEmulator begin: ' + aConfig.Name + ' CPU=' + aConfig.CPU + ' MMU=' + aConfig.MMU + ' VDU=' + aConfig.VDU + ' SDU=' + aConfig.SDU);
+  FMessageWindow := Handle;
   tmrCpuSlice.Enabled := False;
   FProgramRunning := False;
   FExecSliceExpired := False;
@@ -349,7 +610,9 @@ begin
         LogOpen('InitEmulator DAI SD dir missing: ' + sdDir);
         mTools.Lines.Add('SD directory not found: ' + sdDir);
       end;
-      TDAIMMU(MMU).DCE.SDRoot := sdDir;
+      if (TDAIMMU(MMU).DCE is TDAIDCESDDOS) then begin
+        TDAIDCESDDOS(TDAIMMU(MMU).DCE).SDRoot := sdDir;
+      end;
     end
     else begin
       LogOpen('InitEmulator DAI DCE bus disabled');
@@ -376,9 +639,7 @@ begin
     mTools.Lines.Add('Unable to create MMU');
     Exit;
   end;
-  {$ifdef USE_LCL}
-  MMU.MessageHandler := Handle;
-  {$endif}
+  MMU.OnLogMessage := @PostDeviceMessage;
   if romCountLoaded = 0 then begin
     LogOpen('InitEmulator warning: ROMs MISSING!');
     mTools.Lines.Add('ROMs MISSING!');
@@ -392,9 +653,8 @@ begin
   end;
   CPU.FreeOnTerminate := False;
   CPU.ResetAddress := aConfig.ResetAddress;
-  {$ifdef USE_LCL}
-  CPU.MessageHandler := Handle;
-  {$endif}
+  CPU.OnLogMessage := @PostDeviceMessage;
+  CPU.OnTrace := @PostCPUTrace;
   if aConfig.EnableCPM then begin
     tlkCPM := CPU.CreateCPMToolkit(fmConsole.term);
   end
@@ -433,9 +693,7 @@ begin
   end;
   if VPU <> nil then begin
     VPU.FreeOnTerminate := False;
-    {$ifdef USE_LCL}
-    VPU.MessageHandler := Handle;
-    {$endif}
+    VPU.OnLogMessage := @PostDeviceMessage;
   end;
   LogOpen('InitEmulator video unit created: ' + BoolToStr(VPU <> nil, True));
   LogOpen('InitEmulator creating sound unit');
@@ -450,9 +708,7 @@ begin
   end;
   if SPU <> nil then begin
     SPU.FreeOnTerminate := False;
-    {$ifdef USE_LCL}
-    SPU.MessageHandler := Handle;
-    {$endif}
+    SPU.OnLogMessage := @PostDeviceMessage;
   end;
   LogOpen('InitEmulator sound unit created: ' + BoolToStr(SPU <> nil, True));
   Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
@@ -563,11 +819,23 @@ begin
     DAIIO.OnGetCycles := nil;
   end;
   DAIIO := nil;
+  if (MMU <> nil) then begin
+    MMU.OnLogMessage := nil;
+  end;
   if (CPU <> nil) then begin
+    CPU.OnLogMessage := nil;
+    CPU.OnTrace := nil;
     CPU.SetYieldCallback(nil);
     CPU.SetCycleCallback(0, nil);
     CPU.SetIRQCallback(nil);
   end;
+  if (VPU <> nil) then begin
+    VPU.OnLogMessage := nil;
+  end;
+  if (SPU <> nil) then begin
+    SPU.OnLogMessage := nil;
+  end;
+  FMessageWindow := 0;
   FreeAndNil(tlkCPM);
   if (Hub <> nil) then begin
     Hub.Stop;
@@ -626,10 +894,15 @@ begin
 end;
 
 function TfmDevice.HandleHostKey(const aKey: word; const aPressed: boolean): boolean;
+var
+  column, bit: integer;
 begin
   Result := False;
   if (DAIIO <> nil) and (pcComputer.ActivePage = TabSheetVideo) then begin
-    Result := DAIIO.HandleKey(aKey, aPressed);
+    if DAIKeyToMatrix(aKey, column, bit) then begin
+      DAIIO.SetKeyPressed(column, bit, aPressed);
+      Result := True;
+    end;
   end;
 end;
 
@@ -1580,9 +1853,161 @@ begin
     end;
   end
   else if devType = DU_DCE then begin
-    if aDevice is TDAIDCE then begin
-      Result := 'CMD ' + IntToStr(TDAIDCE(aDevice).CommandCount);
+    if aDevice is TDAIDCESDDOS then begin
+      Result := 'CMD ' + IntToStr(TDAIDCESDDOS(aDevice).CommandCount);
     end;
+  end;
+end;
+
+function TfmDevice.GetDeviceTypeText(const aDevice: TDevice): string;
+var
+  devType: DeviceIDType;
+begin
+  devType := aDevice.Conf.devID;
+  if (devType <= high(DeviceTypeName)) then begin
+    Result := DeviceTypeName[devType];
+  end
+  else begin
+    Result := IntToHex(devType, 2);
+  end;
+end;
+
+function TfmDevice.GetDeviceSubTypeText(const aDevice: TDevice): string;
+var
+  devType: DeviceIDType;
+  devSubType: DeviceSubType;
+begin
+  devType := aDevice.Conf.devID;
+  devSubType := aDevice.Conf.devSubType;
+  if ((devType = DU_MMU) and (devSubType <= high(MMUSubTypeName))) then begin
+    Result := MMUSubTypeName[devSubType];
+  end
+  else if ((devType = DU_CPU) and (devSubType <= high(CPUSubTypeName))) then begin
+    Result := CPUSubTypeName[devSubType];
+  end
+  else if ((devType = DU_VDU) and (devSubType <= high(VDUSubTypeName))) then begin
+    Result := VDUSubTypeName[devSubType];
+  end
+  else if ((devType = DU_SDU) and (devSubType <= high(SDUSubTypeName))) then begin
+    Result := SDUSubTypeName[devSubType];
+  end
+  else if ((devType = DU_FPU) and (devSubType <= high(FPUSubTypeName))) then begin
+    Result := FPUSubTypeName[devSubType];
+  end
+  else if ((devType = DU_IO) and (devSubType <= high(IOSubTypeName))) then begin
+    Result := IOSubTypeName[devSubType];
+  end
+  else if ((devType = DU_DCE) and (devSubType <= high(DCESubTypeName))) then begin
+    Result := DCESubTypeName[devSubType];
+  end
+  else begin
+    Result := IntToHex(devSubType, 2);
+  end;
+end;
+
+function TfmDevice.GetDeviceColumnText(const aDevice: TDevice; aCol, aRow: integer): string;
+begin
+  Result := '';
+  if (aCol = 0) then begin
+    Result := IntToHex(aRow, 2);
+    Exit;
+  end;
+  if (aDevice = nil) then begin
+    Exit;
+  end;
+  case (aCol) of
+    1: begin
+      Result := GetDeviceTypeText(aDevice);
+    end;
+    2: begin
+      Result := GetDeviceSubTypeText(aDevice);
+    end;
+    3: begin
+      Result := IntToHex(aDevice.Conf.p2, 4);
+    end;
+    4: begin
+      Result := IntToHex(aDevice.Conf.p3, 4);
+    end;
+    5: begin
+      Result := IntToHex(aDevice.Conf.p1, 4);
+    end;
+    6: begin
+      Result := GetEnumName(TypeInfo(aDevice.Status), Ord(aDevice.Status));
+    end;
+    7: begin
+      Result := GetDeviceInfo(aDevice);
+    end;
+    8: begin
+      if (PtrUInt(aDevice.ThreadID) <> 0) then begin
+        Result := aDevice.ClassName + ' [' + IntToStr(QWord(PtrUInt(aDevice.ThreadID))) + ']';
+      end
+      else begin
+        Result := aDevice.ClassName;
+      end;
+    end;
+  end;
+end;
+
+procedure TfmDevice.AutoSizeDeviceColumns;
+const
+  CELL_PADDING = 12;
+  MIN_COL_WIDTH = 64;
+  MAX_COL_WIDTH = 600;
+var
+  gridCanvas: TCanvas;
+  col, row, w, textWidth: integer;
+  d: TDevice;
+  s: string;
+
+  procedure ApplyWidth(aCol, aWidth: integer);
+  var
+    width: integer;
+  begin
+    width := aWidth + CELL_PADDING;
+    if (width < MIN_COL_WIDTH) then begin
+      width := MIN_COL_WIDTH;
+    end;
+    if (width > MAX_COL_WIDTH) then begin
+      width := MAX_COL_WIDTH;
+    end;
+    if (dgDevices.ColWidths[aCol] <> width) then begin
+      dgDevices.ColWidths[aCol] := width;
+    end;
+  end;
+
+begin
+  if (dgDevices = nil) or not dgDevices.HandleAllocated then begin
+    Exit;
+  end;
+  gridCanvas := dgDevices.Canvas;
+  if (gridCanvas = nil) then begin
+    Exit;
+  end;
+  for col := 0 to dgDevices.ColCount - 1 do begin
+    if (col < dgDevices.Columns.Count) then begin
+      gridCanvas.Font.Assign(dgDevices.Columns[col].Title.Font);
+      textWidth := gridCanvas.TextWidth(dgDevices.Columns[col].Title.Caption);
+    end
+    else begin
+      textWidth := 0;
+    end;
+    gridCanvas.Font.Assign(dgDevices.Font);
+    for row := 0 to 15 do begin
+      if (Hub <> nil) and (col <> 0) then begin
+        d := Hub.Device[row];
+      end
+      else begin
+        d := nil;
+      end;
+      s := GetDeviceColumnText(d, col, row);
+      if (s <> '') then begin
+        w := gridCanvas.TextWidth(s);
+        if (w > textWidth) then begin
+          textWidth := w;
+        end;
+      end;
+    end;
+    ApplyWidth(col, textWidth);
   end;
 end;
 
@@ -1590,6 +2015,7 @@ procedure TfmDevice.tmrDeviceInfoTimer(Sender: TObject);
 begin
   UpdateDeviceInfo;
   if (dgDevices <> nil) and (pcComputer <> nil) and (pcComputer.ActivePage = TabSheet3) then begin
+    AutoSizeDeviceColumns;
     dgDevices.Invalidate;
   end;
 end;
@@ -1597,14 +2023,13 @@ end;
 procedure TfmDevice.dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
 var
   d: TDevice;
-  devType: DeviceIDType;
-  devSubType: DeviceSubType;
+  s: string;
 begin
   if (aRow <> 0) then begin
     aRow := ARow - 1;
     if ((aRow >= 0) and (aRow <= 15)) then begin
       if (aCol = 0) then begin
-        drawCentered(dgDevices.Canvas, aRect, IntToHex(aRow, 2));
+        drawCentered(dgDevices.Canvas, aRect, GetDeviceColumnText(nil, aCol, aRow));
       end
       else begin
         if (Hub <> nil) then begin
@@ -1614,66 +2039,12 @@ begin
           d := nil;
         end;
         if (d <> nil) then begin
-          devType := d.Conf.devID;
-          devSubType := d.Conf.devSubType;
-          case (aCol) of
-            1: begin
-              if (devType <= high(DeviceTypeName)) then begin
-                drawLeft(dgDevices.Canvas, aRect, DeviceTypeName[devType]);
-              end
-              else begin
-                drawLeft(dgDevices.Canvas, aRect, IntToHex(devType, 2));
-              end;
-            end;
-            2: begin
-              if ((devType = DU_MMU) and (devSubType <= high(MMUSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, MMUSubTypeName[devSubType]);
-              end
-              else if ((devType = DU_CPU) and (devSubType <= high(CPUSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, CPUSubTypeName[devSubType]);
-              end
-              else if ((devType = DU_VDU) and (devSubType <= high(VDUSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, VDUSubTypeName[devSubType]);
-              end
-              else if ((devType = DU_SDU) and (devSubType <= high(SDUSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, SDUSubTypeName[devSubType]);
-              end
-              else if ((devType = DU_FPU) and (devSubType <= high(FPUSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, FPUSubTypeName[devSubType]);
-              end
-              else if ((devType = DU_IO) and (devSubType <= high(IOSubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, IOSubTypeName[devSubType]);
-              end
-              else if ((devType = DU_DCE) and (devSubType <= high(DCESubTypeName))) then begin
-                drawLeft(dgDevices.Canvas, aRect, DCESubTypeName[devSubType]);
-              end
-              else begin
-                drawLeft(dgDevices.Canvas, aRect, IntToHex(devSubType, 2));
-              end;
-            end;
-            3: begin
-              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.p2, 4));
-            end;
-            4: begin
-              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.p3, 4));
-            end;
-            5: begin
-              drawRight(dgDevices.Canvas, aRect, IntToHex(d.Conf.p1, 4));
-            end;
-            6: begin
-              drawLeft(dgDevices.Canvas, aRect, GetEnumName(TypeInfo(d.Status), Ord(d.Status)));
-            end;
-            7: begin
-              if (PtrUInt(d.ThreadID) <> 0) then begin
-                drawLeft(dgDevices.Canvas, aRect, d.ClassName + ' [' + IntToStr(QWord(PtrUInt(d.ThreadID))) + ']');
-              end
-              else begin
-                drawLeft(dgDevices.Canvas, aRect, d.ClassName);
-              end;
-            end;
-            8: begin
-              drawLeft(dgDevices.Canvas, aRect, GetDeviceInfo(d));
-            end;
+          s := GetDeviceColumnText(d, aCol, aRow);
+          if ((aCol >= 3) and (aCol <= 5)) then begin
+            drawRight(dgDevices.Canvas, aRect, s);
+          end
+          else begin
+            drawLeft(dgDevices.Canvas, aRect, s);
           end;
         end;
       end;
@@ -1688,6 +2059,9 @@ end;
 
 procedure TfmDevice.pcComputerEnter(Sender: TObject);
 begin
+  if (pcComputer.ActivePage = TabSheet3) then begin
+    AutoSizeDeviceColumns;
+  end;
   if (CPU = nil) then begin
     Exit;
   end;
@@ -1697,7 +2071,30 @@ begin
   end;
 end;
 
-{$ifdef USE_LCL}
+procedure TfmDevice.PostDeviceMessage(const aMsg: string);
+var
+  PMessage: PChar;
+begin
+  if (FMessageWindow = 0) then begin
+    Exit;
+  end;
+  PMessage := StrAlloc(Length(aMsg) + 1);
+  StrCopy(PMessage, PChar(aMsg));
+  PostMessage(FMessageWindow, WM_DEVICE_MESSAGE, WParam(PMessage), 0);
+end;
+
+procedure TfmDevice.PostCPUTrace(const aMsg: string);
+var
+  PMessage: PChar;
+begin
+  if (FMessageWindow = 0) then begin
+    Exit;
+  end;
+  PMessage := StrAlloc(Length(aMsg) + 1);
+  StrCopy(PMessage, PChar(aMsg));
+  PostMessage(FMessageWindow, WM_CPU_TRACE, WParam(PMessage), 0);
+end;
+
 procedure TfmDevice.HandleDebug(var Msg: TLMessage);
 var
   MsgStr: pchar;
@@ -1724,7 +2121,6 @@ begin
   end;
   StrDispose(MsgStr);
 end;
-{$endif}
 
 procedure TfmDevice.logStaus(Status: string);
 begin
