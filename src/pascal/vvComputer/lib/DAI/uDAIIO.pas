@@ -53,6 +53,8 @@ type
   XI7 input and PIPGE come from the video timing: SetVBlank(True) during the
   2500 us vertical blanking of each 50 Hz frame (rising edge requests IRQ bit 7
   when CMD_XI7 is set). AdvanceCycles() drives the five timers only.
+  The external sense input (IRQ bit 2, RST 2, firmware vector $0066) is pulsed
+  by PulseSense() on writes to $F000-$F7FF (stack overflow circuit).
   Keyboard matrix follows reference/dai_m.cpp (8 columns x 7 keys).
   AdvanceCycles() is driven by the CPU cycle callback; OnInterruptChange
   notifies the host to mirror PendingInterruptMask into CPU IRQ lines.
@@ -105,6 +107,7 @@ type
     procedure SerialInput(const aValue: byte);
     procedure SerialInputText(const aText: string);
     procedure AdvanceCycles(const aCycles: int64);
+    procedure PulseSense;
     procedure SetVBlank(const aActive: boolean);
     procedure AcknowledgeInterrupt(const aIndex: integer);
     property KeyboardScanMask: byte read FKeyboardScanMask;
@@ -520,6 +523,12 @@ begin
     FIrq := FIrq or TMS_TIMER_IRQ[aIndex];
     UpdateInterrupt;
   end;
+end;
+
+procedure TDAIIO.PulseSense;
+begin
+  FIrq := FIrq or TMS_IRQ_SENS;
+  UpdateInterrupt;
 end;
 
 procedure TDAIIO.SetVBlank(const aActive: boolean);

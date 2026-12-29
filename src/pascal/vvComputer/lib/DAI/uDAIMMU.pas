@@ -34,7 +34,7 @@ type
 {
   TDAIMMU - DAI memory map and I/O dispatcher.
   $0000-$BFFF RAM; $C000-$DFFF main ROM; $E000-$EFFF 4 banked ROMs ($FD06 bits6-7);
-  $F000-$F7FF optional ROM I/O; $F800-$F8FF RAM.
+  $F000-$F7FF optional ROM I/O (writes pulse the stack overflow external interrupt); $F800-$F8FF RAM.
   $F900-$FFFF I/O: $FBxx AM9511 FPU (optional, config FPU); $FCxx 8253 PIT/audio; $FD00-$FD06 discrete I/O;
   $FE00-$FEFF optional 8255/DCE bus (TDAIDCE, enabled by config DCE);
   $FF00-$FFFF TMS5501 (TDAIIO).
@@ -266,7 +266,10 @@ begin
     // ROM bank
   end
   else if (address < $F800) then begin
-    // ROM I/O
+    // ROM I/O: writes trigger the stack overflow external interrupt (RST 2)
+    if (FIO <> nil) then begin
+      FIO.PulseSense;
+    end;
   end
   else if (address < $F900) then begin
     FRam[address] := v;

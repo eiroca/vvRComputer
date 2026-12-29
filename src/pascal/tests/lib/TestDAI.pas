@@ -70,6 +70,7 @@ type
     procedure TestRandomBit;
     procedure TestTimers;
     procedure TestTimerForwarding;
+    procedure TestStackOverflowInterrupt;
     procedure TestKeyboardIRQ;
     procedure TestVBlankTiming;
     procedure TestAudio;
@@ -857,6 +858,120 @@ begin
     AssertEquals('timer4 keyboard H', $08, mmu.readMemory($FF01));
     AssertFalse('timer4 acknowledged', mmu.IO.InterruptLineAsserted);
   finally
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestStackOverflowInterrupt;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+  addr: iSize16;
+begin
+  mmu := NewMMU;
+  cpu := nil;
+  try
+    mmu.writeMemory($FFF8, $04); // TIC_IM: sense/stack interrupt enabled
+    mmu.writeMemory($FFF4, $0C); // TIC_CM: INTA + XI7 enabled
+
+    // Reads in the ROM I/O window never trigger the interrupt.
+    mmu.readMemory($F000);
+    mmu.readMemory($F7FF);
+    AssertFalse('read F000 no IRQ', mmu.IO.InterruptLineAsserted);
+    AssertFalse('read F7FF no IRQ', mmu.IO.InterruptLineAsserted);
+
+    // Writes outside $F000-$F7FF do not trigger it either.
+    mmu.writeMemory($EFFF, $33);
+    mmu.writeMemory($F800, $11);
+    mmu.writeMemory($F8FF, $22);
+    AssertFalse('write EFFF no IRQ', mmu.IO.InterruptLineAsserted);
+    AssertFalse('write F800 no IRQ', mmu.IO.InterruptLineAsserted);
+
+    // Writing $F000 pulses the external sense input (IRQ bit 2 -> RST 2).
+    mmu.writeMemory($F000, $99);
+    AssertTrue('write F000 IRQ asserted', mmu.IO.InterruptLineAsserted);
+    AssertEquals('stack pending mask', $04, mmu.IO.PendingInterruptMask);
+    AssertEquals('ROM IO read unchanged', $D1, mmu.readMemory($F000));
+    AssertEquals('stack RST 2 vector', $D7, mmu.readIO($FFF2));
+    AssertFalse('stack IRQ acknowledged', mmu.IO.InterruptLineAsserted);
+
+    // The end of the window triggers as well.
+    mmu.writeMemory($F7FF, $55);
+    AssertTrue('write F7FF IRQ asserted', mmu.IO.InterruptLineAsserted);
+    AssertEquals('stack F7FF vector', $D7, mmu.readIO($FFF2));
+
+    // Pending sense input is latched even while masked.
+    mmu.writeMemory($FFF8, $00);
+    mmu.writeMemory($F100, $77);
+    AssertFalse('masked stack IRQ', mmu.IO.InterruptLineAsserted);
+    mmu.writeMemory($FFF8, $04);
+    AssertTrue('unmasked latched stack IRQ', mmu.IO.InterruptLineAsserted);
+    AssertEquals('latched stack vector', $D7, mmu.readIO($FFF2));
+
+    // CPU integration: a stack overflow write enters RST 2 ($0010), whose
+    // firmware trampoline jumps through the I2USA pointer at $0066.
+    mmu.IO.Reset;
+    FKeyMMU := mmu;
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    cpu.FreeOnTerminate := False;
+    FKeyCPU := cpu;
+    mmu.IO.OnInterruptChange := @KeyIRQChange;
+    cpu.SetIRQCallback(@KeyOnIRQ);
+    cpu.SetCycleCallback(128, @KeyCycle);
+    cpu.Start;
+    cpu.ResetCPU;
+    // $0010: NOP; PUSH H; LHLD $0066; PCHL (firmware RST 2 trampoline)
+    mmu.writeMemory($0010, $00);
+    mmu.writeMemory($0011, $E5);
+    mmu.writeMemory($0012, $2A);
+    mmu.writeMemory($0013, $66);
+    mmu.writeMemory($0014, $00);
+    mmu.writeMemory($0015, $E9);
+    // $0066: handler pointer $0200
+    mmu.writeMemory($0066, $00);
+    mmu.writeMemory($0067, $02);
+    // $0200: MVI A,$A5; STA $0300; HLT
+    mmu.writeMemory($0200, $3E);
+    mmu.writeMemory($0201, $A5);
+    mmu.writeMemory($0202, $32);
+    mmu.writeMemory($0203, $00);
+    mmu.writeMemory($0204, $03);
+    mmu.writeMemory($0205, $76);
+    // $0100: LXI SP,$F900; MVI A,$04; STA $FFF8; MVI A,$0C; STA $FFF4;
+    //        EI; MVI A,$55; STA $F7FF; HLT
+    mmu.writeMemory($0100, $31);
+    mmu.writeMemory($0101, $00);
+    mmu.writeMemory($0102, $F9);
+    mmu.writeMemory($0103, $3E);
+    mmu.writeMemory($0104, $04);
+    mmu.writeMemory($0105, $32);
+    mmu.writeMemory($0106, $F8);
+    mmu.writeMemory($0107, $FF);
+    mmu.writeMemory($0108, $3E);
+    mmu.writeMemory($0109, $0C);
+    mmu.writeMemory($010A, $32);
+    mmu.writeMemory($010B, $F4);
+    mmu.writeMemory($010C, $FF);
+    mmu.writeMemory($010D, $FB);
+    mmu.writeMemory($010E, $3E);
+    mmu.writeMemory($010F, $55);
+    mmu.writeMemory($0110, $32);
+    mmu.writeMemory($0111, $FF);
+    mmu.writeMemory($0112, $F7);
+    mmu.writeMemory($0113, $76);
+    addr := $0100;
+    cpu.RunCPU(addr, 1000);
+    AssertEquals('stack handler ran', $A5, mmu.readMemory($0300));
+    AssertEquals('CPU stopped in stack handler', $0205, cpu.cpu.rPC);
+  finally
+    mmu.IO.OnInterruptChange := nil;
+    if (cpu <> nil) then begin
+      cpu.SetCycleCallback(0, nil);
+      cpu.SetIRQCallback(nil);
+    end;
+    FKeyMMU := nil;
+    FKeyCPU := nil;
+    cpu.Free;
     mmu.Free;
   end;
 end;
