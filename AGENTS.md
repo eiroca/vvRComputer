@@ -38,5 +38,6 @@ The GUI writes `vvComputer.log` in the current directory, while `cpmemu` writes 
 
 ## Conventions
 - All sources use the AGPL-3.0 header (Enrico Croce, 2020-2026); keep it on new/edited files.
+- Prefer fixed-size integer types (`uint8`, `uint16`, `uint32`, `int32`, `int64`, etc.) over generic types (`byte`, `word`, `integer`).
 - Prefer `FreeAndNil(var)` over `obj.Free`. For forms, keep `.pas`/`.lfm` pairs instead of code-only forms.
 - `.gitignore` ignores `backup/*`, `*.bak`, `*.lps`, `*.prg`, `**/compile.bat`, and the per-project build dirs (`src/pascal/vvComputer/vvComputer/`, `src/pascal/tests/vvTests/`, `src/pascal/cpmemu/cpmemu/`). Do not commit build artifacts.

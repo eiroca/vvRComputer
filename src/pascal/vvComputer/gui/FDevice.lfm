@@ -738,7 +738,7 @@ object fmDevice: TfmDevice
   end
   object tmrCpuSlice: TTimer
     Enabled = False
-    Interval = 1
+    Interval = 8
     OnTimer = tmrCpuSliceTimer
     Left = 744
     Top = 336

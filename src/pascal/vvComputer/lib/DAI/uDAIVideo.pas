@@ -245,7 +245,7 @@ var
   b1, b2, byte1, charData: byte;
   d1, d2: array[0..DAI_MAX_RES_COLS - 1] of byte;
   map4: array[0..3] of TDAIPixel;
-  i, j, k, s, posX, colIdx, c1, c2, charRow: integer;
+  i, j, k, s, posX, colIdx, cl_bk, cl_fg, carryBg, charRow: integer;
   pixel: TDAIPixel;
   line, dstLine: PDAIPixel;
 begin
@@ -334,20 +334,28 @@ begin
     if (mode = 0) or (mode = 2) then begin
       line := PDAIPixel(FImage.GetDataLineStart(curLin));
       posX := 0;
+      carryBg := -1;
       for i := 0 to lineCols - 1 do begin
-        c1 := d2[i] and $0F;
-        c2 := (d2[i] shr 4) and $0F;
+        cl_bk := d2[i] and $0F;
+        cl_fg := (d2[i] shr 4) and $0F;
+        if (mode = 2) and (carryBg < 0) then begin
+          carryBg := cl_bk;
+        end;
         for k := 0 to 7 do begin
           if mode = 0 then begin
             colIdx := (((d1[i] shr (7 - k)) and 1) shl 1) or ((d2[i] shr (7 - k)) and 1);
             pixel := map4[colIdx];
           end
           else begin
+            // 16 colour graphics background carry-over: the previous field's
+            // background continues until the first foreground bit of a field
+            // is used; only then the new background takes effect.
             if ((d1[i] shr (7 - k)) and 1) <> 0 then begin
-              colIdx := c2;
+              colIdx := cl_fg;
+              carryBg := cl_bk;
             end
             else begin
-              colIdx := c1;
+              colIdx := carryBg;
             end;
             pixel := DAI_PALETTE[colIdx];
           end;
@@ -370,8 +378,8 @@ begin
         posX := 0;
         for i := 0 to lineCols - 1 do begin
           charData := FFont[d1[i] * 16 + charRow];
-          c1 := d2[i] and $0F;
-          c2 := (d2[i] shr 4) and $0F;
+          cl_bk := d2[i] and $0F;
+          cl_fg := (d2[i] shr 4) and $0F;
           for k := 0 to 7 do begin
             if mode = 1 then begin
               colIdx := ((charData shr k) and 1) or (((d2[i] shr k) and 1) shl 1);
@@ -379,10 +387,10 @@ begin
             end
             else begin
               if ((charData shr k) and 1) <> 0 then begin
-                colIdx := c2;
+                colIdx := cl_fg;
               end
               else begin
-                colIdx := c1;
+                colIdx := cl_bk;
               end;
               pixel := DAI_PALETTE[colIdx];
             end;
@@ -758,7 +766,6 @@ var
   nowTick: QWord;
   frames: int64;
   hash: DWord;
-  haveHash: boolean;
 begin
   if (not FEnabled) then begin
     Sleep(FUpdateInterval);
@@ -774,22 +781,20 @@ begin
     Exit;
   end;
   nowTick := GetTickCount64;
-  haveHash := False;
-  if (FLastRenderTick <> 0) and ((nowTick - FLastRenderTick) < QWord(FUpdateInterval)) and
-    ((frames - FLastRenderedFrame) > 1) then begin
-    // During fast-mode bursts many frames can pass between updates; drop only
-    // intermediate frames that have the same screen contents, so visible
-    // changes (for example the tape name while loading) are still shown.
-    hash := CurrentScreenHash;
-    haveHash := True;
-    if FLastRenderedHashValid and (hash = FLastRenderedHash) then begin
-      FLastRenderedFrame := frames;
-      Sleep(1);
-      Exit;
-    end;
+  hash := CurrentScreenHash;
+  if FLastRenderedHashValid and (hash = FLastRenderedHash) then begin
+    // The emulated display produced a new frame but its visible contents did
+    // not change: avoid re-decoding and repainting a static screen.
+    FLastRenderedFrame := frames;
+    Sleep(1);
+    Exit;
   end;
-  if not haveHash then begin
-    hash := CurrentScreenHash;
+  if (FLastRenderTick <> 0) and ((nowTick - FLastRenderTick) < QWord(FUpdateInterval)) then begin
+    // During fast-mode bursts many frames can pass between updates; cap the
+    // display refresh rate and keep FLastRenderedFrame unchanged so the newest
+    // contents are rendered once the interval expires.
+    Sleep(1);
+    Exit;
   end;
   FLastRenderedHash := hash;
   FLastRenderedHashValid := True;

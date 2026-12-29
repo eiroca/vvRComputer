@@ -87,6 +87,7 @@ type
     procedure TestRAMAccessor;
     procedure TestDecoderGraph4Fill;
     procedure TestDecoderGraph16;
+    procedure TestDecoderGraph16CarryOver;
     procedure TestDecoderText4;
     procedure TestDecoderText4MediumShared;
     procedure TestDecoderText4MediumUnit;
@@ -96,6 +97,7 @@ type
     procedure TestDecoderBounds;
     procedure TestDecoderFont;
     procedure TestVideoUnitRender;
+    procedure TestVideoUnitSkipsStaticFrames;
     procedure TestCassetteDAI;
     procedure TestCassetteRewindOnStart;
     procedure TestCassetteWAV;
@@ -1716,7 +1718,55 @@ begin
     AssertTrue('decode graph16', decoder.Decode(@mem[0]));
     AssertEquals('graph16 high nibble color', DAI_PALETTE[3], decoder.GetPixel(0, 0));
     AssertEquals('graph16 low nibble color', DAI_PALETTE[5], decoder.GetPixel(3, 0));
-    AssertEquals('graph16 second block', DAI_PALETTE[0], decoder.GetPixel(24, 0));
+    AssertEquals('graph16 second block carries background', DAI_PALETTE[5], decoder.GetPixel(24, 0));
+  finally
+    decoder.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDecoderGraph16CarryOver;
+var
+  decoder: TDAIVideoDecoder;
+  mem: TDAITestMemory;
+  addr, i: integer;
+begin
+  decoder := TDAIVideoDecoder.Create;
+  try
+    mem := NewMemory;
+    addr := DAI_FRAMEBUFFER_ADDR;
+    // High resolution 16-colour graphics line.
+    EmitControlWord(mem, addr, 2, 2, 0, False, False, 0, 0);
+    // Field 0: foreground 3 at first dot, then background 5.
+    EmitDataPair(mem, addr, $80, $35);
+    // Field 1: foreground 2, background A; leading zero keeps old background 5.
+    EmitDataPair(mem, addr, $40, $2A);
+    // Field 2: no foreground, so background remains A despite new background 1.
+    EmitDataPair(mem, addr, $00, $71);
+    // Field 3: foreground 9 then new background 6.
+    EmitDataPair(mem, addr, $80, $96);
+    for i := 4 to DAI_RES_COLS[2] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    // Next line must start from its own first field background, not line 0's carry.
+    EmitControlWord(mem, addr, 0, 2, 0, False, False, 0, 0);
+    EmitDataPair(mem, addr, $00, $21);
+    for i := 1 to DAI_RES_COLS[0] - 1 do begin
+      EmitDataPair(mem, addr, 0, 0);
+    end;
+    EmitTail(mem, addr);
+
+    AssertTrue('decode graph16 carry-over', decoder.Decode(@mem[0]));
+    AssertEquals('carry field0 foreground', DAI_PALETTE[3], decoder.GetPixel(0, 0));
+    AssertEquals('carry field0 background', DAI_PALETTE[5], decoder.GetPixel(3, 0));
+    AssertEquals('carry field1 leading old background', DAI_PALETTE[5], decoder.GetPixel(24, 0));
+    AssertEquals('carry field1 foreground', DAI_PALETTE[2], decoder.GetPixel(27, 0));
+    AssertEquals('carry field1 new background', DAI_PALETTE[10], decoder.GetPixel(30, 0));
+    AssertEquals('carry field2 keeps old background', DAI_PALETTE[10], decoder.GetPixel(48, 0));
+    AssertEquals('carry field2 whole field', DAI_PALETTE[10], decoder.GetPixel(69, 0));
+    AssertEquals('carry field3 foreground', DAI_PALETTE[9], decoder.GetPixel(72, 0));
+    AssertEquals('carry field3 new background', DAI_PALETTE[6], decoder.GetPixel(75, 0));
+    AssertEquals('carry trailing fields', DAI_PALETTE[6], decoder.GetPixel(132, 0));
+    AssertEquals('carry resets per line', DAI_PALETTE[1], decoder.GetPixel(0, 1));
   finally
     decoder.Free;
   end;
@@ -1975,6 +2025,42 @@ begin
     AssertEquals('frame count', 1, vpu.FrameCount);
     AssertEquals('first pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(0, 0));
     AssertEquals('last pixel', DAI_PALETTE[0], vpu.Decoder.GetPixel(DAI_FRAME_WIDTH - 1, DAI_FRAME_HEIGTH - 1));
+  finally
+    vpu.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestVideoUnitSkipsStaticFrames;
+var
+  mmu: TDAIMMU;
+  vpu: TDAIVideoUnit;
+begin
+  mmu := NewMMU;
+  vpu := nil;
+  try
+    vpu := TDAIVideoUnit.Create(nil, mmu);
+    vpu.UpdateInterval := 1000;
+    vpu.AdvanceCycles(0);
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES);
+    vpu.DoTask;
+    AssertEquals('first frame rendered', 1, vpu.FrameCount);
+
+    // A new emulated frame with identical framebuffer contents must not be
+    // decoded or repainted.
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES * 2);
+    vpu.DoTask;
+    AssertEquals('unchanged frame skipped', 1, vpu.FrameCount);
+
+    // A changed framebuffer is still rate-limited to the update interval.
+    mmu.writeMemory(DAI_FRAMEBUFFER_ADDR - 1, $55);
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES * 3);
+    vpu.DoTask;
+    AssertEquals('changed frame rate limited', 1, vpu.FrameCount);
+    vpu.UpdateInterval := 1;
+    Sleep(5);
+    vpu.DoTask;
+    AssertEquals('changed frame rendered after interval', 2, vpu.FrameCount);
   finally
     vpu.Free;
     mmu.Free;

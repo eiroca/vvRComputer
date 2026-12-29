@@ -218,6 +218,7 @@ uses
 const
   MemoryUsageName: array [EMemoryUsage] of string = ('Code', 'Data', 'reference', 'reference');
   CPU_SLICE_TIME_MS = 5;
+  CPU_SLICE_INTERVAL_MS = 8;
   CPU_THROTTLE_BURST_MS = 50;
   CPU_UNTHROTTLED_SLICE_CYCLES = 1000000;
 
@@ -881,6 +882,7 @@ begin
   FExecStepsRemaining := -1;
   FExecSliceDeadline := 0;
   FExecSliceExpired := False;
+  tmrCpuSlice.Interval := CPU_SLICE_INTERVAL_MS;
   tmrCpuSlice.Enabled := False;
   tmrDeviceInfo.Enabled := True;
   pcComputer.ActivePage := TabSheetDisplay;
@@ -1185,12 +1187,10 @@ procedure TfmDevice.cbThrottleChange(Sender: TObject);
 begin
   FThrottleEnabled := cbThrottle.Checked;
   FFastTapeActive := False;
-  if FProgramRunning then begin
-    FThrottleActive := FThrottleEnabled and (DAIIO <> nil) and (CPU <> nil);
-    if FThrottleActive then begin
-      FThrottleStartTick := GetTickCount64;
-      FThrottleStartCycle := CPU.Cycles;
-    end;
+  FThrottleActive := FThrottleEnabled and FProgramRunning and (CPU <> nil);
+  if FThrottleActive then begin
+    FThrottleStartTick := GetTickCount64;
+    FThrottleStartCycle := CPU.Cycles;
   end;
 end;
 
@@ -1234,7 +1234,7 @@ begin
   CPU.CPUState := ECPUState.active;
   FThrottleStartTick := GetTickCount64;
   FThrottleStartCycle := CPU.Cycles;
-  FThrottleActive := FThrottleEnabled and (DAIIO <> nil);
+  FThrottleActive := FThrottleEnabled;
   FFastTapeActive := False;
   if (MMU is TDAIMMU) and (CPU is T80xxProcessorUnit) then begin
     T80xxProcessorUnit(CPU).cpu.rSP := DAI_STACK_TOP;
