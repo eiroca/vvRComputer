@@ -172,6 +172,8 @@ type
     function GetDeviceColumnText(const aDevice: TDevice; aCol, aRow: integer): string;
     procedure AutoSizeDeviceColumns;
     procedure UpdateCPU_GUI();
+    function IsControlFocused(const aControl: TWinControl): boolean;
+    procedure SafeSetFocus(const aControl: TWinControl);
     function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
@@ -549,6 +551,11 @@ begin
     LogOpen('InitEmulator fail: unsupported video_mode ' + aConfig.VideoMode);
     mTools.Lines.Add('Unsupported video_mode: ' + aConfig.VideoMode);
     Exit;
+  end;
+  // Switching tabs in InitEmulator must not try to restore focus to a page
+  // child while this embedded device form is still hidden.
+  if GetParentForm(Self) <> nil then begin
+    GetParentForm(Self).ActiveControl := nil;
   end;
   if aConfig.VideoMode = 'test' then begin
     TabSheetDisplay.TabVisible := True;
@@ -1149,6 +1156,9 @@ end;
 
 procedure TfmDevice.cbVideoOptionsChange(Sender: TObject);
 begin
+  if cbShowFrame.Checked and IsControlFocused(cbCRTFilter) then begin
+    SafeSetFocus(cbShowFrame);
+  end;
   cbCRTFilter.Enabled := not cbShowFrame.Checked;
   if fmVideo <> nil then begin
     fmVideo.ShowFrame := cbShowFrame.Checked;
@@ -1494,10 +1504,10 @@ begin
     pcComputer.ActivePage := TabSheetDisplay;
   end;
   if (fmVideo <> nil) and fmVideo.CanFocus then begin
-    fmVideo.SetFocus;
+    SafeSetFocus(fmVideo);
   end
   else if (fmConsole <> nil) and fmConsole.CanFocus then begin
-    fmConsole.SetFocus;
+    SafeSetFocus(fmConsole);
   end;
   if aConfig.ConsoleMode then begin
     path := ResolveAutoStartPath(aConfig);
@@ -1558,11 +1568,46 @@ begin
   UpdateCPU_GUI();
 end;
 
+function TfmDevice.IsControlFocused(const aControl: TWinControl): boolean;
+begin
+  Result := (aControl <> nil) and aControl.HandleAllocated and
+    ((Screen.ActiveControl = aControl) or aControl.Focused);
+end;
+
+procedure TfmDevice.SafeSetFocus(const aControl: TWinControl);
+var
+  topForm: TCustomForm;
+begin
+  if (aControl = nil) or (not aControl.Enabled) or (not aControl.Visible) then begin
+    Exit;
+  end;
+  topForm := GetParentForm(aControl);
+  if (topForm = nil) or (not topForm.Showing) or (not topForm.Enabled) then begin
+    Exit;
+  end;
+  if not aControl.CanFocus then begin
+    Exit;
+  end;
+  try
+    aControl.SetFocus;
+  except
+    on E: EInvalidOperation do begin
+      LogOpen('SafeSetFocus ignored: ' + E.Message);
+    end;
+  end;
+end;
+
 procedure TfmDevice.UpdateCPU_GUI();
 var
   halted: boolean;
 begin
   halted := CPU.CPUState = ECPUState.stop;
+  if (halted and IsControlFocused(btCPU_Halt)) or
+    ((not halted) and (IsControlFocused(btCPU_Resume) or IsControlFocused(btCPU_HardReset))) then begin
+    // Move focus before disabling the currently focused button; GTK/LCL can
+    // otherwise try to focus a disabled control and raise EInvalidOperation.
+    SafeSetFocus(btCPU_Status);
+  end;
   btCPU_Halt.Enabled := not halted;
   btCPU_Resume.Enabled := halted;
   btCPU_HardReset.Enabled := halted;
@@ -1752,7 +1797,7 @@ begin
       FInfoLastCycles := 0;
     end;
     if VPU is TDAIVideoUnit then begin
-      FInfoLastFrames := TDAIVideoUnit(VPU).FrameCount;
+      FInfoLastFrames := TDAIVideoUnit(VPU).RefreshCount;
     end
     else begin
       FInfoLastFrames := 0;
@@ -1783,7 +1828,7 @@ begin
     FInfoCpuMHz := 0;
   end;
   if VPU is TDAIVideoUnit then begin
-    frames := TDAIVideoUnit(VPU).FrameCount;
+    frames := TDAIVideoUnit(VPU).RefreshCount;
     if frames >= FInfoLastFrames then begin
       delta := frames - FInfoLastFrames;
     end

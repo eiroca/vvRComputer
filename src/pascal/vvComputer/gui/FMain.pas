@@ -206,6 +206,9 @@ end;
 procedure TfmMain.OpenDevice(const aConfig: TComputerConfig);
 begin
   LogOpen('opening computer: ' + aConfig.Name);
+  if ActiveControl <> nil then begin
+    ActiveControl := nil;
+  end;
   FreeAndNil(FDevice);
   FDevice := TfmDevice.Create(Self);
   LogOpen('device form created');

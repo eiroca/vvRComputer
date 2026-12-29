@@ -106,8 +106,8 @@ type
     FUpdateInterval: integer;
     FEnabled: boolean;
     FFrameCount: int64;
+    FRefreshCount: int64;
     FEmulatedFrames: int64;
-    FLastRenderedFrame: int64;
     FLastRenderTick: QWord;
     FLastRenderedHash: DWord;
     FLastRenderedHashValid: boolean;
@@ -141,6 +141,7 @@ type
     property UpdateInterval: integer read FUpdateInterval write SetUpdateInterval;
     property Enabled: boolean read FEnabled write FEnabled;
     property FrameCount: int64 read FFrameCount;
+    property RefreshCount: int64 read FRefreshCount;
     property EmulatedFrames: int64 read FEmulatedFrames;
     property InVBlank: boolean read FInVBlank;
   end;
@@ -494,8 +495,8 @@ begin
   FUpdateInterval := DAI_UPDATE_INTERVAL;
   FEnabled := True;
   FFrameCount := 0;
+  FRefreshCount := 0;
   FEmulatedFrames := 0;
-  FLastRenderedFrame := -1;
   FLastRenderTick := 0;
   FLastRenderedHash := 0;
   FLastRenderedHashValid := False;
@@ -764,42 +765,29 @@ end;
 procedure TDAIVideoUnit.DoTask;
 var
   nowTick: QWord;
-  frames: int64;
   hash: DWord;
 begin
   if (not FEnabled) then begin
     Sleep(FUpdateInterval);
     Exit;
   end;
-  // Render when the emulated video has produced a new frame instead of
-  // sampling the framebuffer with an independent wall-clock timer. This
-  // keeps the display locked to the emulated 50 Hz timing and avoids
-  // judder caused by the two clocks drifting against each other.
-  frames := FEmulatedFrames;
-  if (frames = FLastRenderedFrame) then begin
+  // Keep the display refresh on a fixed wall-clock cadence (50 Hz) so it is
+  // independent of CPU throttling and emulated cycle bursts. The framebuffer
+  // hash avoids re-decoding/repainting when the visible screen is unchanged.
+  nowTick := GetTickCount64;
+  if (FLastRenderTick <> 0) and ((nowTick - FLastRenderTick) < QWord(FUpdateInterval)) then begin
     Sleep(1);
     Exit;
   end;
-  nowTick := GetTickCount64;
+  FLastRenderTick := nowTick;
+  Inc(FRefreshCount);
   hash := CurrentScreenHash;
   if FLastRenderedHashValid and (hash = FLastRenderedHash) then begin
-    // The emulated display produced a new frame but its visible contents did
-    // not change: avoid re-decoding and repainting a static screen.
-    FLastRenderedFrame := frames;
-    Sleep(1);
-    Exit;
-  end;
-  if (FLastRenderTick <> 0) and ((nowTick - FLastRenderTick) < QWord(FUpdateInterval)) then begin
-    // During fast-mode bursts many frames can pass between updates; cap the
-    // display refresh rate and keep FLastRenderedFrame unchanged so the newest
-    // contents are rendered once the interval expires.
     Sleep(1);
     Exit;
   end;
   FLastRenderedHash := hash;
   FLastRenderedHashValid := True;
-  FLastRenderedFrame := frames;
-  FLastRenderTick := nowTick;
   RenderFrame;
 end;
 
@@ -816,7 +804,7 @@ begin
   FCycleLast := -1;
   FCycleInFrame := 0;
   FEmulatedFrames := 0;
-  FLastRenderedFrame := -1;
+  FRefreshCount := 0;
   FLastRenderTick := 0;
   FLastRenderedHash := 0;
   FLastRenderedHashValid := False;

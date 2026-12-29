@@ -2045,22 +2045,29 @@ begin
     vpu.AdvanceCycles(DAI_FRAME_CYCLES);
     vpu.DoTask;
     AssertEquals('first frame rendered', 1, vpu.FrameCount);
+    AssertEquals('first refresh tick', 1, vpu.RefreshCount);
 
-    // A new emulated frame with identical framebuffer contents must not be
-    // decoded or repainted.
-    vpu.AdvanceCycles(DAI_FRAME_CYCLES * 2);
+    // Many emulated frames arriving rapidly must not increase the wall-clock
+    // refresh cadence or the rendered frame count.
+    vpu.AdvanceCycles(DAI_FRAME_CYCLES * 100);
     vpu.DoTask;
-    AssertEquals('unchanged frame skipped', 1, vpu.FrameCount);
+    AssertEquals('burst frame count', 1, vpu.FrameCount);
+    AssertEquals('burst refresh count', 1, vpu.RefreshCount);
 
-    // A changed framebuffer is still rate-limited to the update interval.
-    mmu.writeMemory(DAI_FRAMEBUFFER_ADDR - 1, $55);
-    vpu.AdvanceCycles(DAI_FRAME_CYCLES * 3);
-    vpu.DoTask;
-    AssertEquals('changed frame rate limited', 1, vpu.FrameCount);
+    // A new refresh tick with identical framebuffer contents counts as a
+    // refresh (for FPS) but must not re-decode/repaint.
     vpu.UpdateInterval := 1;
     Sleep(5);
     vpu.DoTask;
-    AssertEquals('changed frame rendered after interval', 2, vpu.FrameCount);
+    AssertEquals('unchanged frame skipped', 1, vpu.FrameCount);
+    AssertEquals('static refresh counted', 2, vpu.RefreshCount);
+
+    // A changed framebuffer is rendered on the next wall-clock refresh.
+    mmu.writeMemory(DAI_FRAMEBUFFER_ADDR - 1, $55);
+    Sleep(5);
+    vpu.DoTask;
+    AssertEquals('changed frame rendered', 2, vpu.FrameCount);
+    AssertEquals('changed refresh counted', 3, vpu.RefreshCount);
   finally
     vpu.Free;
     mmu.Free;
