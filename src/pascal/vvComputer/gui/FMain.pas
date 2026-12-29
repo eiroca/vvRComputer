@@ -209,6 +209,9 @@ begin
   if ActiveControl <> nil then begin
     ActiveControl := nil;
   end;
+  if FDevice <> nil then begin
+    FDevice.ActiveControl := nil;
+  end;
   FreeAndNil(FDevice);
   FDevice := TfmDevice.Create(Self);
   LogOpen('device form created');

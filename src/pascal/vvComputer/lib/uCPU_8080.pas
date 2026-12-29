@@ -581,7 +581,7 @@ end;
 procedure TCPU_8080.op_NOP; inline;
 begin
   // No Operation
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_HLT; inline;
@@ -591,7 +591,7 @@ begin
   if assigned(OnHalt) then begin
     OnHalt;
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_IN; inline;
@@ -602,7 +602,7 @@ begin
   if Assigned(ReadIO) then begin
     A := ReadIO(Data);
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_OUT; inline;
@@ -613,31 +613,31 @@ begin
   if Assigned(WriteIO) then begin
     WriteIO(Data, A);
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_CMC; inline;
 begin
   F[Flag_C] := not F[Flag_C];
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_STC; inline;
 begin
   F[Flag_C] := True;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_DI; inline;
 begin
   FIRQAllowed := False;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_EI; inline;
 begin
   FIRQAllowed := True;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_JMP; inline;
@@ -645,7 +645,7 @@ var
   addr: iSize16;
 begin
   {$include PC_imm16.inc}
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_CALL; inline;
@@ -655,69 +655,69 @@ begin
   {$include addr_imm16.inc}
   {$include stack_pushPC.inc}
   PC := addr;
-  Inc(FCycles, 5);
+  Inc(FCycles, 17);
 end;
 
 procedure TCPU_8080.op_RET; inline;
 begin
   {$include stack_pullPC.inc}
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_RST_0; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0000;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_1; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0008;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_2; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0010;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_3; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0018;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_4; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0020;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_5; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0028;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_6; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0030;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_RST_7; inline;
 begin
   {$include stack_pushPC.inc}
   PC := $0038;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_JC; inline;
@@ -730,7 +730,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JNC; inline;
@@ -743,7 +743,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JZ; inline;
@@ -756,7 +756,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JNZ; inline;
@@ -769,7 +769,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JM; inline;
@@ -782,7 +782,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JP; inline;
@@ -795,7 +795,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JPE; inline;
@@ -808,7 +808,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_JPO; inline;
@@ -821,7 +821,7 @@ begin
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_CZ; inline;
@@ -832,12 +832,12 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 2);
+    Inc(FCycles, 6);
   end
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_CNZ; inline;
@@ -848,12 +848,12 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 2);
+    Inc(FCycles, 6);
   end
   else begin
     PC := (PC + 2) and $FFFF;
   end;
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_CC; inline;
@@ -864,11 +864,11 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 5);
+    Inc(FCycles, 17);
   end
   else begin
     PC := (PC + 2) and $FFFF;
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end;
 end;
 
@@ -880,11 +880,11 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 5);
+    Inc(FCycles, 17);
   end
   else begin
     PC := (PC + 2) and $FFFF;
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end;
 end;
 
@@ -896,11 +896,11 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 5);
+    Inc(FCycles, 17);
   end
   else begin
     PC := (PC + 2) and $FFFF;
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end;
 end;
 
@@ -912,11 +912,11 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 5);
+    Inc(FCycles, 17);
   end
   else begin
     PC := (PC + 2) and $FFFF;
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end;
 end;
 
@@ -928,11 +928,11 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 5);
+    Inc(FCycles, 17);
   end
   else begin
     PC := (PC + 2) and $FFFF;
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end;
 end;
 
@@ -944,11 +944,11 @@ begin
     {$include data_imm16.inc}
     {$include stack_pushPC.inc}
     PC := Data;
-    Inc(FCycles, 5);
+    Inc(FCycles, 17);
   end
   else begin
     PC := (PC + 2) and $FFFF;
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end;
 end;
 
@@ -956,10 +956,10 @@ procedure TCPU_8080.op_RM; inline;
 begin
   if (F[Flag_S]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -967,10 +967,10 @@ procedure TCPU_8080.op_RPE; inline;
 begin
   if (F[Flag_P]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -978,10 +978,10 @@ procedure TCPU_8080.op_RC; inline;
 begin
   if (F[Flag_C]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -989,10 +989,10 @@ procedure TCPU_8080.op_RNC; inline;
 begin
   if (not F[Flag_C]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -1000,10 +1000,10 @@ procedure TCPU_8080.op_RZ; inline;
 begin
   if (F[Flag_Z]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -1011,10 +1011,10 @@ procedure TCPU_8080.op_RNZ; inline;
 begin
   if (not F[Flag_Z]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -1022,10 +1022,10 @@ procedure TCPU_8080.op_RPO; inline;
 begin
   if (not F[Flag_P]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -1033,10 +1033,10 @@ procedure TCPU_8080.op_RP; inline;
 begin
   if (not F[Flag_S]) then begin
     {$include stack_pullPC.inc}
-    Inc(FCycles, 3);
+    Inc(FCycles, 11);
   end
   else begin
-    Inc(FCycles, 1);
+    Inc(FCycles, 5);
   end;
 end;
 
@@ -1049,7 +1049,7 @@ begin
   t := A + Data + cy;
   UpdateFlag_ADD(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_ADC_A; inline;
@@ -1061,7 +1061,7 @@ begin
   t := A + A + cy;
   UpdateFlag_ADD(t, A, A);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_B; inline;
@@ -1073,7 +1073,7 @@ begin
   t := A + B + cy;
   UpdateFlag_ADD(t, A, B);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_C; inline;
@@ -1085,7 +1085,7 @@ begin
   t := A + C + cy;
   UpdateFlag_ADD(t, A, C);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_D; inline;
@@ -1097,7 +1097,7 @@ begin
   t := A + D + cy;
   UpdateFlag_ADD(t, A, D);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_E; inline;
@@ -1109,7 +1109,7 @@ begin
   t := A + E + cy;
   UpdateFlag_ADD(t, A, E);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_H; inline;
@@ -1121,7 +1121,7 @@ begin
   t := A + H + cy;
   UpdateFlag_ADD(t, A, H);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_L; inline;
@@ -1133,7 +1133,7 @@ begin
   t := A + L + cy;
   UpdateFlag_ADD(t, A, L);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADC_M; inline;
@@ -1145,7 +1145,7 @@ begin
   t := A + Data + cy;
   UpdateFlag_ADD(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_ADI; inline;
@@ -1157,7 +1157,7 @@ begin
   t := A + Data;
   UpdateFlag_ADD(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_ADD_A; inline;
@@ -1168,7 +1168,7 @@ begin
   t := A + A;
   UpdateFlag_ADD(t, A, A);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_B; inline;
@@ -1179,7 +1179,7 @@ begin
   t := A + B;
   UpdateFlag_ADD(t, A, B);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_C; inline;
@@ -1190,7 +1190,7 @@ begin
   t := A + C;
   UpdateFlag_ADD(t, A, C);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_D; inline;
@@ -1201,7 +1201,7 @@ begin
   t := A + D;
   UpdateFlag_ADD(t, A, D);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_E; inline;
@@ -1212,7 +1212,7 @@ begin
   t := A + E;
   UpdateFlag_ADD(t, A, E);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_H; inline;
@@ -1223,7 +1223,7 @@ begin
   t := A + H;
   UpdateFlag_ADD(t, A, H);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_L; inline;
@@ -1234,7 +1234,7 @@ begin
   t := A + L;
   UpdateFlag_ADD(t, A, L);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ADD_M; inline;
@@ -1246,7 +1246,7 @@ begin
   t := A + Data;
   UpdateFlag_ADD(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_DAD_B; inline;
@@ -1261,7 +1261,7 @@ begin
   F[Flag_C] := HL > $FFFF;
   H := (HL shr 8) and $FF;
   L := HL and $FF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_DAD_D; inline;
@@ -1276,7 +1276,7 @@ begin
   F[Flag_C] := (HL > $FFFF);
   H := (HL shr 8) and $FF;
   L := HL and $FF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_DAD_H; inline;
@@ -1289,7 +1289,7 @@ begin
   F[Flag_C] := (HL > $FFFF);
   H := (HL shr 8) and $FF;
   L := HL and $FF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_DAD_SP; inline;
@@ -1302,7 +1302,7 @@ begin
   F[Flag_C] := (HL > $FFFF);
   H := (HL shr 8) and $FF;
   L := HL and $FF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_INR_A; inline;
@@ -1310,7 +1310,7 @@ begin
   // Increments A
   A := (A + 1) and $FF;
   UpdateFlag_INC(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_B; inline;
@@ -1318,7 +1318,7 @@ begin
   // Increments B
   B := (B + 1) and $FF;
   UpdateFlag_INC(B);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_C; inline;
@@ -1326,7 +1326,7 @@ begin
   // Increments C
   C := (C + 1) and $FF;
   UpdateFlag_INC(C);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_D; inline;
@@ -1334,7 +1334,7 @@ begin
   // Increments D
   D := (D + 1) and $FF;
   UpdateFlag_INC(D);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_E; inline;
@@ -1342,7 +1342,7 @@ begin
   // Increments E
   E := (E + 1) and $FF;
   UpdateFlag_INC(E);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_H; inline;
@@ -1350,7 +1350,7 @@ begin
   // Increments H
   H := (H + 1) and $FF;
   UpdateFlag_INC(H);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_L; inline;
@@ -1358,7 +1358,7 @@ begin
   // Increments L
   L := (L + 1) and $FF;
   UpdateFlag_INC(L);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INR_M; inline;
@@ -1371,7 +1371,7 @@ begin
   t := (ReadMemFast(HL) + 1) and $FF;
   WriteMemFast(HL, t);
   UpdateFlag_INC(t);
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_INX_B; inline;
@@ -1382,7 +1382,7 @@ begin
     C := $00;
     B := (B + 1) and $FF;
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INX_D; inline;
@@ -1393,7 +1393,7 @@ begin
     E := $00;
     D := (D + 1) and $FF;
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INX_H; inline;
@@ -1404,14 +1404,14 @@ begin
     L := $00;
     H := (H + 1) and $FF;
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_INX_SP; inline;
 begin
   // Increments SP
   SP := ((SP + 1) and $FFFF);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_SUI; inline;
@@ -1422,7 +1422,7 @@ begin
   t := A - Data;
   UpdateFlag_SUB(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_SUB_A; inline;
@@ -1432,7 +1432,7 @@ begin
   t := 0;
   UpdateFlag_SUB(t, A, A);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_B; inline;
@@ -1442,7 +1442,7 @@ begin
   t := A - B;
   UpdateFlag_SUB(t, A, B);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_C; inline;
@@ -1452,7 +1452,7 @@ begin
   t := A - C;
   UpdateFlag_SUB(t, A, C);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_D; inline;
@@ -1462,7 +1462,7 @@ begin
   t := A - D;
   UpdateFlag_SUB(t, A, D);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_E; inline;
@@ -1472,7 +1472,7 @@ begin
   t := A - E;
   UpdateFlag_SUB(t, A, E);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_H; inline;
@@ -1482,7 +1482,7 @@ begin
   t := A - H;
   UpdateFlag_SUB(t, A, H);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_L; inline;
@@ -1492,7 +1492,7 @@ begin
   t := A - L;
   UpdateFlag_SUB(t, A, L);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SUB_M; inline;
@@ -1503,7 +1503,7 @@ begin
   t := A - Data;
   UpdateFlag_SUB(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_SBI; inline;
@@ -1515,7 +1515,7 @@ begin
   t := A - Data - cy;
   UpdateFlag_SUB(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_SBB_A; inline;
@@ -1526,7 +1526,7 @@ begin
   t := -cy;
   UpdateFlag_SUB(t, A, A);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_B; inline;
@@ -1537,7 +1537,7 @@ begin
   t := A - B - cy;
   UpdateFlag_SUB(t, A, B);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_C; inline;
@@ -1548,7 +1548,7 @@ begin
   t := A - C - cy;
   UpdateFlag_SUB(t, A, C);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_D; inline;
@@ -1559,7 +1559,7 @@ begin
   t := A - D - CY;
   UpdateFlag_SUB(t, A, D);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_E; inline;
@@ -1570,7 +1570,7 @@ begin
   t := A - E - CY;
   UpdateFlag_SUB(t, A, E);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_H; inline;
@@ -1581,7 +1581,7 @@ begin
   t := A - H - CY;
   UpdateFlag_SUB(t, A, H);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_L; inline;
@@ -1592,7 +1592,7 @@ begin
   t := A - L - CY;
   UpdateFlag_SUB(t, A, L);
   A := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SBB_M; inline;
@@ -1604,7 +1604,7 @@ begin
   t := A - Data - CY;
   UpdateFlag_SUB(t, A, Data);
   A := t;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_DCR_A; inline;
@@ -1612,7 +1612,7 @@ begin
   // Decrement A
   A := (A - 1) and $FF;
   UpdateFlag_DCR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_B; inline;
@@ -1620,7 +1620,7 @@ begin
   // Decrement B
   B := (B - 1) and $FF;
   UpdateFlag_DCR(B);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_C; inline;
@@ -1628,7 +1628,7 @@ begin
   // Decrement C
   C := (C - 1) and $FF;
   UpdateFlag_DCR(C);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_D; inline;
@@ -1636,7 +1636,7 @@ begin
   // Decrement D
   D := (D - 1) and $FF;
   UpdateFlag_DCR(D);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_E; inline;
@@ -1644,7 +1644,7 @@ begin
   // Decrement E
   E := (E - 1) and $FF;
   UpdateFlag_DCR(E);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_H; inline;
@@ -1652,7 +1652,7 @@ begin
   // Decrement H
   H := (H - 1) and $FF;
   UpdateFlag_DCR(H);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_L; inline;
@@ -1660,7 +1660,7 @@ begin
   // Decrement L
   L := (L - 1) and $FF;
   UpdateFlag_DCR(L);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCR_M; inline;
@@ -1673,7 +1673,7 @@ begin
   t := (ReadMemFast(HL) - 1) and $FF;
   WriteMemFast(HL, t);
   UpdateFlag_DCR(t);
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_DCX_B; inline;
@@ -1686,7 +1686,7 @@ begin
   else begin
     Dec(C);
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCX_D; inline;
@@ -1699,7 +1699,7 @@ begin
   else begin
     Dec(E);
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCX_H; inline;
@@ -1712,14 +1712,14 @@ begin
   else begin
     Dec(L);
   end;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_DCX_SP; inline;
 begin
   // Decrement SP
   SP := ((SP - 1) and $FFFF);
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_ANI; inline;
@@ -1730,14 +1730,14 @@ begin
   t := A;
   A := A and Data;
   UpdateFlag_AND(A, t, Data);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_ANA_A; inline;
 begin
   // A = A and A
   UpdateFlag_AND(A, A, A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_B; inline;
@@ -1747,7 +1747,7 @@ begin
   t := A;
   A := A and B;
   UpdateFlag_AND(A, t, B);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_C; inline;
@@ -1757,7 +1757,7 @@ begin
   t := A;
   A := A and C;
   UpdateFlag_AND(A, t, C);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_D; inline;
@@ -1767,7 +1767,7 @@ begin
   t := A;
   A := A and D;
   UpdateFlag_AND(A, t, D);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_E; inline;
@@ -1777,7 +1777,7 @@ begin
   t := A;
   A := A and E;
   UpdateFlag_AND(A, t, E);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_H; inline;
@@ -1787,7 +1787,7 @@ begin
   t := A;
   A := A and H;
   UpdateFlag_AND(A, t, H);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_L; inline;
@@ -1797,7 +1797,7 @@ begin
   t := A;
   A := A and L;
   UpdateFlag_AND(A, t, L);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ANA_M; inline;
@@ -1808,56 +1808,56 @@ begin
   t := A;
   A := A and Data;
   UpdateFlag_AND(A, t, Data);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_ORA_A; inline;
 begin
   // A = A | A
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_B; inline;
 begin
   A := A or B;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_C; inline;
 begin
   A := A or C;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_D; inline;
 begin
   A := A or D;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_E; inline;
 begin
   A := A or E;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_H; inline;
 begin
   A := A or H;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_L; inline;
 begin
   A := A or L;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_ORA_M; inline;
@@ -1867,7 +1867,7 @@ begin
   {$include data_(HL).inc}
   A := A or Data;
   UpdateFlag_OR(A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_ORI; inline;
@@ -1877,56 +1877,56 @@ begin
   {$include data_imm8.inc}
   A := A or Data;
   UpdateFlag_OR(A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_XRA_A; inline;
 begin
   A := 0;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_B; inline;
 begin
   A := A xor B;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_C; inline;
 begin
   A := A xor C;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_D; inline;
 begin
   A := A xor D;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_E; inline;
 begin
   A := A xor E;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_H; inline;
 begin
   A := A xor H;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_L; inline;
 begin
   A := A xor L;
   UpdateFlag_OR(A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_XRA_M; inline;
@@ -1936,7 +1936,7 @@ begin
   {$include data_(HL).inc}
   A := A xor Data;
   UpdateFlag_OR(A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_XRI; inline;
@@ -1946,7 +1946,7 @@ begin
   {$include data_imm8.inc}
   A := A xor Data;
   UpdateFlag_OR(A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_CMP_A; inline;
@@ -1955,7 +1955,7 @@ var
 begin
   t := 0;
   UpdateFlag_SUB(t, A, A);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_B; inline;
@@ -1964,7 +1964,7 @@ var
 begin
   t := A - B;
   UpdateFlag_SUB(t, A, B);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_C; inline;
@@ -1973,7 +1973,7 @@ var
 begin
   t := A - C;
   UpdateFlag_SUB(t, A, C);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_D; inline;
@@ -1982,7 +1982,7 @@ var
 begin
   t := A - D;
   UpdateFlag_SUB(t, A, D);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_E; inline;
@@ -1991,7 +1991,7 @@ var
 begin
   t := A - E;
   UpdateFlag_SUB(t, A, E);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_H; inline;
@@ -2000,7 +2000,7 @@ var
 begin
   t := A - H;
   UpdateFlag_SUB(t, A, H);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_L; inline;
@@ -2009,7 +2009,7 @@ var
 begin
   t := A - L;
   UpdateFlag_SUB(t, A, L);
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_CMP_M; inline;
@@ -2019,7 +2019,7 @@ begin
   {$include data_(HL).inc}
   t := A - Data;
   UpdateFlag_SUB(t, A, Data);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_CPI; inline;
@@ -2029,48 +2029,48 @@ begin
   {$include data_imm8.inc}
   t := A - Data;
   UpdateFlag_SUB(t, A, Data);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV; inline;
 begin
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AB; inline;
 begin
   A := B;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AC; inline;
 begin
   A := C;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AD; inline;
 begin
   A := D;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AE; inline;
 begin
   A := E;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AH; inline;
 begin
   A := H;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AL; inline;
 begin
   A := L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_AM; inline;
@@ -2079,43 +2079,43 @@ var
 begin
   {$include data_(HL).inc}
   A := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_BA; inline;
 begin
   B := A;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_BC; inline;
 begin
   B := C;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_BD; inline;
 begin
   B := D;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_BE; inline;
 begin
   B := E;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_BH; inline;
 begin
   B := H;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_BL; inline;
 begin
   B := L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_BM; inline;
@@ -2124,43 +2124,43 @@ var
 begin
   {$include data_(HL).inc}
   B := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_CA; inline;
 begin
   C := A;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_CB; inline;
 begin
   C := B;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_CD; inline;
 begin
   C := D;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_CE; inline;
 begin
   C := E;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_CH; inline;
 begin
   C := H;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_CL; inline;
 begin
   C := L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_CM; inline;
@@ -2169,43 +2169,43 @@ var
 begin
   {$include data_(HL).inc}
   C := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_DA; inline;
 begin
   D := A;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_DB; inline;
 begin
   D := B;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_DC; inline;
 begin
   D := C;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_DE; inline;
 begin
   D := E;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_DH; inline;
 begin
   D := H;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_DL; inline;
 begin
   D := L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_DM; inline;
@@ -2214,43 +2214,43 @@ var
 begin
   {$include data_(HL).inc}
   D := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_EA; inline;
 begin
   E := A;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_EB; inline;
 begin
   E := B;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_EC; inline;
 begin
   E := C;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_ED; inline;
 begin
   E := D;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_EH; inline;
 begin
   E := H;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_EL; inline;
 begin
   E := L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_EM; inline;
@@ -2259,43 +2259,43 @@ var
 begin
   {$include data_(HL).inc}
   E := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_HA; inline;
 begin
   H := A;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_HB; inline;
 begin
   H := B;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_HC; inline;
 begin
   H := C;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_HD; inline;
 begin
   H := D;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_HE; inline;
 begin
   H := E;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_HL; inline;
 begin
   H := L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_HM; inline;
@@ -2304,43 +2304,43 @@ var
 begin
   {$include data_(HL).inc}
   H := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_LA; inline;
 begin
   L := A;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_LB; inline;
 begin
   L := B;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_LC; inline;
 begin
   L := C;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_LD; inline;
 begin
   L := D;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_LE; inline;
 begin
   L := E;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_LH; inline;
 begin
   L := H;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_MOV_LM; inline;
@@ -2349,7 +2349,7 @@ var
 begin
   {$include data_(HL).inc}
   L := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_MA; inline;
@@ -2358,7 +2358,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_MB; inline;
@@ -2367,7 +2367,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, B);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_MC; inline;
@@ -2376,7 +2376,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, C);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_MD; inline;
@@ -2385,7 +2385,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, D);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_ME; inline;
@@ -2394,7 +2394,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, E);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_MH; inline;
@@ -2403,7 +2403,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, H);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MOV_ML; inline;
@@ -2412,7 +2412,7 @@ var
 begin
   HL := H shl 8 + L;
   WriteMemFast(HL, L);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_A; inline;
@@ -2422,7 +2422,7 @@ begin
   // Load A with an immediate
   {$include data_imm8.inc}
   A := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_B; inline;
@@ -2432,7 +2432,7 @@ begin
   // Load B with an immediate
   {$include data_imm8.inc}
   B := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_C; inline;
@@ -2442,7 +2442,7 @@ begin
   // Load C with an immediate
   {$include data_imm8.inc}
   C := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_D; inline;
@@ -2452,7 +2452,7 @@ begin
   // Load D with an immediate
   {$include data_imm8.inc}
   D := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_E; inline;
@@ -2462,7 +2462,7 @@ begin
   // Load E with an immediate
   {$include data_imm8.inc}
   E := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_H; inline;
@@ -2472,7 +2472,7 @@ begin
   // Load H with an immediate
   {$include data_imm8.inc}
   H := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_L; inline;
@@ -2482,7 +2482,7 @@ begin
   // Load L with an immediate
   {$include data_imm8.inc}
   L := Data;
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_MVI_Mi; inline;
@@ -2494,7 +2494,7 @@ begin
   {$include data_imm8.inc}
   HL := H shl 8 + L;
   WriteMemFast(HL, Data);
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_POP_PSW; inline;
@@ -2503,7 +2503,7 @@ begin
   SP := (SP + 1) and $FFFF;
   A := ReadMemFast(SP);
   SP := (SP + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_POP_B; inline;
@@ -2512,7 +2512,7 @@ begin
   SP := (SP + 1) and $FFFF;
   B := ReadMemFast(SP);
   SP := (SP + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_POP_D; inline;
@@ -2521,7 +2521,7 @@ begin
   SP := (SP + 1) and $FFFF;
   D := ReadMemFast(SP);
   SP := (SP + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_POP_H; inline;
@@ -2530,7 +2530,7 @@ begin
   SP := (SP + 1) and $FFFF;
   H := ReadMemFast(SP);
   SP := (SP + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_PUSH_PSW; inline;
@@ -2542,7 +2542,7 @@ begin
   WriteMemFast(SP, A);
   SP := (SP - 1) and $FFFF;
   WriteMemFast(SP, FlagsToByte());
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_PUSH_B; inline;
@@ -2551,7 +2551,7 @@ begin
   WriteMemFast(SP, B);
   SP := (SP - 1) and $FFFF;
   WriteMemFast(SP, C);
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_PUSH_D; inline;
@@ -2560,7 +2560,7 @@ begin
   WriteMemFast(SP, D);
   SP := (SP - 1) and $FFFF;
   WriteMemFast(SP, E);
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_PUSH_H; inline;
@@ -2569,13 +2569,13 @@ begin
   WriteMemFast(SP, H);
   SP := (SP - 1) and $FFFF;
   WriteMemFast(SP, L);
-  Inc(FCycles, 3);
+  Inc(FCycles, 11);
 end;
 
 procedure TCPU_8080.op_CMA; inline;
 begin
   A := (not A) and $FF;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_DAA; inline;
@@ -2600,7 +2600,7 @@ begin
   UpdateFlag_ADD(t, A, correction);
   A := t;
   F[Flag_C] := cy;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_RAL; inline;
@@ -2611,7 +2611,7 @@ begin
   b0 := bool_bit[F[Flag_C]];
   F[Flag_C] := (A and $80) <> 0;
   A := ((A shl 1) and $FF) or b0;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_RAR; inline;
@@ -2624,7 +2624,7 @@ begin
   b7 := bool_bit[F[Flag_C]] shl 7;
   A := (A shr 1) or b7;
   F[Flag_C] := b0 <> 0;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_RLC; inline;
@@ -2635,7 +2635,7 @@ begin
   b0 := A shr 7;
   A := ((A shl 1) and $FF) or b0;
   F[Flag_C] := b0 <> 0;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_RRC; inline;
@@ -2646,7 +2646,7 @@ begin
   b0 := (A and $01) shl 7;
   A := (A shr 1) or b0;
   F[Flag_C] := b0 <> 0;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_LXI_B; inline;
@@ -2656,7 +2656,7 @@ begin
   PC := (PC + 1) and $FFFF;
   B := ReadMemFast(PC);
   PC := (PC + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_LXI_D; inline;
@@ -2666,7 +2666,7 @@ begin
   PC := (PC + 1) and $FFFF;
   D := ReadMemFast(PC);
   PC := (PC + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_LXI_H; inline;
@@ -2676,7 +2676,7 @@ begin
   PC := (PC + 1) and $FFFF;
   H := ReadMemFast(PC);
   PC := (PC + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_LXI_SP; inline;
@@ -2686,7 +2686,7 @@ begin
   PC := (PC + 1) and $FFFF;
   SP := SP + ReadMemFast(PC) shl 8;
   PC := (PC + 1) and $FFFF;
-  Inc(FCycles, 3);
+  Inc(FCycles, 10);
 end;
 
 procedure TCPU_8080.op_LDA; inline;
@@ -2696,7 +2696,7 @@ begin
   // Load A from memory
   {$include addr_imm16.inc}
   A := ReadMemFast(addr);
-  Inc(FCycles, 4);
+  Inc(FCycles, 13);
 end;
 
 procedure TCPU_8080.op_LDAX_B; inline;
@@ -2706,7 +2706,7 @@ begin
   // Load A with memory pointed by BC
   BC := B shl 8 + C;
   A := ReadMemFast(BC);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_LDAX_D; inline;
@@ -2716,7 +2716,7 @@ begin
   // Load A with memory pointed by DE
   DE := D shl 8 + E;
   A := ReadMemFast(DE);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_LHLD; inline;
@@ -2727,7 +2727,7 @@ begin
   {$include addr_imm16.inc}
   L := ReadMemFast(addr);
   H := ReadMemFast((addr + 1) and $FFFF);
-  Inc(FCycles, 5);
+  Inc(FCycles, 16);
 end;
 
 procedure TCPU_8080.op_STA; inline;
@@ -2737,7 +2737,7 @@ begin
   // Store A in memory
   {$include addr_imm16.inc}
   WriteMemFast(addr, A);
-  Inc(FCycles, 4);
+  Inc(FCycles, 13);
 end;
 
 procedure TCPU_8080.op_STAX_B; inline;
@@ -2747,7 +2747,7 @@ begin
   // Store A in memory pointed by BC
   BC := B shl 8 + C;
   WriteMemFast(BC, A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_STAX_D; inline;
@@ -2757,7 +2757,7 @@ begin
   // Store A in memory pointed by DE
   DE := D shl 8 + E;
   WriteMemFast(DE, A);
-  Inc(FCycles, 2);
+  Inc(FCycles, 7);
 end;
 
 procedure TCPU_8080.op_SHLD; inline;
@@ -2768,7 +2768,7 @@ begin
   {$include addr_imm16.inc}
   WriteMemFast(addr, L);
   WriteMemFast((addr + 1) and $FFFF, H);
-  Inc(FCycles, 5);
+  Inc(FCycles, 16);
 end;
 
 procedure TCPU_8080.op_XCHG; inline;
@@ -2781,19 +2781,19 @@ begin
   t := L;
   L := E;
   E := t;
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_SPHL; inline;
 begin
   SP := H shl 8 + L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_PCHL; inline;
 begin
   PC := H shl 8 + L;
-  Inc(FCycles, 1);
+  Inc(FCycles, 5);
 end;
 
 procedure TCPU_8080.op_XTHL; inline;
@@ -2809,13 +2809,13 @@ begin
   WriteMemFast(SP, L);
   L := b1;
   H := b2;
-  Inc(FCycles, 5);
+  Inc(FCycles, 16);
 end;
 
 procedure TCPU_8080.op_NotSup; inline;
 begin
   // No Operation
-  Inc(FCycles, 1);
+  Inc(FCycles, 4);
 end;
 
 procedure TCPU_8080.op_IlgJmp; inline;

@@ -93,6 +93,7 @@ type
     cbTapeFast: TCheckBox;
     cbShowFrame: TCheckBox;
     cbCRTFilter: TCheckBox;
+    cbAudioEnabled: TCheckBox;
     lScreenBackground: TLabel;
     cbScreenBackground: TColorButton;
     TabSheetSettings: TTabSheet;
@@ -114,6 +115,7 @@ type
     procedure cbTapeFastChange(Sender: TObject);
     procedure cbVideoOptionsChange(Sender: TObject);
     procedure cbScreenBackgroundChange(Sender: TObject);
+    procedure cbAudioEnabledChange(Sender: TObject);
     procedure cbThrottleChange(Sender: TObject);
     procedure dgDevicesDrawCell(Sender: TObject; aCol, aRow: integer; aRect: TRect; aState: TGridDrawState);
     procedure tmrDeviceInfoTimer(Sender: TObject);
@@ -121,6 +123,7 @@ type
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure pcComputerEnter(Sender: TObject);
+    procedure pcComputerChanging(Sender: TObject; var AllowChange: boolean);
   private
     Hub: TComputer;
     MMU: TMMUUnit;
@@ -154,6 +157,7 @@ type
     FExecSliceDeadline: QWord;
     FExecSliceExpired: boolean;
     FMessageWindow: HWND;
+    FPageFocusActive: boolean;
     function LoadROMs(const aConfig: TComputerConfig): integer;
     function LoadROMFile(const aFileName: string; aBank: integer): boolean;
     function InferROMBank(const aFileName: string; out aBank: integer): boolean;
@@ -174,6 +178,8 @@ type
     procedure UpdateCPU_GUI();
     function IsControlFocused(const aControl: TWinControl): boolean;
     procedure SafeSetFocus(const aControl: TWinControl);
+    procedure ClearActiveFocus;
+    procedure FocusActivePage;
     function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
@@ -554,9 +560,8 @@ begin
   end;
   // Switching tabs in InitEmulator must not try to restore focus to a page
   // child while this embedded device form is still hidden.
-  if GetParentForm(Self) <> nil then begin
-    GetParentForm(Self).ActiveControl := nil;
-  end;
+  FPageFocusActive := False;
+  ClearActiveFocus;
   if aConfig.VideoMode = 'test' then begin
     TabSheetDisplay.TabVisible := True;
     TabSheetVideo.TabVisible := False;
@@ -706,7 +711,7 @@ begin
   LogOpen('InitEmulator video unit created: ' + BoolToStr(VPU <> nil, True));
   LogOpen('InitEmulator creating sound unit');
   if IsDAIName(aConfig.SDU) then begin
-    SPU := TDAISoundUnit.Create(Hub);
+    SPU := TDAISoundUnit.Create(Hub, True);
     if (MMU is TDAIMMU) then begin
       TDAIMMU(MMU).Sound := TDAISoundUnit(SPU);
     end;
@@ -717,6 +722,14 @@ begin
   if SPU <> nil then begin
     SPU.FreeOnTerminate := False;
     SPU.OnLogMessage := @PostDeviceMessage;
+  end;
+  if SPU is TDAISoundUnit then begin
+    cbAudioEnabled.Enabled := True;
+    cbAudioEnabled.Checked := TDAISoundUnit(SPU).AudioEnabled;
+  end
+  else begin
+    cbAudioEnabled.Enabled := False;
+    cbAudioEnabled.Checked := False;
   end;
   LogOpen('InitEmulator sound unit created: ' + BoolToStr(SPU <> nil, True));
   Caption := 'Virtual Vintage Computer - ' + aConfig.Name;
@@ -815,6 +828,7 @@ end;
 procedure TfmDevice.ShutdownEmulator;
 begin
   LogOpen('ShutdownEmulator begin');
+  ClearActiveFocus;
   if (tmrCpuSlice <> nil) then begin
     tmrCpuSlice.Enabled := False;
   end;
@@ -889,6 +903,7 @@ begin
   FExecStepsRemaining := -1;
   FExecSliceDeadline := 0;
   FExecSliceExpired := False;
+  FPageFocusActive := False;
   tmrCpuSlice.Interval := CPU_SLICE_INTERVAL_MS;
   tmrCpuSlice.Enabled := False;
   tmrDeviceInfo.Enabled := True;
@@ -1191,6 +1206,19 @@ begin
   DAIIO.Cassette.Unload;
   mTools.Lines.Add('Cassette ejected');
   UpdateTapeInfo;
+end;
+
+procedure TfmDevice.cbAudioEnabledChange(Sender: TObject);
+begin
+  if SPU is TDAISoundUnit then begin
+    TDAISoundUnit(SPU).AudioEnabled := cbAudioEnabled.Checked;
+    if cbAudioEnabled.Checked then begin
+      LogOpen('Audio output enabled');
+    end
+    else begin
+      LogOpen('Audio output disabled');
+    end;
+  end;
 end;
 
 procedure TfmDevice.cbThrottleChange(Sender: TObject);
@@ -1594,6 +1622,52 @@ begin
     on E: EInvalidOperation do begin
       LogOpen('SafeSetFocus ignored: ' + E.Message);
     end;
+  end;
+end;
+
+procedure TfmDevice.ClearActiveFocus;
+var
+  topForm: TCustomForm;
+begin
+  topForm := GetParentForm(Self);
+  if topForm <> nil then begin
+    topForm.ActiveControl := nil;
+  end;
+  if Self.ActiveControl <> nil then begin
+    Self.ActiveControl := nil;
+  end;
+end;
+
+procedure TfmDevice.FocusActivePage;
+var
+  c: TWinControl;
+begin
+  c := nil;
+  if (pcComputer <> nil) and (pcComputer.ActivePage <> nil) then begin
+    if (pcComputer.ActivePage = TabSheetVideo) and (fmVideo <> nil) then begin
+      c := fmVideo;
+    end
+    else if (pcComputer.ActivePage = TabSheetDisplay) and (fmConsole <> nil) then begin
+      c := fmConsole;
+    end
+    else if pcComputer.ActivePage = TabSheetCommands then begin
+      c := iTapeFile;
+    end
+    else if pcComputer.ActivePage = TabSheetSerial then begin
+      c := iSerialSend;
+    end
+    else if pcComputer.ActivePage = TabSheet2 then begin
+      c := btCPU_Status;
+    end
+    else if pcComputer.ActivePage = TabSheet3 then begin
+      c := dgDevices;
+    end
+    else if pcComputer.ActivePage = TabSheetSettings then begin
+      c := cbShowFrame;
+    end;
+  end;
+  if c <> nil then begin
+    SafeSetFocus(c);
   end;
 end;
 
@@ -2102,8 +2176,33 @@ begin
   ShutdownEmulator;
 end;
 
+procedure TfmDevice.pcComputerChanging(Sender: TObject; var AllowChange: boolean);
+var
+  topForm: TCustomForm;
+  activeCtl: TWinControl;
+begin
+  AllowChange := True;
+  topForm := GetParentForm(Self);
+  if topForm <> nil then begin
+    activeCtl := topForm.ActiveControl;
+  end
+  else begin
+    activeCtl := nil;
+  end;
+  if activeCtl = nil then begin
+    activeCtl := Screen.ActiveControl;
+  end;
+  FPageFocusActive := (activeCtl <> nil) and
+    ((activeCtl = pcComputer) or pcComputer.ContainsControl(activeCtl));
+  ClearActiveFocus;
+end;
+
 procedure TfmDevice.pcComputerEnter(Sender: TObject);
 begin
+  if FPageFocusActive then begin
+    FPageFocusActive := False;
+    FocusActivePage;
+  end;
   if (pcComputer.ActivePage = TabSheet3) then begin
     AutoSizeDeviceColumns;
   end;

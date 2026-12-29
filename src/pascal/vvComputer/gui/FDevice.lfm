@@ -27,6 +27,7 @@ object fmDevice: TfmDevice
     TabIndex = 2
     TabOrder = 1
     OnChange = pcComputerEnter
+    OnChanging = pcComputerChanging
     object TabSheetDisplay: TTabSheet
       Caption = 'Terminal'
     end
@@ -727,6 +728,17 @@ object fmDevice: TfmDevice
         State = cbChecked
         TabOrder = 2
         OnChange = cbTapeFastChange
+      end
+      object cbAudioEnabled: TCheckBox
+        Left = 8
+        Height = 23
+        Top = 160
+        Width = 161
+        Caption = 'Enable audio'
+        Checked = True
+        State = cbChecked
+        TabOrder = 4
+        OnChange = cbAudioEnabledChange
       end
     end
   end

@@ -56,6 +56,7 @@ type
     procedure Test8085RotatesAndCma;
     procedure TestRunWithPageTable;
     procedure TestRunCycleCallback;
+    procedure Test8080InstructionTiming;
     procedure Test8080IllegalVariants;
     procedure Test8085IllegalVariants;
   end;
@@ -581,6 +582,31 @@ begin
   AssertTrue('callback cycle positive', fLastCycle > 0);
   AssertTrue('callback cycle bounded', fLastCycle <= fCPU.Cycles);
   AssertEquals('HLT reached', $0128, addr);
+end;
+
+procedure TTestCPU808x.Test8080InstructionTiming;
+var
+  addr: iSize16;
+  startCycles: int64;
+begin
+  // NOP (4), LXI D,2 (10), 2x [DCX D (5) + MOV A,D (5) + ORA E (4) + JNZ (10)], HLT (7)
+  fMem.LoadBytes($0100, [$00, $11, $02, $00, $1B, $7A, $B3, $C2, $04, $01, $76]);
+  addr := $0100;
+  startCycles := fCPU.Cycles;
+  fCPU.Run(addr, 100);
+  AssertEquals('8080 instruction timing cycles', 69, fCPU.Cycles - startCycles);
+  AssertEquals('8080 instruction timing PC', $010A, addr);
+  AssertEquals('8080 instruction timing state', Ord(ECPUState.stop), Ord(fCPU.State));
+
+  // CALL (17) and RET (10) are T-states, not machine cycles.
+  fMem.LoadBytes($0200, [$CD, $20, $02, $76]);
+  fMem.LoadBytes($0220, [$C9]);
+  addr := $0200;
+  fCPU.Reset;
+  startCycles := fCPU.Cycles;
+  fCPU.Run(addr, 100);
+  AssertEquals('8080 call/ret timing cycles', 34, fCPU.Cycles - startCycles);
+  AssertEquals('8080 call/ret timing PC', $0203, addr);
 end;
 
 procedure TTestCPU808x.Test8080IllegalVariants;

@@ -75,6 +75,7 @@ type
     procedure TestKeyboardIRQ;
     procedure TestVBlankTiming;
     procedure TestAudio;
+    procedure TestAudioOutputRing;
     procedure TestDCEDisabled;
     procedure TestDCEBoot;
     procedure TestDCEFiles;
@@ -1162,6 +1163,73 @@ begin
     TDAIMMU(mmu).Sound := nil;
     sound.Free;
     mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestAudioOutputRing;
+var
+  sound: TDAISoundUnit;
+begin
+  // Default constructor keeps audio output disabled (used by tests/headless).
+  sound := TDAISoundUnit.Create(nil);
+  try
+    AssertFalse('audio disabled by default', sound.AudioEnabled);
+    AssertFalse('audio not opened', sound.AudioAvailable);
+    sound.AdvanceCycles(0);
+    sound.writePort($FD04, $11);
+    sound.writePIT($FC06, $36);
+    sound.writePIT($FC00, $02);
+    sound.writePIT($FC01, $00);
+    sound.AdvanceCycles(DAI_CPU_CLOCK * 2);
+    AssertEquals('disabled audio generates no frames', 0, sound.AudioFramesGenerated);
+    AssertEquals('disabled audio buffers no frames', 0, sound.AudioBufferedFrames);
+  finally
+    sound.Free;
+  end;
+
+  // Audio-enabled but thread not started: mix into the ring buffer only.
+  sound := TDAISoundUnit.Create(nil, True);
+  try
+    AssertTrue('audio enabled', sound.AudioEnabled);
+    AssertFalse('audio thread not started', sound.AudioAvailable);
+    sound.AdvanceCycles(0);
+    sound.writePort($FD04, $21);
+    sound.writePort($FD05, $03);
+    sound.writePIT($FC06, $36);
+    sound.writePIT($FC00, $02);
+    sound.writePIT($FC01, $00);
+    sound.writePIT($FC02, $05);
+    sound.writePIT($FC03, $00);
+    sound.AdvanceCycles(DAI_CPU_CLOCK * 2);
+    AssertEquals('two seconds rendered', 88200, sound.AudioFramesGenerated);
+    AssertEquals('ring buffer capped', DAI_AUDIO_RING_FRAMES, sound.AudioBufferedFrames);
+    sound.Reset;
+    AssertEquals('reset clears generated frames', 0, sound.AudioFramesGenerated);
+    AssertEquals('reset clears ring buffer', 0, sound.AudioBufferedFrames);
+    sound.writePort($FD04, $11);
+    sound.writePIT($FC06, $36);
+    sound.writePIT($FC00, $02);
+    sound.writePIT($FC01, $00);
+    sound.AdvanceCycles(DAI_CPU_CLOCK);
+    AssertEquals('one second rendered after reset', 44100, sound.AudioFramesGenerated);
+    AssertEquals('one second buffered', DAI_AUDIO_RING_FRAMES, sound.AudioBufferedFrames);
+
+    // Runtime toggle: disabling stops rendering; re-enabling resumes from the
+    // current CPU cycle without backfilling the disabled interval.
+    sound.AdvanceCycles(DAI_CPU_CLOCK);
+    AssertEquals('one second rendered before toggle', 44100, sound.AudioFramesGenerated);
+    sound.AudioEnabled := False;
+    AssertFalse('audio disabled at runtime', sound.AudioEnabled);
+    AssertEquals('disable clears ring buffer', 0, sound.AudioBufferedFrames);
+    sound.AdvanceCycles(DAI_CPU_CLOCK * 2);
+    AssertEquals('disabled audio generates no frames', 44100, sound.AudioFramesGenerated);
+    sound.AudioEnabled := True;
+    AssertTrue('audio re-enabled', sound.AudioEnabled);
+    sound.AdvanceCycles(DAI_CPU_CLOCK * 2 + (DAI_CPU_CLOCK div 100));
+    AssertEquals('re-enabled audio resumes in real time', 44100 + 441, sound.AudioFramesGenerated);
+    AssertEquals('re-enabled audio buffers only new frames', 441, sound.AudioBufferedFrames);
+  finally
+    sound.Free;
   end;
 end;
 

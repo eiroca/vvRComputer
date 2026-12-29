@@ -174,3 +174,17 @@ lazbuild src/pascal/vvComputer/vvComputer.lpi
 
 The console CP/M emulator is available in `src/pascal/cpmemu/cpmemu.lpi`, and
 the unit test suite in `src/pascal/tests/vvTests.lpi`.
+
+DAI sound output uses the native Free Pascal `openal` unit and links against
+OpenAL. Required OpenAL dependency by platform:
+
+- **Linux**: install the OpenAL development package, which provides the
+  `libopenal.so` link needed by the Pascal linker:
+  - Fedora/RHEL: `sudo dnf install openal-soft-devel`
+  - Debian/Ubuntu: `sudo apt install libopenal-dev`
+- **Windows**: install the OpenAL Soft Windows runtime and provide
+  `openal32.dll` (matching the executable architecture) next to
+  `vvComputer.exe` or in `PATH`. The runtime is included in the official
+  OpenAL Soft Windows binaries.
+- **macOS**: no additional package is needed; macOS provides the system
+  `OpenAL.framework` used by the Pascal `openal` unit.
