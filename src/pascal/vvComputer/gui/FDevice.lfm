@@ -40,26 +40,37 @@ object fmDevice: TfmDevice
       ClientWidth = 1057
       object pnTapeTop: TPanel
         Left = 0
-        Height = 56
-        Top = 96
+        Height = 44
+        Top = 94
         Width = 1057
         Align = alTop
+        AutoSize = True
         BevelOuter = bvNone
-        ClientHeight = 56
+        ClientHeight = 44
         ClientWidth = 1057
         TabOrder = 0
         object lTapeFile: TLabel
+          AnchorSideLeft.Control = pnTapeTop
+          AnchorSideTop.Control = iTapeFile
+          AnchorSideTop.Side = asrCenter
           Left = 8
           Height = 19
-          Top = 14
+          Top = 9
           Width = 64
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
           Caption = 'Tape file:'
           ParentColor = False
         end
         object iTapeFile: TFileNameEdit
-          Left = 75
+          AnchorSideLeft.Control = lTapeFile
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = pnTapeTop
+          AnchorSideBottom.Control = pnTapeTop
+          AnchorSideBottom.Side = asrBottom
+          Left = 80
           Height = 36
-          Top = 8
+          Top = 0
           Width = 533
           DialogTitle = 'Select DAI tape file'
           Filter = 'DAI tape (*.dai;*.wav)|*.dai;*.wav|All files (*.*)|*.*'
@@ -68,57 +79,84 @@ object fmDevice: TfmDevice
           HideDirectories = False
           ButtonWidth = 23
           NumGlyphs = 1
+          Anchors = [akTop, akLeft, akBottom]
+          BorderSpacing.Left = 8
+          BorderSpacing.Bottom = 8
           MaxLength = 0
           TabOrder = 0
         end
         object btTapeLoad: TButton
-          Left = 616
+          AnchorSideLeft.Control = iTapeFile
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = lTapeFile
+          AnchorSideTop.Side = asrCenter
+          Left = 621
           Height = 35
-          Top = 9
+          Top = 1
           Width = 50
           AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
           Caption = 'Load'
           TabOrder = 1
           OnClick = btTapeLoadClick
         end
         object btTapeRewind: TButton
-          Left = 672
+          AnchorSideLeft.Control = btTapeLoad
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = lTapeFile
+          AnchorSideTop.Side = asrCenter
+          Left = 679
           Height = 35
-          Top = 8
+          Top = 1
           Width = 67
           AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
           Caption = 'Rewind'
           TabOrder = 2
           OnClick = btTapeRewindClick
         end
         object btTapeEject: TButton
-          Left = 744
+          AnchorSideLeft.Control = btTapeRewind
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = lTapeFile
+          AnchorSideTop.Side = asrCenter
+          Left = 754
           Height = 35
-          Top = 9
+          Top = 1
           Width = 51
           AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
           Caption = 'Eject'
           TabOrder = 3
           OnClick = btTapeEjectClick
         end
         object lTapeStatus: TLabel
-          Left = 808
+          AnchorSideLeft.Control = btTapeEject
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = lTapeFile
+          AnchorSideTop.Side = asrCenter
+          Left = 813
           Height = 19
-          Top = 16
+          Top = 9
           Width = 107
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
           Caption = 'No tape loaded'
           ParentColor = False
         end
       end
       object pnToolsTop: TPanel
         Left = 0
-        Height = 96
+        Height = 94
         Top = 0
         Width = 1057
         Align = alTop
         AutoSize = True
         BevelOuter = bvNone
-        ClientHeight = 96
+        ClientHeight = 94
         ClientWidth = 1057
         TabOrder = 1
         object lAdrStart: TLabel
@@ -127,148 +165,170 @@ object fmDevice: TfmDevice
           AnchorSideTop.Side = asrCenter
           Left = 8
           Height = 19
-          Top = 14
-          Width = 106
+          Top = 16
+          Width = 139
           BorderSpacing.Left = 8
-          Caption = 'Address (HEX):'
+          Caption = 'Address Start (HEX)'
           ParentColor = False
         end
         object iAdrStart: TMaskEdit
           AnchorSideLeft.Control = lAdrStart
           AnchorSideLeft.Side = asrBottom
-          AnchorSideTop.Control = pnToolsTop
-          AnchorSideBottom.Control = iBlockID
-          Left = 122
-          Height = 31
-          Top = 8
-          Width = 56
-          Anchors = [akTop, akLeft, akBottom]
+          AnchorSideTop.Control = btExecute
+          AnchorSideTop.Side = asrCenter
+          Left = 155
+          Height = 36
+          Top = 7
+          Width = 110
           BorderSpacing.Left = 8
           BorderSpacing.Top = 8
-          BorderSpacing.Bottom = 8
+          Constraints.MinWidth = 110
           EnableSets = False
-          MaxLength = 4
-          TabOrder = 1
-          EditMask = '>!aaaa;1;_'
-          Text = ' 400'
-          SpaceChar = '_'
-        end
-        object iAdrEnd: TMaskEdit
-          AnchorSideLeft.Control = btDisassemble
-          AnchorSideLeft.Side = asrBottom
-          Left = 858
-          Height = 36
-          Top = 48
-          Width = 64
-          BorderSpacing.Left = 8
-          EnableSets = False
-          MaxLength = 4
-          TabOrder = 2
-          EditMask = '>!aaaa;1;_'
-          Text = ' 421'
-          SpaceChar = '_'
-        end
-        object btDisassemble: TButton
-          AnchorSideLeft.Control = iProgName
-          AnchorSideLeft.Side = asrBottom
-          Left = 721
-          Height = 35
-          Top = 48
-          Width = 129
-          AutoSize = True
-          BorderSpacing.Left = 15
-          Caption = 'Disassemble to:'
+          MaxLength = 8
           TabOrder = 0
-          OnClick = btDisassembleClick
+          EditMask = '>!HHHHHHHH;1;_'
+          Text = '00000400'
+          SpaceChar = '_'
         end
         object btExecute: TButton
           AnchorSideLeft.Control = iAdrStart
           AnchorSideLeft.Side = asrBottom
           AnchorSideTop.Control = pnToolsTop
-          Left = 193
+          Left = 273
           Height = 35
           Top = 8
           Width = 73
           AutoSize = True
-          BorderSpacing.Left = 15
+          BorderSpacing.Left = 8
           BorderSpacing.Top = 8
           Caption = 'Execute'
-          TabOrder = 3
+          TabOrder = 1
           OnClick = btExecuteClick
+        end
+        object lSteps: TLabel
+          AnchorSideLeft.Control = btExecute
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = iSteps
+          AnchorSideTop.Side = asrCenter
+          Left = 354
+          Height = 19
+          Top = 16
+          Width = 44
+          BorderSpacing.Left = 8
+          Caption = 'Steps:'
+          ParentColor = False
+        end
+        object iSteps: TEdit
+          AnchorSideLeft.Control = lSteps
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = btExecute
+          AnchorSideTop.Side = asrCenter
+          Left = 406
+          Height = 36
+          Top = 7
+          Width = 56
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
+          TabOrder = 2
+          Text = '-1'
         end
         object cbTrace: TCheckBox
           AnchorSideLeft.Control = iSteps
           AnchorSideLeft.Side = asrBottom
           AnchorSideTop.Control = iSteps
           AnchorSideTop.Side = asrCenter
-          Left = 390
+          Left = 470
           Height = 23
-          Top = 15
+          Top = 14
           Width = 66
           BorderSpacing.Left = 8
           Caption = 'Trace'
+          TabOrder = 3
+        end
+        object cbLog: TCheckBox
+          AnchorSideLeft.Control = cbTrace
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = cbTrace
+          AnchorSideTop.Side = asrCenter
+          Left = 544
+          Height = 23
+          Top = 14
+          Width = 69
+          BorderSpacing.Left = 8
+          Caption = 'To file'
           TabOrder = 4
         end
-        object btDump: TButton
-          AnchorSideRight.Control = iBlockID
+        object lAdrEnd: TLabel
+          AnchorSideLeft.Control = pnToolsTop
+          AnchorSideTop.Control = iAdrEnd
+          AnchorSideTop.Side = asrCenter
           Left = 8
-          Height = 35
-          Top = 48
-          Width = 106
-          Anchors = [akTop, akLeft, akRight]
-          AutoSize = True
-          BorderSpacing.Right = 8
-          Caption = 'Dump Block'
-          TabOrder = 5
-          OnClick = btDumpClick
+          Height = 19
+          Top = 59
+          Width = 133
+          BorderSpacing.Left = 8
+          Caption = 'Address End (HEX)'
+          ParentColor = False
         end
-        object iBlockID: TMaskEdit
+        object iAdrEnd: TMaskEdit
           AnchorSideLeft.Control = iAdrStart
-          AnchorSideBottom.Control = pnToolsTop
-          Left = 122
+          AnchorSideTop.Control = btDump
+          AnchorSideTop.Side = asrCenter
+          Left = 155
           Height = 36
-          Top = 47
-          Width = 56
+          Top = 50
+          Width = 110
+          BorderSpacing.Top = 8
           BorderSpacing.Bottom = 8
+          Constraints.MinWidth = 110
           EnableSets = False
-          MaxLength = 4
-          TabOrder = 6
-          EditMask = '>!aaaa;1;_'
-          Text = '   0'
+          MaxLength = 8
+          TabOrder = 5
+          EditMask = '>!HHHHHHHH;1;_'
+          Text = '00000421'
           SpaceChar = '_'
         end
-        object btLoad: TButton
-          AnchorSideLeft.Control = iBlockID
+        object btDump: TButton
+          AnchorSideLeft.Control = iAdrEnd
           AnchorSideLeft.Side = asrBottom
-          Left = 193
+          AnchorSideTop.Control = btExecute
+          AnchorSideTop.Side = asrBottom
+          Left = 273
           Height = 35
-          Top = 49
-          Width = 50
-          AutoSize = True
-          BorderSpacing.Left = 15
-          Caption = 'Load'
-          TabOrder = 7
-          OnClick = btLoadClick
-        end
-        object btRun: TButton
-          AnchorSideLeft.Control = btLoad
-          AnchorSideLeft.Side = asrBottom
-          Left = 251
-          Height = 35
-          Top = 49
-          Width = 147
+          Top = 51
+          Width = 58
           AutoSize = True
           BorderSpacing.Left = 8
-          Caption = 'Run (PRG, COM) ->'
-          TabOrder = 8
-          OnClick = btRunClick
+          BorderSpacing.Top = 8
+          BorderSpacing.Bottom = 8
+          Caption = 'Dump'
+          TabOrder = 6
+          OnClick = btDumpClick
+        end
+        object btDisassemble: TButton
+          AnchorSideLeft.Control = btDump
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = btDump
+          AnchorSideTop.Side = asrCenter
+          Left = 339
+          Height = 35
+          Top = 51
+          Width = 107
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 8
+          Caption = 'Disassemble'
+          TabOrder = 7
+          OnClick = btDisassembleClick
         end
         object iProgName: TFileNameEdit
-          AnchorSideLeft.Control = btRun
+          AnchorSideLeft.Control = btDisassemble
           AnchorSideLeft.Side = asrBottom
-          Left = 406
+          AnchorSideTop.Control = btDump
+          AnchorSideTop.Side = asrCenter
+          Left = 454
           Height = 36
-          Top = 48
+          Top = 50
           Width = 300
           FileName = 'hello.prg'
           DialogTitle = 'Select program file'
@@ -279,50 +339,49 @@ object fmDevice: TfmDevice
           ButtonWidth = 23
           NumGlyphs = 1
           BorderSpacing.Left = 8
+          BorderSpacing.Top = 48
           MaxLength = 0
-          TabOrder = 9
+          TabOrder = 8
           Text = 'hello.prg'
         end
-        object iSteps: TEdit
-          AnchorSideLeft.Control = lSteps
+        object btLoad: TButton
+          AnchorSideLeft.Control = iProgName
           AnchorSideLeft.Side = asrBottom
-          Left = 326
-          Height = 36
-          Top = 8
-          Width = 56
-          BorderSpacing.Left = 8
-          TabOrder = 10
-          Text = '-1'
-        end
-        object lSteps: TLabel
-          AnchorSideLeft.Control = btExecute
-          AnchorSideLeft.Side = asrBottom
-          Left = 274
-          Height = 19
-          Top = 16
-          Width = 44
-          BorderSpacing.Left = 8
-          Caption = 'Steps:'
-          ParentColor = False
-        end
-        object cbLog: TCheckBox
-          AnchorSideLeft.Control = cbTrace
-          AnchorSideLeft.Side = asrBottom
-          AnchorSideTop.Control = cbTrace
+          AnchorSideTop.Control = iProgName
           AnchorSideTop.Side = asrCenter
-          Left = 464
-          Height = 23
-          Top = 15
-          Width = 69
+          Left = 762
+          Height = 35
+          Top = 51
+          Width = 50
+          AutoSize = True
           BorderSpacing.Left = 8
-          Caption = 'To file'
-          TabOrder = 11
+          BorderSpacing.Top = 8
+          BorderSpacing.Bottom = 8
+          Caption = 'Load'
+          TabOrder = 9
+          OnClick = btLoadClick
+        end
+        object btRun: TButton
+          AnchorSideLeft.Control = btLoad
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = iProgName
+          AnchorSideTop.Side = asrCenter
+          Left = 820
+          Height = 35
+          Top = 51
+          Width = 43
+          AutoSize = True
+          BorderSpacing.Left = 8
+          BorderSpacing.Top = 48
+          Caption = 'Run'
+          TabOrder = 10
+          OnClick = btRunClick
         end
       end
       object mTools: TMemo
         Left = 0
-        Height = 340
-        Top = 152
+        Height = 354
+        Top = 138
         Width = 1057
         Align = alClient
         Font.CharSet = ANSI_CHARSET
@@ -449,7 +508,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'ID'
             Width = 64
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -461,7 +520,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'Type'
             Width = 64
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -473,19 +532,19 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'SubType'
             Width = 64
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.Style = [fsBold]
             Title.Caption = '+RAM'
             Width = 64
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.Style = [fsBold]
             Title.Caption = '+ROM'
             Width = 64
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -497,7 +556,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = '-RAM'
             Width = 64
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -508,7 +567,7 @@ object fmDevice: TfmDevice
             Title.Font.Quality = fqDraft
             Title.Font.Style = [fsBold, fsItalic]
             Title.Caption = 'Status'
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -520,7 +579,7 @@ object fmDevice: TfmDevice
             Title.Font.Style = [fsBold]
             Title.Caption = 'Info'
             Width = 140
-          end
+          end        
           item
             Title.Alignment = taCenter
             Title.Font.CharSet = ANSI_CHARSET
@@ -733,7 +792,7 @@ object fmDevice: TfmDevice
         Left = 8
         Height = 23
         Top = 160
-        Width = 161
+        Width = 117
         Caption = 'Enable audio'
         Checked = True
         State = cbChecked

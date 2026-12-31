@@ -56,11 +56,11 @@ type
     iProgName: TFileNameEdit;
     iAdrEnd: TMaskEdit;
     iAdrStart: TMaskEdit;
-    iBlockID: TMaskEdit;
     btDisassemble: TButton;
     btDump: TButton;
     btExecute: TButton;
     iSteps: TEdit;
+    lAdrEnd: TLabel;
     lAdrStart: TLabel;
     lSteps: TLabel;
     mTools: TMemo;
@@ -202,8 +202,7 @@ type
     procedure FinishExecution;
     function LoadProgramFile(const aFileName: string; out aPath: string): integer;
     function ResolveAutoStartPath(const aConfig: TComputerConfig): string;
-    procedure DumpMem(addr: word; size: word);
-    procedure DumpBlock(block: BlockRange);
+    procedure DumpRange(addrStart, addrEnd: integer);
     function breakpoint(): boolean;
   public
     procedure InitEmulator(const aConfig: TComputerConfig; const aEnableThrottle: boolean = False);
@@ -1463,7 +1462,7 @@ function TfmDevice.DoLoadProgram(const aFileName: string; out aPath: string): in
 begin
   Result := LoadProgramFile(aFileName, aPath);
   if (Result >= 0) then begin
-    iAdrStart.Text := IntToHex(Result, 4);
+    iAdrStart.Text := IntToHex(Result, 8);
     mTools.Lines.Add(Format('Loaded %s at $%s', [ExtractFileName(aPath), IntToHex(Result, 4)]));
   end
   else begin
@@ -1553,7 +1552,7 @@ begin
   end
   else begin
     LogOpen('AutoStart: starting from reset address $' + IntToHex(aConfig.ResetAddress, 4));
-    iAdrStart.Text := IntToHex(aConfig.ResetAddress, 4);
+    iAdrStart.Text := IntToHex(aConfig.ResetAddress, 8);
     ExecuteAt(aConfig.ResetAddress, 'reset');
   end;
 end;
@@ -1821,12 +1820,26 @@ end;
 
 procedure TfmDevice.btDumpClick(Sender: TObject);
 var
-  block: integer;
+  adrStart, adrEnd: integer;
+  len: int64;
 begin
-  block := getValHex(iBlockID.Text);
-  if (block <> -1) then begin
-    DumpBlock(block);
+  adrStart := getValHex(iAdrStart.Text);
+  adrEnd := getValHex(iAdrEnd.Text);
+  if (adrStart = -1) or (adrEnd = -1) then begin
+    mTools.Lines.Add('Invalid address range');
+    Exit;
   end;
+  if (adrStart > adrEnd) then begin
+    mTools.Lines.Add(Format('Invalid address range: start $%.4x > end $%.4x', [adrStart, adrEnd]));
+    Exit;
+  end;
+  len := int64(adrEnd) - int64(adrStart) + 1;
+  if (len > 4096) then begin
+    if (MessageDlg('Dump memory', Format('Dump range is %d bytes (more than 4096). Continue?', [len]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then begin
+      Exit;
+    end;
+  end;
+  DumpRange(adrStart, adrEnd);
 end;
 
 procedure TfmDevice.drawCentered(const aCanvas: TCanvas; const aRect: TRect; const msg: string);
@@ -2271,81 +2284,28 @@ begin
   mTools.Lines.Add(Status);
 end;
 
-procedure TfmDevice.DumpMem(addr: word; size: word);
+procedure TfmDevice.DumpRange(addrStart, addrEnd: integer);
 var
-  B: TBLock;
-  r, i: integer;
-  bank, base: integer;
+  addr, rowEnd, i: integer;
   sb: string;
 begin
-  size := size + addr and $000F - 1;
-  addr := addr and $FFF0;
-  size := (size div 16) + 1;
-  if MMU is TBankedMMUUnit then begin
-    for r := 1 to size do begin
-      bank := (addr and $F000) shr 12;
-      base := (addr and $0FF0);
-      B := TBankedMMUUnit(MMU).getBlock(bank, False);
+  mTools.Lines.BeginUpdate;
+  try
+    addr := addrStart;
+    while (addr <= addrEnd) do begin
+      rowEnd := addr + 15;
+      if (rowEnd > addrEnd) then begin
+        rowEnd := addrEnd;
+      end;
       sb := IntToHex(addr, 4) + ':';
-      for i := 0 to 15 do begin
-        sb := sb + ' ' + IntToHex(b.Data[base], 2);
-        Inc(base);
-        Inc(addr);
+      for i := addr to rowEnd do begin
+        sb := sb + ' ' + IntToHex(MMU.readMemory(i), 2);
       end;
       mTools.Lines.Add(sb);
+      addr := rowEnd + 1;
     end;
-  end
-  else begin
-    for r := 1 to size do begin
-      sb := IntToHex(addr, 4) + ':';
-      for i := 0 to 15 do begin
-        sb := sb + ' ' + IntToHex(MMU.readMemory(addr), 2);
-        Inc(addr);
-      end;
-      mTools.Lines.Add(sb);
-    end;
-  end;
-end;
-
-procedure TfmDevice.DumpBlock(block: BlockRange);
-var
-  B: TBLock;
-  size: integer;
-  base, addr: integer;
-  r, i: integer;
-  sb: string;
-begin
-  if MMU is TBankedMMUUnit then begin
-    B := TBankedMMUUnit(MMU).getBlock(block, False);
-    if (B <> nil) then begin
-      size := SizeOf(BlockData) div 32;
-      addr := block shl 12;
-      base := 0;
-      for r := 1 to size do begin
-        sb := IntToHex(addr, 8) + ':';
-        for i := 0 to 31 do begin
-          sb := sb + ' ' + IntToHex(b.Data[base], 2);
-          Inc(addr);
-          Inc(Base);
-        end;
-        mTools.Lines.Add(sb);
-      end;
-    end;
-  end
-  else begin
-    if block > $F then begin
-      Exit;
-    end;
-    size := SizeOf(BlockData) div 32;
-    addr := block shl 12;
-    for r := 1 to size do begin
-      sb := IntToHex(addr, 8) + ':';
-      for i := 0 to 31 do begin
-        sb := sb + ' ' + IntToHex(MMU.readMemory(addr), 2);
-        Inc(addr);
-      end;
-      mTools.Lines.Add(sb);
-    end;
+  finally
+    mTools.Lines.EndUpdate;
   end;
 end;
 
