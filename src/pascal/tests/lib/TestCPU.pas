@@ -160,13 +160,13 @@ var
   addr: iSize16;
   steps, i: integer;
   hook: TTestYieldHook;
-  data: array of byte;
+  Data: array of byte;
 begin
-  SetLength(data, 1024);
-  for i := 0 to High(data) do begin
-    data[i] := $EA; // NOP
+  SetLength(Data, 1024);
+  for i := 0 to High(Data) do begin
+    Data[i] := $EA; // NOP
   end;
-  fMem.LoadBytes($0200, data);
+  fMem.LoadBytes($0200, Data);
   hook := TTestYieldHook.Create;
   try
     hook.Calls := 0;

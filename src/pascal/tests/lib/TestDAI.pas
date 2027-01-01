@@ -56,6 +56,7 @@ type
       const aColorReg, aColorSel: integer);
     procedure EmitDataPair(var aMem: TDAITestMemory; var aAddr: integer; const aData1, aData2: byte);
     procedure EmitTail(var aMem: TDAITestMemory; var aAddr: integer);
+    procedure WriteLowStartTrampoline(const aMMU: TDAIMMU; const aTarget: iSize16);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -63,6 +64,8 @@ type
     procedure TestMemoryMap;
     procedure TestDAIStackPointer;
     procedure TestDAIResetAddress;
+    procedure TestDAIAddressMapping;
+    procedure TestDAIResetBootstrap;
     procedure TestFastPageTable;
     procedure TestROMBankSwitch;
     procedure TestKeyboardMatrix;
@@ -465,6 +468,14 @@ begin
   end;
 end;
 
+procedure TTestDAI.WriteLowStartTrampoline(const aMMU: TDAIMMU; const aTarget: iSize16);
+begin
+  // First fetch at $8000 disarms the reset inversion and jumps to the test program.
+  aMMU.writeMemory($8000, $C3);
+  aMMU.writeMemory($8001, aTarget and $FF);
+  aMMU.writeMemory($8002, (aTarget shr 8) and $FF);
+end;
+
 procedure TTestDAI.TestMemoryMap;
 var
   mmu: TDAIMMU;
@@ -520,7 +531,8 @@ begin
     mmu.writeMemory($0102, $12);
     mmu.writeMemory($0103, $C5);
     mmu.writeMemory($0104, $76);
-    addr := $0100;
+    WriteLowStartTrampoline(mmu, $0100);
+    addr := $8000;
     cpu.RunCPU(addr, 100);
     AssertEquals('PUSH B high in stack SRAM', $12, mmu.readMemory($F8FF));
     AssertEquals('PUSH B low in stack SRAM', $34, mmu.readMemory($F8FE));
@@ -544,6 +556,7 @@ begin
     cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
     cpu.FreeOnTerminate := False;
     cpu.Start;
+    AssertEquals('DAI reset constant', $0000, DAI_RESET_ADDR);
     cpu.ResetAddress := DAI_RESET_ADDR;
     AssertEquals('reset address property', DAI_RESET_ADDR, cpu.ResetAddress);
     cpu.ResetCPU;
@@ -553,6 +566,159 @@ begin
     cpu.DeviceSignal(SIGNAL_RESET, 0, 0);
     AssertEquals('processor signal reset PC', $1234, cpu.cpu.rPC);
     AssertEquals('processor signal reset SP', DAI_STACK_TOP, cpu.cpu.rSP);
+  finally
+    cpu.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDAIAddressMapping;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+  addr: iSize16;
+  rom: array of byte;
+begin
+  SetLength(rom, 8192);
+  FillChar(rom[0], Length(rom), 0);
+  // Physical $C000:
+  //   MVI A,$5A; STA $4000; LDA $4001; STA $4002; HLT
+  // While armed, low fetches map to $C000.. and logical $4000/$4001/$4002
+  // map to physical RAM $8000/$8001/$8002.
+  rom[0] := $3E;
+  rom[1] := $5A;
+  rom[2] := $32;
+  rom[3] := $00;
+  rom[4] := $40;
+  rom[5] := $3A;
+  rom[6] := $01;
+  rom[7] := $40;
+  rom[8] := $32;
+  rom[9] := $02;
+  rom[10] := $40;
+  rom[11] := $76;
+  WriteBytes(DAI_ROM_FILE, rom);
+  mmu := NewMMU;
+  cpu := nil;
+  try
+    mmu.writeMemory($8000, $00);
+    mmu.writeMemory($8001, $A5);
+    mmu.writeMemory($8002, $00);
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    cpu.FreeOnTerminate := False;
+    cpu.Start;
+    cpu.ResetAddress := DAI_RESET_ADDR;
+    cpu.ResetCPU;
+    AssertEquals('reset PC at zero', $0000, cpu.cpu.rPC);
+    AssertEquals('armed map low zero', $C000, mmu.MapCPUAddress($0000));
+    AssertEquals('armed map low 4000', $8000, mmu.MapCPUAddress($4000));
+    addr := $0000;
+    cpu.RunCPU(addr, 100);
+    AssertEquals('low fetch HLT PC', $000B, cpu.cpu.rPC);
+    AssertEquals('low write mapped to physical 8000', $5A, mmu.readMemory($8000));
+    AssertEquals('low read/write mapped to physical 8002', $A5, mmu.readMemory($8002));
+    AssertEquals('still armed after low accesses', $C000, mmu.MapCPUAddress($0000));
+    AssertEquals('first high address disarms', $8000, mmu.MapCPUAddress($8000));
+    AssertEquals('post-disarm low address identity', $0000, mmu.MapCPUAddress($0000));
+  finally
+    cpu.Free;
+    mmu.Free;
+  end;
+end;
+
+procedure TTestDAI.TestDAIResetBootstrap;
+var
+  mmu: TDAIMMU;
+  cpu: T80xxProcessorUnit;
+  addr, disAddr: iSize16;
+  rom: array of byte;
+  status: RCPUStatus;
+  instList: TInstructionList;
+  memMap: TMemoryMap;
+  inst: PInstruction;
+begin
+  SetLength(rom, 8192);
+  FillChar(rom[0], Length(rom), 0);
+  // Physical ROM bootstrap: JMP $C719; at $C719: MVI A,$42; STA $0200; HLT
+  rom[0] := $C3;
+  rom[1] := $19;
+  rom[2] := $C7;
+  rom[$719] := $3E;
+  rom[$71A] := $42;
+  rom[$71B] := $32;
+  rom[$71C] := $00;
+  rom[$71D] := $02;
+  rom[$71E] := $76;
+  WriteBytes(DAI_ROM_FILE, rom);
+  mmu := NewMMU;
+  cpu := nil;
+  try
+    mmu.writeMemory($0000, $11);
+    mmu.writeMemory($0200, $AA);
+    cpu := T80xxProcessorUnit.Create(nil, mmu, I8080);
+    cpu.FreeOnTerminate := False;
+    cpu.Start;
+    cpu.ResetAddress := DAI_RESET_ADDR;
+    cpu.ResetCPU;
+    AssertEquals('bootstrap starts at PC zero', $0000, cpu.cpu.rPC);
+
+    // Debug/status/video-style physical accesses must not redirect or disarm.
+    AssertEquals('physical ROM read', $C3, mmu.readMemory($C000));
+    AssertEquals('physical low RAM read', $11, mmu.readMemory($0000));
+    AssertEquals('video RAM pointer physical', $11, mmu.RAM[0]);
+    AssertEquals('CPU debug read physical', $11, cpu.ReadMemoryByte($0000));
+    status := cpu.CPUStatus;
+    AssertEquals('status extra physical', $11, status.extras[0]);
+    instList := TInstructionList.Create;
+    memMap := TMemoryMap.Create;
+    try
+      disAddr := $0000;
+      cpu.DisassembleCPU(disAddr, $0002, instList, memMap, 3);
+      AssertTrue('disassembly entries', instList.Count > 0);
+      inst := PInstruction(instList[0]);
+      AssertEquals('disassembly physical opcode', $11, inst^.opcode);
+    finally
+      memMap.Free;
+      instList.Free;
+    end;
+    AssertEquals('bootstrap still armed after debug reads', $C000, mmu.MapCPUAddress($0000));
+
+    // Execute the bootstrap JMP from logical $0000 to $C719.
+    addr := $0000;
+    cpu.RunCPU(addr, 1);
+    AssertEquals('bootstrap jumps to C719', $C719, cpu.cpu.rPC);
+    // First fetch at $C719 disarms the latch; the later low STA writes physical $0200.
+    addr := cpu.cpu.rPC;
+    cpu.RunCPU(addr, 10);
+    AssertEquals('low access after disarm physical', $42, mmu.readMemory($0200));
+    AssertEquals('boot program HLT PC', $C71E, cpu.cpu.rPC);
+
+    // Direct CPU Hard Reset re-arms the latch.
+    mmu.writeMemory($0200, $AA);
+    cpu.ResetCPU;
+    AssertEquals('hard reset PC zero', $0000, cpu.cpu.rPC);
+    addr := $0000;
+    cpu.RunCPU(addr, 10);
+    AssertEquals('boot after hard reset low write', $42, mmu.readMemory($0200));
+    AssertEquals('boot after hard reset HLT', $C71E, cpu.cpu.rPC);
+
+    // Processor/device reset re-arms the latch.
+    mmu.writeMemory($0200, $AA);
+    cpu.DeviceSignal(SIGNAL_RESET, 0, 0);
+    AssertEquals('device reset PC zero', $0000, cpu.cpu.rPC);
+    addr := $0000;
+    cpu.RunCPU(addr, 10);
+    AssertEquals('boot after device reset low write', $42, mmu.readMemory($0200));
+    AssertEquals('boot after device reset HLT', $C71E, cpu.cpu.rPC);
+
+    // MMU reset alone also re-arms the latch.
+    mmu.writeMemory($0200, $AA);
+    mmu.DeviceSignal(SIGNAL_RESET, 0, 0);
+    cpu.cpu.rPC := $0000;
+    addr := $0000;
+    cpu.RunCPU(addr, 10);
+    AssertEquals('boot after MMU reset low write', $42, mmu.readMemory($0200));
+    AssertEquals('boot after MMU reset HLT', $C71E, cpu.cpu.rPC);
   finally
     cpu.Free;
     mmu.Free;
@@ -596,7 +762,8 @@ begin
       mmu.writeMemory($0106, $00);
       mmu.writeMemory($0107, $02);
       mmu.writeMemory($0108, $76);
-      addr := $0100;
+      WriteLowStartTrampoline(mmu, $0100);
+      addr := $8000;
       cpu.RunCPU(addr, 100);
       AssertEquals('fast path ROM write ignored', $A1, mmu.readMemory($C000));
       AssertEquals('fast path RAM write', $42, mmu.readMemory($0200));
@@ -980,7 +1147,8 @@ begin
     mmu.writeMemory($0111, $FF);
     mmu.writeMemory($0112, $F7);
     mmu.writeMemory($0113, $76);
-    addr := $0100;
+    WriteLowStartTrampoline(mmu, $0100);
+    addr := $8000;
     cpu.RunCPU(addr, 1000);
     AssertEquals('stack handler ran', $A5, mmu.readMemory($0300));
     AssertEquals('CPU stopped in stack handler', $0205, cpu.cpu.rPC);
@@ -1054,7 +1222,8 @@ begin
     mmu.writeMemory($0035, $02);
     mmu.writeMemory($0036, $76);
     mmu.IO.SetKeyPressed(0, 3, True);
-    addr := $0100;
+    WriteLowStartTrampoline(mmu, $0100);
+    addr := $8000;
     cpu.RunCPU(addr, 1000);
     AssertEquals('keyboard IRQ handler read H', $08, mmu.readMemory($0200));
     AssertEquals('CPU stopped at handler HLT', $0036, cpu.cpu.rPC);

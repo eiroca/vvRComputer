@@ -250,7 +250,7 @@ begin
     'MMU = DAI' + LineEnding + //-
     'CPU = 8080' + LineEnding + //-
     'Speed = 2' + LineEnding + //-
-    'ResetAddress = $C000' + LineEnding + //-
+    'ResetAddress = $0000' + LineEnding + //-
     'ConsoleMode = 1' + LineEnding + //-
     'VDU = DAI' + LineEnding + //-
     'SDU = DAI' + LineEnding + //-
@@ -272,7 +272,7 @@ begin
     AssertEquals('folder DAI name', 'DAI Personal Computer', cfg.Name);
     AssertEquals('folder DAI cpu', '8080', cfg.CPU);
     AssertEquals('folder DAI speed', 2.0, cfg.SpeedMHz, 0.0001);
-    AssertEquals('folder DAI reset address', $C000, cfg.ResetAddress);
+    AssertEquals('folder DAI reset address', $0000, cfg.ResetAddress);
     AssertTrue('folder DAI console mode alias', cfg.ConsoleMode);
     AssertEquals('folder DAI file', ExpandFileName(IncludeTrailingPathDelimiter(rootDir) + 'DAI' + PathDelim + 'config.ini'), cfg.ConfigFile);
     AssertEquals('folder DAI root', ExpandFileName(rootDir), cfg.ConfigRoot);

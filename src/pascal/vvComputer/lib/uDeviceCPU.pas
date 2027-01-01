@@ -297,6 +297,10 @@ begin
     if FMMU <> nil then begin
       ReadMemPages := FMMU.ReadPageTable;
       WriteMemPages := FMMU.WritePageTable;
+      if FMMU.HasCPUAddressMap then begin
+        AddressMap := @FMMU.MapCPUAddress;
+      end;
+      OnReset := @FMMU.ResetCPUAddressMap;
     end;
   end;
   Trace(False);
@@ -378,6 +382,10 @@ begin
     if FMMU <> nil then begin
       ReadMemPages := FMMU.ReadPageTable;
       WriteMemPages := FMMU.WritePageTable;
+      if FMMU.HasCPUAddressMap then begin
+        AddressMap := @FMMU.MapCPUAddress;
+      end;
+      OnReset := @FMMU.ResetCPUAddressMap;
     end;
   end;
   Trace(False);
@@ -450,7 +458,7 @@ end;
 
 function TProcessorUnit.ReadMemoryByte(const address: iSize16): iSize8;
 begin
-  Result := ReadMemoryCall(address);
+  Result := cpu.ReadMemPeek(address);
 end;
 
 function TProcessorUnit.RunCPU(var addr: iSize16; steps: integer; maxCycles: int64): integer;

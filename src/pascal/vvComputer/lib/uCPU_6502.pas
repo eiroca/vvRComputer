@@ -302,6 +302,7 @@ begin
   FIRQAllowed := False;
   FOpers := 0;
   FCycles := 0;
+  NotifyReset;
 end;
 
 procedure TCPU_6502.UpdateCPUStatus(fillExtra: boolean = True);
@@ -319,10 +320,10 @@ begin
       flags[i] := F[i];
     end;
     if (fillExtra) then begin
-      extras[0] := ReadMemFast(PC);
-      extras[1] := ReadMemFast((PC + 1) and $FFFF);
-      extras[2] := ReadMemFast((PC + 2) and $FFFF);
-      extras[3] := ReadMemFast(SP_Base + S) + ReadMemFast(SP_Base + ((S + 1) and $FF)) shl 8;
+      extras[0] := ReadMemPeek(PC);
+      extras[1] := ReadMemPeek((PC + 1) and $FFFF);
+      extras[2] := ReadMemPeek((PC + 2) and $FFFF);
+      extras[3] := ReadMemPeek(SP_Base + S) + ReadMemPeek(SP_Base + ((S + 1) and $FF)) shl 8;
     end;
   end;
 end;

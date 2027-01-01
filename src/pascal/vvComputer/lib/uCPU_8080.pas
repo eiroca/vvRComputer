@@ -372,6 +372,7 @@ begin
   FIRQAllowed := False;
   FOpers := 0;
   FCycles := 0;
+  NotifyReset;
 end;
 
 procedure TCPU_8080.UpdateCPUStatus(fillExtra: boolean = True);
@@ -392,13 +393,13 @@ begin
       flags[i] := F[i];
     end;
     if (fillExtra) then begin
-      extras[0] := ReadMemFast(PC);
-      extras[1] := ReadMemFast((PC + 1) and $FFFF);
-      extras[2] := ReadMemFast((PC + 2) and $FFFF);
-      extras[3] := ReadMemFast(B shl 8 + C);
-      extras[4] := ReadMemFast(D shl 8 + E);
-      extras[5] := ReadMemFast(H shl 8 + L);
-      extras[6] := ReadMemFast(SP) + ReadMemFast((SP + 1) and $FFFF) shl 8;
+      extras[0] := ReadMemPeek(PC);
+      extras[1] := ReadMemPeek((PC + 1) and $FFFF);
+      extras[2] := ReadMemPeek((PC + 2) and $FFFF);
+      extras[3] := ReadMemPeek(B shl 8 + C);
+      extras[4] := ReadMemPeek(D shl 8 + E);
+      extras[5] := ReadMemPeek(H shl 8 + L);
+      extras[6] := ReadMemPeek(SP) + ReadMemPeek((SP + 1) and $FFFF) shl 8;
     end;
   end;
 end;

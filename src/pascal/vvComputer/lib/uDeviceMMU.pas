@@ -129,6 +129,10 @@ type
     procedure ResetBanks; virtual;
     procedure SetPage(const page: NumBank; const bank: BlockRange); virtual;
     function GetPage(const page: NumBank): BlockRange; virtual;
+  public
+    function HasCPUAddressMap: boolean; virtual;
+    function MapCPUAddress(const address: iSize16): iSize16; virtual;
+    procedure ResetCPUAddressMap; virtual;
   protected
     procedure Interrupt(const id: InterruptNum); virtual;
     procedure RegisterWrite(const reg: RegisterNum; const p: RegisterValue); virtual;
@@ -415,6 +419,20 @@ end;
 function TMMUUnit.GetInitialStackPointer: integer;
 begin
   Result := -1;
+end;
+
+function TMMUUnit.HasCPUAddressMap: boolean;
+begin
+  Result := False;
+end;
+
+function TMMUUnit.MapCPUAddress(const address: iSize16): iSize16;
+begin
+  Result := address;
+end;
+
+procedure TMMUUnit.ResetCPUAddressMap;
+begin
 end;
 
 procedure TMMUUnit.RegisterWrite(const reg: RegisterNum; const p: RegisterValue);

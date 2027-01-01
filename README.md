@@ -52,7 +52,7 @@ Supported keys:
 - `MMU`: memory management unit type (`Generic` / `Banked`)
 - `CPU`: `8080`, `8080U`, `8085`, `8085U`, `6502`, `6502U`, `R65C02`, `W65C02`
 - `Speed`: CPU speed in MHz (default: 1)
-- `ResetAddress`: address where the CPU starts on first boot and after reset (default: `$0000`; DAI uses `$C000`)
+- `ResetAddress`: address where the CPU starts on first boot and after reset (default: `$0000`; DAI uses `$0000` with hardware address-line inversion that fetches the ROM bootstrap from `$C000`)
 - `Console Mode`: if `1`, at startup skip reset and run the `AutoStart` program directly (default: `0`)
 - `AutoStart`: program loaded and run when `Console Mode = 1` (default: `autostart.prg`; empty disables; DAI uses `Progs/autostart.prg`)
 - `VDU`: video device type (`Generic` or `None`)
@@ -82,7 +82,7 @@ Example configuration in `config/DAI/config.ini`:
 Name = DAI Personal Computer
 MMU = DAI
 CPU = 8080
-ResetAddress = $C000
+ResetAddress = $0000
 Console Mode = 0
 Speed = 2
 VDU = DAI
@@ -103,6 +103,10 @@ DAI-specific notes:
 - With `Console Mode = 1` the reset is skipped at startup and the `AutoStart`
   program is loaded and executed directly (the screenshot shows
   `config/DAI/Progs/autostart.prg`).
+- At power-on/reset the 8080 starts at logical `$0000`, while the DAI hardware
+  inverts address lines A14/A15 until the CPU first produces an address `>=
+  $8000`. The first fetches therefore read the ROM bootstrap at `$C000`; the
+  bundled configuration keeps `ResetAddress = $0000`.
 - `DCE = 0` in the bundled configuration uses the plain DAI firmware; with
   `DCE = 1` the DCE bus/8255 PIO is enabled and maps `SDDir` as the SD-card
   root (SD-DOS).

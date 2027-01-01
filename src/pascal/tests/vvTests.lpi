@@ -15,9 +15,6 @@
     <BuildModes>
       <Item Name="Default" Default="True"/>
       <Item Name="Release-Linux">
-        <MacroValues Count="1">
-          <Macro1 Name="LCLWidgetType" Value="gtk2"/>
-        </MacroValues>
         <CompilerOptions>
           <Version Value="11"/>
           <Target>
@@ -47,9 +44,6 @@
         </CompilerOptions>
       </Item>
       <Item Name="Release-Win64">
-        <MacroValues Count="1">
-          <Macro1 Name="LCLWidgetType" Value="win32"/>
-        </MacroValues>
         <CompilerOptions>
           <Version Value="11"/>
           <Target>
@@ -79,9 +73,6 @@
         </CompilerOptions>
       </Item>
       <Item Name="Release-macOS">
-        <MacroValues Count="1">
-          <Macro1 Name="LCLWidgetType" Value="cocoa"/>
-        </MacroValues>
         <CompilerOptions>
           <Version Value="11"/>
           <Target>

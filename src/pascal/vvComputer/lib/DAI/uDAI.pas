@@ -34,7 +34,7 @@ const
 
   DAI_CPU_CLOCK = 2000000;             // 2 MHz 8080
   DAI_STACK_TOP = $F900;               // stack grows down into $F8xx SRAM
-  DAI_RESET_ADDR = $C000;
+  DAI_RESET_ADDR = $0000;
 
 type
 

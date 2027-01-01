@@ -385,6 +385,8 @@ type
 
   Read8Memory16Call = function(const address: iSize16): iSize8 of object;
   Write8Memory16Call = procedure(const address: iSize16; const val: iSize8) of object;
+  AddressMapCall = function(const address: iSize16): iSize16 of object;
+  CPUResetCall = procedure() of object;
 
   TCPU_ClassA = class(specialize TCPU<iSize8, iSize16>)
     // 8 bits data bus
@@ -396,17 +398,23 @@ type
     FWriteMem: Write8Memory16Call;
     FReadMemPages: PMemoryPageMap;
     FWriteMemPages: PMemoryPageMap;
+    FAddressMap: AddressMapCall;
+    FOnReset: CPUResetCall;
     procedure SetReadMemPages(aValue: PMemoryPageMap);
     procedure SetWriteMemPages(aValue: PMemoryPageMap);
   protected
+    procedure NotifyReset; inline;
     function ReadMemFast(const address: iSize16): iSize8; inline;
     procedure WriteMemFast(const address: iSize16; const val: iSize8); inline;
   public
     constructor Create;
+    function ReadMemPeek(const address: iSize16): iSize8; inline;
     property ReadMemPages: PMemoryPageMap read FReadMemPages write SetReadMemPages;
     property WriteMemPages: PMemoryPageMap read FWriteMemPages write SetWriteMemPages;
     property ReadMem: Read8Memory16Call read FReadMem write FReadMem;
     property WriteMem: Write8Memory16Call read FWriteMem write FWriteMem;
+    property AddressMap: AddressMapCall read FAddressMap write FAddressMap;
+    property OnReset: CPUResetCall read FOnReset write FOnReset;
     function GetResetAddress(): iSize16; override;
     procedure SetResetAddress(const addr: iSize16); override;
   public
@@ -1073,6 +1081,15 @@ begin
   FResetAddress := $0000;
   FReadMemPages := @EmptyMemPageMap;
   FWriteMemPages := @EmptyMemPageMap;
+  FAddressMap := nil;
+  FOnReset := nil;
+end;
+
+procedure TCPU_ClassA.NotifyReset; inline;
+begin
+  if Assigned(FOnReset) then begin
+    FOnReset();
+  end;
 end;
 
 procedure TCPU_ClassA.SetReadMemPages(aValue: PMemoryPageMap);
@@ -1095,7 +1112,7 @@ begin
   end;
 end;
 
-function TCPU_ClassA.ReadMemFast(const address: iSize16): iSize8; inline;
+function TCPU_ClassA.ReadMemPeek(const address: iSize16): iSize8; inline;
 var
   p: pbyte;
 begin
@@ -1108,16 +1125,32 @@ begin
   end;
 end;
 
+function TCPU_ClassA.ReadMemFast(const address: iSize16): iSize8; inline;
+var
+  addr: iSize16;
+begin
+  addr := address;
+  if Assigned(FAddressMap) then begin
+    addr := FAddressMap(addr);
+  end;
+  Result := ReadMemPeek(addr);
+end;
+
 procedure TCPU_ClassA.WriteMemFast(const address: iSize16; const val: iSize8); inline;
 var
+  addr: iSize16;
   p: pbyte;
 begin
-  p := FWriteMemPages^[(address shr 12) and $F];
+  addr := address;
+  if Assigned(FAddressMap) then begin
+    addr := FAddressMap(addr);
+  end;
+  p := FWriteMemPages^[(addr shr 12) and $F];
   if p <> nil then begin
-    p[address and $0FFF] := val;
+    p[addr and $0FFF] := val;
   end
   else begin
-    FWriteMem(address, val);
+    FWriteMem(addr, val);
   end;
 end;
 
@@ -1285,17 +1318,17 @@ var
   opcode: iSize8;
 begin
   prm := 0;
-  opcode := ReadMemFast(addr);
+  opcode := ReadMemPeek(addr);
   inst.addr := addr;
   inst.opcode := opcode;
   inst.def := @OpCodes[opcode];
   len := inst.def^.len;
   if (len = 2) then begin
-    prm := ReadMemFast(addr + 1);
+    prm := ReadMemPeek(addr + 1);
   end
   else if (len = 3) then begin
-    b1 := ReadMemFast(addr + 1 + endian_offset[Info.littleEndian, 0]);
-    b2 := ReadMemFast(addr + 1 + endian_offset[Info.littleEndian, 1]);
+    b1 := ReadMemPeek(addr + 1 + endian_offset[Info.littleEndian, 0]);
+    b2 := ReadMemPeek(addr + 1 + endian_offset[Info.littleEndian, 1]);
     prm := b2 shl 8 + b1;
   end;
   if (incAddr) then begin

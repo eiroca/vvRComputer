@@ -31,7 +31,11 @@ type
     fHalt: THaltCapture;
     fCycleCalls: integer;
     fLastCycle: int64;
+    fMapCalls: integer;
+    fResetCalls: integer;
     procedure OnCycleCallback(const cycles: int64);
+    function MapMemory(const address: iSize16): iSize16;
+    procedure OnCPUReset;
     procedure Use8080;
     procedure Use8085;
     procedure RunAt(const addr: word; const steps: integer);
@@ -55,6 +59,8 @@ type
     procedure Test8085VFlagArithmetic;
     procedure Test8085RotatesAndCma;
     procedure TestRunWithPageTable;
+    procedure TestAddressMap;
+    procedure TestPeekReadBypassesAddressMap;
     procedure TestRunCycleCallback;
     procedure Test8080InstructionTiming;
     procedure Test8080IllegalVariants;
@@ -108,6 +114,22 @@ procedure TTestCPU808x.OnCycleCallback(const cycles: int64);
 begin
   Inc(fCycleCalls);
   fLastCycle := cycles;
+end;
+
+function TTestCPU808x.MapMemory(const address: iSize16): iSize16;
+begin
+  Inc(fMapCalls);
+  if (address and $F000) = $0000 then begin
+    Result := address + $4000;
+  end
+  else begin
+    Result := address;
+  end;
+end;
+
+procedure TTestCPU808x.OnCPUReset;
+begin
+  Inc(fResetCalls);
 end;
 
 procedure TTestCPU808x.RunAt(const addr: word; const steps: integer);
@@ -566,13 +588,81 @@ begin
   fCPU.ReadMemPages := nil;
 end;
 
+procedure TTestCPU808x.TestAddressMap;
+var
+  addr: iSize16;
+begin
+  fMapCalls := 0;
+  fResetCalls := 0;
+  fCPU.AddressMap := @MapMemory;
+  fCPU.OnReset := @OnCPUReset;
+  // Logical $0000-$000A maps to physical $4000-$400A:
+  // MVI A,$42; STA $0010; MVI A,$00; LDA $0010; HLT
+  // (logical $0010 maps to physical $4010 for both write and read).
+  fMem.LoadBytes($4000, [$3E, $42, $32, $10, $00, $3E, $00, $3A, $10, $00, $76]);
+  fCPU.ResetAddress := $0000;
+  fCPU.Reset;
+  AssertEquals('reset callback invoked', 1, fResetCalls);
+  addr := $0000;
+  fCPU.Run(addr, 100);
+  AssertTrue('mapper used', fMapCalls > 0);
+  AssertEquals('mapped fetch A', $42, fCPU.rA);
+  AssertEquals('mapped write target', $42, fMem.GetByte($4010));
+  AssertEquals('unmapped write target untouched', 0, fMem.GetByte($0010));
+  AssertEquals('mapped fetch HLT PC', $000A, fCPU.rPC);
+
+  // Without an address map the CPU keeps identity behavior.
+  fCPU.AddressMap := nil;
+  fMem.LoadBytes($0000, [$3E, $99, $76]);
+  fCPU.Reset;
+  AssertEquals('second reset callback', 2, fResetCalls);
+  addr := $0000;
+  fCPU.Run(addr, 100);
+  AssertEquals('identity fetch A', $99, fCPU.rA);
+  AssertEquals('identity HLT PC', $0002, fCPU.rPC);
+end;
+
+procedure TTestCPU808x.TestPeekReadBypassesAddressMap;
+var
+  addr: iSize16;
+  status: RCPUStatus;
+  instList: TInstructionList;
+  memMap: TMemoryMap;
+  inst: PInstruction;
+begin
+  fMapCalls := 0;
+  fCPU.AddressMap := @MapMemory;
+  // Physical $0000 = NOP; logical $0000 would map to physical $4000.
+  fMem.LoadBytes($0000, [$00, $01, $02]);
+  fMem.LoadBytes($4000, [$76, $77, $78]);
+  fCPU.rPC := $0000;
+  status := fCPU.Status;
+  AssertEquals('peek status extra 0 physical', $00, status.extras[0]);
+  AssertEquals('peek status extra 1 physical', $01, status.extras[1]);
+  AssertEquals('peek status does not map', 0, fMapCalls);
+
+  instList := TInstructionList.Create;
+  memMap := TMemoryMap.Create;
+  try
+    addr := $0000;
+    fCPU.Disassemble(addr, $0002, instList, memMap, 3);
+    AssertTrue('disassemble entries', instList.Count > 0);
+    inst := PInstruction(instList[0]);
+    AssertEquals('peek disassemble opcode physical', $00, inst^.opcode);
+    AssertEquals('peek disassemble does not map', 0, fMapCalls);
+  finally
+    memMap.Free;
+    instList.Free;
+  end;
+end;
+
 procedure TTestCPU808x.TestRunCycleCallback;
 var
   addr: iSize16;
 begin
   // Exercise the shared concrete-CPU Run loop (CPUClassRun_Footer.inc).
-  fMem.LoadBytes($0100, [$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00,
-    $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $76]);
+  fMem.LoadBytes($0100, [$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00,
+    $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $76]);
   fCycleCalls := 0;
   fLastCycle := 0;
   fCPU.SetCycleCallback(8, @OnCycleCallback);

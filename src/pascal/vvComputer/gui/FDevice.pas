@@ -2311,7 +2311,9 @@ end;
 
 function TfmDevice.breakpoint(): boolean;
 begin
-  Result := True;
+  // Ignore the initial PC=0 fetch after reset (e.g. DAI bootstrap) but still
+  // stop if a running program later jumps to the reset vector.
+  Result := (CPU <> nil) and (CPU.Opers > 0);
 end;
 
 end.

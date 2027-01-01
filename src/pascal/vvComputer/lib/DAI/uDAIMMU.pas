@@ -34,8 +34,12 @@ type
 {
   TDAIMMU - DAI memory map and I/O dispatcher.
   $0000-$BFFF RAM; $C000-$DFFF main ROM; $E000-$EFFF 4 banked ROMs ($FD06 bits6-7);
-  $F000-$F7FF optional ROM I/O (writes pulse the stack overflow external interrupt); $F800-$F8FF RAM.
-  $F900-$FFFF I/O: $FBxx AM9511 FPU (optional, config FPU); $FCxx 8253 PIT/audio; $FD00-$FD06 discrete I/O;
+  $F000-$F7FF optional ROM I/O (writes pulse the stack overflow external interrupt);
+  $F800-$F8FF Stack (RAM)
+  $F900-$FFFF I/O:
+  $FBxx AM9511 FPU (optional, config FPU);
+  $FCxx 8253 PIT/audio;
+  $FD00-$FD06 discrete I/O;
   $FE00-$FEFF optional 8255/DCE bus (TDAIDCEBase, SD-DOS Arduino via TDAIDCESDDOS, enabled by config DCE);
   $FF00-$FFFF TMS5501 (TDAIIO).
   Fast CPU page tables: ReadPageTable pages 0..13 (RAM + main ROM), WritePageTable
@@ -55,6 +59,7 @@ type
     FDCE: TDAIDCEBase;
     FFPU: TDAIFPU;
     FSound: TDAISoundUnit;
+    FBootstrapArmed: boolean;
   private
     function GetDCEEnabled: boolean;
     function GetFPUEnabled: boolean;
@@ -69,6 +74,11 @@ type
   public
     function readMemory(const address: AddressRange): byte; override;
     procedure writeMemory(const address: AddressRange; const v: byte); override;
+  public
+    function HasCPUAddressMap: boolean; override;
+    function MapCPUAddress(const address: iSize16): iSize16; override;
+    procedure ResetCPUAddressMap; override;
+    procedure ResetBanks; override;
   public
     function GetRAM: pbyte; inline;
     property RAM: pbyte read GetRAM;
@@ -104,6 +114,7 @@ begin
   FillChar(rom_banks, SizeOf(rom_banks), 0);
   FillChar(rom_io, SizeOf(rom_io), 0);
   FLoadedROMCount := 0;
+  FBootstrapArmed := True;
   // Fast CPU path:
   //   ReadMemPages  -> RAM pages 0..11, main ROM pages 12..13 and banked ROM page 14.
   //   WriteMemPages -> RAM pages 0..11 only; ROM pages 12..14 fall back to writeMemory
@@ -170,6 +181,38 @@ end;
 function TDAIMMU.GetRAM: pbyte;
 begin
   Result := @FRam[0];
+end;
+
+function TDAIMMU.HasCPUAddressMap: boolean;
+begin
+  Result := True;
+end;
+
+function TDAIMMU.MapCPUAddress(const address: iSize16): iSize16;
+var
+  addr: iSize16;
+begin
+  addr := address and $FFFF;
+  if FBootstrapArmed then begin
+    if (addr >= $8000) then begin
+      FBootstrapArmed := False;
+    end
+    else begin
+      addr := addr xor $C000;
+    end;
+  end;
+  Result := addr;
+end;
+
+procedure TDAIMMU.ResetCPUAddressMap;
+begin
+  FBootstrapArmed := True;
+end;
+
+procedure TDAIMMU.ResetBanks;
+begin
+  inherited ResetBanks;
+  FBootstrapArmed := True;
 end;
 
 function TDAIMMU.GetWritePageTable: PMemoryPageMap;
