@@ -22,7 +22,7 @@
           </Target>
           <SearchPaths>
             <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir);../vvComputer/lib/macro"/>
-            <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;.;lib"/>
+            <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;../CPUdis/lib;.;lib"/>
             <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
           </SearchPaths>
           <CodeGeneration>
@@ -51,7 +51,7 @@
           </Target>
           <SearchPaths>
             <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir);../vvComputer/lib/macro"/>
-            <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;.;lib"/>
+            <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;../CPUdis/lib;.;lib"/>
             <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
           </SearchPaths>
           <CodeGeneration>
@@ -80,7 +80,7 @@
           </Target>
           <SearchPaths>
             <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir);../vvComputer/lib/macro"/>
-            <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;.;lib"/>
+            <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;../CPUdis/lib;.;lib"/>
             <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
           </SearchPaths>
           <CodeGeneration>
@@ -134,6 +134,22 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="lib/TestCPUdis.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="lib/TestDisasm.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../vvComputer/lib/uDisasm.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../vvComputer/lib/uDisasmSpec.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="lib/TestConfig.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
@@ -166,7 +182,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="../vvComputer/lib;$(ProjOutDir);../vvComputer/lib/macro"/>
-      <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;.;lib"/>
+      <OtherUnitFiles Value="../vvComputer;../vvComputer/lib;../vvComputer/lib/DAI;../vvComputer/lib/macro;../vvComputer/toolkit;../vvComputer/ext;../CPUdis/lib;.;lib"/>
       <UnitOutputDirectory Value="$Env(BUILD_PATH)$NameOnly($(ProjFile))/$(BuildMode)/units-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

@@ -1,0 +1,121 @@
+.macro DAI_textHome
+	mvi	A, $0C
+	call	$D695
+.endmacro
+
+.macro DAI_textCR
+	mvi	A, $0D
+	call	$D695
+.endmacro
+
+.macro DAI_textLF
+	mvi	A, $0A
+	call	$D695
+.endmacro
+
+.macro DAI_printC(ch: character)
+	mvi	A, ch
+	call	$D695
+.endmacro
+
+.macro DAI_print(msgAddr: string)
+	lxi	H, msgAddr
+	call	$DB32
+.endmacro
+
+.macro DAI_modeAuto()
+	mvi	A, $FF
+	rst	5
+	.byte	$18
+.endmacro
+
+.macro DAI_mode(md: byte)
+	mvi	A, md
+	rst	5
+	.byte	$18
+.endmacro
+
+.macro DAI_mathRegToIAC()
+	rst	4
+	.byte	$12
+.endmacro
+
+.macro DAI_ROMCall5(f: byte)
+	rst	5
+	.byte	f
+.endmacro
+
+.macro DAI_ROMCall4(f: byte)
+	rst	4
+	.byte	f
+.endmacro
+
+.macro DAI_Exit(err: word)
+	lxi	H, err
+	ret
+.endmacro
+
+.macro DAI_SetVSyncInt(addr: code)
+	lxi	H, addr
+	shld	$0070
+.endmacro
+	
+.macro pushRegs()
+	push	PSW
+	push	B
+	push	D
+	push	H
+.endmacro
+
+.macro popRegs()
+	pop	H
+	pop	D
+	pop	B
+	pop	PSW
+.endmacro
+
+; HL <- SP
+.macro LD_HL_SP()
+	lxi	H, 0
+	dad	SP
+.endmacro
+
+; HL <- BC
+.macro LD_HL_BC()
+	mov       H, B
+	mov	L, C
+.endmacro
+
+; HL <- DE
+.macro LD_HL_DE()
+	mov       H, D
+	mov	L, E
+.endmacro
+
+.macro _LDI()
+	mov	A, M
+	stax	D
+	inx	H
+	inx	D
+	dcx	B
+.endmacro
+
+; Swap the nibble in A  $1F -> $F1
+.macro SwapNibble()
+	rlc
+	rlc
+	rlc
+	rlc
+.endmacro
+
+; Compare HL and DE
+; Destroys A
+.macro cmp_DH()
+	mov	A, D
+	xra	H
+	jnz	@Exit
+	mov	A, E
+	xra	L
+@Exit
+.endmacro
+

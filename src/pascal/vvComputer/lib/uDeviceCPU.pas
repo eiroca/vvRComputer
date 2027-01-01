@@ -64,6 +64,7 @@ type
     procedure SetCPUState(const aState: ECPUState); virtual; abstract;
     function GetCPUOpers: int64; virtual; abstract;
     function GetCPUCycles: int64; virtual; abstract;
+    function GetCPUClassA: TCPU_ClassA; virtual; abstract;
   public
     function ReadMemoryCall(const address: iSize16): iSize8; virtual; abstract;
     function ReadMemoryByte(const address: iSize16): iSize8; virtual; abstract;
@@ -143,6 +144,7 @@ type
     procedure SetCPUState(const aState: ECPUState); override;
     function GetCPUOpers: int64; override;
     function GetCPUCycles: int64; override;
+    function GetCPUClassA: TCPU_ClassA; override;
     function ReadMemoryCall(const address: iSize16): iSize8; override;
     function ReadMemoryByte(const address: iSize16): iSize8; override;
     function RunCPU(var addr: iSize16; steps: integer = -1; maxCycles: int64 = -1): integer; override;
@@ -454,6 +456,11 @@ end;
 function TProcessorUnit.GetCPUCycles: int64;
 begin
   Result := cpu.Cycles;
+end;
+
+function TProcessorUnit.GetCPUClassA: TCPU_ClassA;
+begin
+  Result := TCPU_ClassA(cpu);
 end;
 
 function TProcessorUnit.ReadMemoryByte(const address: iSize16): iSize8;

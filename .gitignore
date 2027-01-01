@@ -9,6 +9,7 @@
 /src/pascal/main/vvComputer
 /src/pascal/tests/vvTests/
 /src/pascal/cpmemu/cpmemu/
+/src/pascal/CPUdis/CPUdis/
 PROMPT.txt
 /src/pascal/vvComputer/vvComputer
 /src/pascal/vvComputer/vvComputer

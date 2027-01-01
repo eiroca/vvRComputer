@@ -28,6 +28,8 @@ uses
   TestCPU,
   TestCPU6502,
   TestCPU808x,
+  TestCPUdis,
+  TestDisasm,
   TestConfig,
   TestDAI,
   TestDevice,

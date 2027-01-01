@@ -168,6 +168,15 @@ The same procedure works with `examples/DAI/helloworld.wav`.
 
 ![Disassembling](docs/disassemble.png)
 
+The Disassemble action uses the shared LCL-free disassembly library
+(`src/pascal/vvComputer/lib/uDisasm.pas` and `uDisasmSpec.pas`) and emits
+RetroAssembler-compatible source in `mTools`, including `.target`, `.format`,
+`.org`, the `Main:` entry label, `; ADDR: BYTES` trace comments, reference
+labels/`.equ` definitions, and the same instruction/macro/string formatting as
+CPUdis. The legacy reference and memory-map dump sections are no longer emitted.
+The standalone CPUdis CLI and its decoding rules are documented in
+[docs/CPUdis.md](docs/CPUdis.md).
+
 ## Building
 
 Build the GUI application with:
@@ -178,6 +187,12 @@ lazbuild src/pascal/vvComputer/vvComputer.lpi
 
 The console CP/M emulator is available in `src/pascal/cpmemu/cpmemu.lpi`, and
 the unit test suite in `src/pascal/tests/vvTests.lpi`.
+
+## CPUdis disassembler CLI
+
+CPUdis build/usage, options, decode rules, input formats, and RetroAssembler
+round-trip verification are documented in [docs/CPUdis.md](docs/CPUdis.md).
+The same shared disassembly library also powers the GUI Disassemble action.
 
 DAI sound output uses the native Free Pascal `openal` unit and links against
 OpenAL. Required OpenAL dependency by platform:

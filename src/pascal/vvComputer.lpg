@@ -5,16 +5,33 @@
       <Target FileName="vvComputer/vvComputer.lpi">
         <BuildModes>
           <Mode Name="Default"/>
+          <Mode Name="Release-Linux"/>
+          <Mode Name="Release-Win64"/>
+          <Mode Name="Release-macOS"/>
         </BuildModes>
       </Target>
       <Target FileName="cpmemu/cpmemu.lpi">
         <BuildModes>
           <Mode Name="Default"/>
+          <Mode Name="Release-Linux"/>
+          <Mode Name="Release-Win64"/>
+          <Mode Name="Release-macOS"/>
         </BuildModes>
       </Target>
       <Target FileName="tests/vvTests.lpi">
         <BuildModes>
           <Mode Name="Default"/>
+          <Mode Name="Release-Linux"/>
+          <Mode Name="Release-Win64"/>
+          <Mode Name="Release-macOS"/>
+        </BuildModes>
+      </Target>
+      <Target FileName="CPUdis/CPUdis.lpi">
+        <BuildModes>
+          <Mode Name="Default" Compile="True"/>
+          <Mode Name="Release-Linux"/>
+          <Mode Name="Release-Win64"/>
+          <Mode Name="Release-macOS"/>
         </BuildModes>
       </Target>
     </Targets>

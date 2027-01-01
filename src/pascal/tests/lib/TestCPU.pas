@@ -239,7 +239,20 @@ begin
     area := memMap.FindArea($0200);
     AssertNotNull('memory map code area', area);
     AssertTrue('memory map mCode', mCode in area^.usage);
+    AssertTrue('memory map entry refCode', refCode in area^.usage);
     AssertEquals('memory map code len', 2, area^.len);
+    area := memMap.FindArea($0202);
+    AssertNotNull('memory map second code area', area);
+    AssertTrue('memory map second mCode', mCode in area^.usage);
+    AssertEquals('memory map second code len', 3, area^.len);
+    area := memMap.FindArea($0205);
+    AssertNotNull('memory map third code area', area);
+    AssertTrue('memory map third mCode', mCode in area^.usage);
+    AssertEquals('memory map third code len', 3, area^.len);
+    area := memMap.FindArea($0300);
+    AssertNotNull('memory map data ref area', area);
+    AssertTrue('memory map data refData', refData in area^.usage);
+    AssertTrue('memory map data mData', mData in area^.usage);
 
     // Exercise MemoryMap.Pack / AddRef as well.
     memMap.AddRef($0400, [refData], 1);

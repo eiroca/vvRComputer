@@ -23,12 +23,12 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, EditBtn,
   LMessages, LCLIntf, LCLType, LCLProc, ExtCtrls, ComCtrls, Grids, MaskEdit,
-  FileUtil, DateUtils, AvgLvlTree,
+  FileUtil, DateUtils,
   uLCLUtils,
   uTextTerminal, uGraphicTerminal, uCPU, uDevice, uDeviceMMU,
   uDeviceCPU, uDeviceVDU, uDeviceSDU, uDAI,
   uDAIIO, uDAIDCE, uDAIFPU, uDAIMMU, uDAISound, uDAIVideo, uDAICassette,
-  uConfig, uLog, uEmuCPM,
+  uConfig, uLog, uEmuCPM, uDisasm, uDisasmSpec,
   Types, TypInfo;
 
 const
@@ -156,6 +156,7 @@ type
     FExecStepsRemaining: int64;
     FExecSliceDeadline: QWord;
     FExecSliceExpired: boolean;
+    FDisasmTarget: string;
     FMessageWindow: HWND;
     FPageFocusActive: boolean;
     function LoadROMs(const aConfig: TComputerConfig): integer;
@@ -180,7 +181,6 @@ type
     procedure SafeSetFocus(const aControl: TWinControl);
     procedure ClearActiveFocus;
     procedure FocusActivePage;
-    function getUsage(usage: AMemoryUsage): string;
   private
     procedure logStaus(Status: string);
     procedure FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
@@ -223,7 +223,6 @@ uses
   {$R *.lfm}
 
 const
-  MemoryUsageName: array [EMemoryUsage] of string = ('Code', 'Data', 'reference', 'reference');
   CPU_SLICE_TIME_MS = 5;
   CPU_SLICE_INTERVAL_MS = 8;
   CPU_THROTTLE_BURST_MS = 50;
@@ -485,6 +484,22 @@ begin
   LogInfo(aMsg);
 end;
 
+function GUIReadByte(ctx: Pointer; const addr: word; out value: byte): boolean;
+begin
+  value := 0;
+  if ctx = nil then begin
+    Result := False;
+    Exit;
+  end;
+  value := TProcessorUnitBase(ctx).ReadMemoryByte(addr) and $FF;
+  Result := True;
+end;
+
+function GUIIsRangeValid(ctx: Pointer; const addr, len: integer): boolean;
+begin
+  Result := (ctx <> nil) and (addr >= 0) and (len > 0) and (addr + len <= $10000);
+end;
+
 { TfmDevice }
 
 procedure TfmDevice.InitEmulator(const aConfig: TComputerConfig; const aEnableThrottle: boolean);
@@ -526,6 +541,7 @@ begin
     mTools.Lines.Add('Unsupported CPU: ' + aConfig.CPU);
     Exit;
   end;
+  FDisasmTarget := RetroAssemblerTargetForCPU(aConfig.CPU);
   LogOpen('InitEmulator CPU model OK');
   if not (IsDAIName(aConfig.MMU) or IsValidMMUName(aConfig.MMU)) then begin
     LogOpen('InitEmulator fail: unsupported MMU ' + aConfig.MMU);
@@ -1686,133 +1702,27 @@ begin
   btCPU_HardReset.Enabled := halted;
 end;
 
-function TfmDevice.getUsage(usage: AMemoryUsage): string;
-var
-  mu: EMemoryUsage;
-begin
-  Result := '';
-  for mu in (usage * [mData, mCode]) do begin
-    if (Result <> '') then begin
-      Result := Result + ' ';
-    end;
-    Result := Result + MemoryUsageName[mu];
-  end;
-end;
-
 procedure TfmDevice.btDisassembleClick(Sender: TObject);
 var
-  node: TAvgLvlTreeNode;
-  addr: iSize16;
-  adrStart, adrEnd: iSize16;
-  instList: TInstructionList;
-  memMap: TMemoryMap;
-  memInfo: PMemoryArea;
-  i, cnt: integer;
-  inst: PInstruction;
-  s, cmt: string;
+  adrStart, adrEnd: integer;
+  memory: TDisasmMemory;
+  options: TDisasmOptions;
 begin
   adrStart := getValHex(iAdrStart.Text);
-  if (adrStart <> -1) then begin
+  if (adrStart <> -1) and (CPU <> nil) then begin
     adrEnd := getValHex(iAdrEnd.Text);
     if (adrEnd = -1) then begin
       adrEnd := adrStart + 20;
     end;
-    instList := TInstructionList.Create;
-    memMap := TMemoryMap.Create;
+    memory.Context := CPU;
+    memory.ReadByte := @GUIReadByte;
+    memory.IsRangeValid := @GUIIsRangeValid;
+    options := DefaultDisasmOptions(FDisasmTarget, 'bin');
+    mTools.Lines.BeginUpdate;
     try
-      mTools.Lines.BeginUpdate;
-      addr := adrStart;
-      cnt := CPU.DisassembleCPU(addr, adrEnd, instList, memMap);
-      // Code Entries
-      mTools.Lines.Add(';');
-      mTools.Lines.Add('; Code references');
-      mTools.Lines.Add(';');
-      for Node in memMap do begin
-        memInfo := PMemoryArea(Node.Data);
-        with memInfo^ do begin
-          if (refCode in usage) then begin
-            s := IntToHex(addrStart, 4);
-            s := 'C' + s + TAB + '.equ' + TAB + '$' + s;
-            mTools.Lines.Add(s);
-          end;
-        end;
-      end;
-      // Data Entries
-      mTools.Lines.Add(';');
-      mTools.Lines.Add('; Data references');
-      mTools.Lines.Add(';');
-      for Node in memMap do begin
-        memInfo := PMemoryArea(Node.Data);
-        with memInfo^ do begin
-          if (refData in usage) then begin
-            s := IntToHex(addrStart, 4);
-            s := 'D' + s + TAB + '.equ' + TAB + '$' + s + TAB + TAB + '; ' + IntToHex(addrStart, 4) + ': ' + IntToHex(CPU.ReadMemoryByte(addrStart), 2);
-            mTools.Lines.Add(s);
-          end;
-        end;
-      end;
-      mTools.Lines.Add(';');
-      mTools.Lines.Add('; Code');
-      mTools.Lines.Add(';');
-      mTools.Lines.Add(#9 + '.org' + #9 + '$' + IntToHex(adrStart, 4));
-      if (cnt > 0) then begin
-        for i := 0 to cnt - 1 do begin
-          inst := instList[i];
-          with inst^ do begin
-            memInfo := memMap.FindArea(addr);
-            cmt := '; ' + IntToHex(addr, 4) + ': ' + IntToHex(opcode, 2);
-            if (def^.len = 1) then begin
-              if (Pos(TAB, def^.fmt) <> 0) then begin
-                cmt := cmt;
-              end
-              else begin
-                cmt := TAB + cmt;
-              end;
-            end
-            else if (def^.len = 2) then begin
-              cmt := cmt + ' ' + IntToHeX(operand, 2);
-            end
-            else if (def^.len = 3) then begin
-              s := IntToHeX(operand, 4);
-              cmt := cmt + ' ' + Copy(s, 3, 2) + ' ' + Copy(s, 1, 2);
-            end;
-            if (memInfo = nil) then begin
-              s := 'L' + IntToHex(addr, 4) + ':';
-            end
-            else if (refCode in memInfo^.usage) then begin
-              s := 'L' + IntToHex(addr, 4);
-            end
-            else begin
-              s := '';
-            end;
-            s := s + TAB + Format(def^.fmt, [operand]) + TAB + TAB + cmt;
-            mTools.Lines.Add(s);
-          end;
-        end;
-      end;
-      // Memory Map
-      memMap.Pack;
-      mTools.Lines.Add('');
-      mTools.Lines.Add('Memory Map:');
-      for Node in memMap do begin
-        s := '';
-        memInfo := PMemoryArea(Node.Data);
-        with memInfo^ do begin
-          if (len > 1) then begin
-            s := Format('%.4x - %.4x %s', [addrStart, addrStart + len - 1, getUsage(usage)]);
-          end
-          else if (len > 0) then begin
-            s := Format('%.4x %s', [addrStart, getUsage(usage)]);
-          end;
-          if (s <> '') then begin
-            mTools.Lines.Add(s);
-          end;
-        end;
-      end;
+      RenderDisassembly(CPU.GetCPUClassA, memory, adrStart, adrEnd, options, nil, mTools.Lines, nil);
     finally
       mTools.Lines.EndUpdate;
-      FreeAndNil(instList);
-      FreeAndNil(memMap);
     end;
   end;
 end;

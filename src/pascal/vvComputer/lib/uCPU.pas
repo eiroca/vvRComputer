@@ -269,6 +269,8 @@ type
   CodeHookCall = function(var opcode: iSize8): boolean of object;
   { Called at the end of each instruction batch. Return False to stop Run/RunDebug. }
   YieldCall = function(): boolean of object;
+  { Optional validity check used while disassembling a memory range. }
+  TCPUValidRangeCall = function(const addr: iSize32; const len: integer): boolean of object;
 
   { TBreakPoint }
 
@@ -367,7 +369,7 @@ type
     procedure SoftReset(); virtual;
     function Run(var addr: AddrType; steps: integer = -1; maxCycles: int64 = -1): integer; virtual;
     function RunDebug(var addr: AddrType; steps: integer = -1; traceCall: TraceCall = nil; maxCycles: int64 = -1): integer; virtual;
-    function Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer;
+    function Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1; validCall: TCPUValidRangeCall = nil): integer;
   public // Debug /Hooks
     procedure ClearBreakPoints();
     function AddBreakPoint(const addr: AddrType; call: BreakPointHook): TBreakPoint;
@@ -495,6 +497,10 @@ end;
 
 procedure TMemoryMap.DisposeNode(ANode: TAvgLvlTreeNode);
 begin
+  if ANode = nil then begin
+    inherited DisposeNode(ANode);
+    Exit;
+  end;
   Dispose(PMemoryArea(ANode.Data));
   inherited DisposeNode(ANode);
 end;
@@ -1181,20 +1187,33 @@ begin
   Inc(FOpers);
 end;
 
-function TCPU.Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1): integer;
+function TCPU.Disassemble(var addr: AddrType; const endAddr: AddrType; instList: TInstructionList; memMap: TMemoryMap; steps: integer = -1; validCall: TCPUValidRangeCall = nil): integer;
 var
   inst: PInstruction;
+  tmpInst: RInstuction;
+  instAddr: AddrType;
+  len: integer;
 begin
   Result := 0;
   while (addr <= endAddr) and ((steps < 0) or (Result < steps)) do begin
-    Inc(Result);
+    instAddr := addr;
+    DecodeInst(instAddr, tmpInst, False);
+    len := tmpInst.def^.len;
+    if (len <= 0) then begin
+      Break;
+    end;
+    if Assigned(validCall) and not validCall(instAddr, len) then begin
+      Break;
+    end;
+    addr := instAddr + len;
     new(inst);
-    DecodeInst(addr, inst^);
+    inst^ := tmpInst;
     instList.Add(inst);
+    Inc(Result);
     with inst^, def^ do begin
-      memMap.AddCode(addr, len);
+      memMap.AddCode(instAddr, len);
       if (Result = 1) then begin
-        memMap.AddRef(addr, [refCode]);
+        memMap.AddRef(instAddr, [refCode]);
       end;
       if (def^.len = 3) then begin
         if (def^.mode = EMode.abs) then begin
